@@ -6,8 +6,14 @@ import java.util.Random;
 
 /**
  * Ujian pangkat (Chunin/Jounin/Anbu/Kage), mode Easy/Hard, penskalaan
- * musuh, dan hadiah eksklusif (v2.1.0). Murni Java agar bisa diuji di
- * desktop. Semua nama/aset orisinal.
+ * musuh, dan hadiah eksklusif. Murni Java agar bisa diuji di desktop.
+ * Semua nama/aset orisinal.
+ *
+ * Aturan pangkat v2.2.0: level/XP naik bebas 1-100 dan tidak terpaku
+ * pangkat. Pangkat hanya naik dari ujian yang benar-benar lulus,
+ * berurutan Genin -> Chunin -> Jounin -> Anbu -> Kage. Level 20/40/80/
+ * 100 hanya rekomendasi kesulitan; boss berskala mengikuti level
+ * karakter bila level karakter lebih tinggi dari rekomendasi.
  *
  * Aturan hadiah:
  * - Easy: token + senjata eksklusif (ujian: pasti saat pertama kali;
@@ -22,14 +28,15 @@ public final class Exam {
     public static final int EASY = 0, HARD = 1;
 
     public static final class Def {
-        public final int index, gateLevel, element;
+        public final int index, gateLevel, recommendedLevel, element;
         public final String rank, bossName, bossTitle;
         public final int easyWeaponId, hardClothesId, hardSkillId, hardAmuletId;
         public final int easyToken, hardToken, easyXp, hardXp, hardGold;
         Def(int index, String bossName, String bossTitle, int element,
             int easyToken, int hardToken, int easyXp, int hardXp, int hardGold) {
             this.index = index;
-            this.gateLevel = Profile.EXAM_GATE[index];
+            this.recommendedLevel = Profile.EXAM_RECOMMENDED[index];
+            this.gateLevel = this.recommendedLevel; // nama lama = rekomendasi
             this.rank = Profile.RANKS[index + 1];
             this.bossName = bossName; this.bossTitle = bossTitle;
             this.element = element;
@@ -62,11 +69,24 @@ public final class Exam {
         return index >= 0 && index < EXAMS.length ? EXAMS[index] : null;
     }
 
-    /** Ujian boleh dimainkan: sudah sampai gerbangnya atau sudah pernah lulus. */
+    /**
+     * Ujian boleh dimainkan bila itu ujian berikutnya atau sudah pernah
+     * lulus (untuk hadiah mode lain). Tanpa syarat level, tetapi tidak
+     * bisa loncat urutan: Jounin terkunci sebelum Chunin lulus, dst.
+     */
     public static boolean examUnlocked(Profile p, int index) {
         Def d = def(index);
         if (p == null || d == null) return false;
-        return p.rankTier > index || (p.rankTier == index && p.level >= d.gateLevel);
+        return index <= p.rankTier;
+    }
+
+    /** Level boss penguji: maks(level rekomendasi, level karakter). */
+    public static int bossLevel(Profile p, int index) {
+        Def d = def(index);
+        if (d == null) return 20;
+        int playerLevel = p == null ? d.recommendedLevel : p.level;
+        return Math.max(d.recommendedLevel,
+                Math.min(Profile.MAX_LEVEL, Math.max(1, playerLevel)));
     }
 
     /** Indeks ujian berikutnya yang belum lulus, -1 bila sudah Kage. */
@@ -139,8 +159,8 @@ public final class Exam {
     }
 
     /**
-     * Terapkan hadiah kemenangan ujian. Pangkat dinaikkan lebih dulu agar
-     * XP hadiah tidak tertahan gerbang yang baru dibuka. Hadiah eksklusif
+     * Terapkan hadiah kemenangan ujian. Pangkat naik hanya bila ini ujian
+     * berikutnya; XP hadiah naik bebas tanpa gerbang. Hadiah eksklusif
      * hanya pada penyelesaian pertama per mode.
      */
     public static Reward applyExamReward(Profile p, int index, int difficulty) {

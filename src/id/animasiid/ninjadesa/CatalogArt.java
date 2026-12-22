@@ -226,16 +226,26 @@ public final class CatalogArt {
         "Cincin Daun Ujian Berputar", "Rantai Bayangan Mengikat",
         "Sembilan Klon Menyerbu", "Segel Lima Elemen Meledak",
         "Gulungan Badai Menyapu", "Cakar Gerhana Beracun",
+        // Jurus mematikan event 38..45
+        "Langit Retak Membelah Arena", "Benteng Cermin Langit Berputar",
+        "Bintang Jatuh Menusuk Titik Lemah", "Rantai Waktu Mengunci Giliran",
+        "Akar Bulan Menghisap Kehidupan", "Kabut Bara Beracun Membakar",
+        "Gembok Chakra Langit Mengunci", "Bayangan Cermin Membalas Serangan",
     };
     /** Motif animasi jurus: 0 semburan, 1 lingkaran, 2 hujan, 3 panggilan,
      *  4 bilah, 5 duri, 6 gelombang, 7 rantai, 8 badai, 9 dinding,
      *  10 gempa, 11 pusaran, 12 tornado, 13 ribuan, 14 lempar,
      *  15 awan status, 16 klon, 17 sembuh, 18 pukulan, 19 ledakan,
-     *  20 langkah, 21 baja, 22 alam, 23 kubah, 24 gulungan, 25 fokus. */
+     *  20 langkah, 21 baja, 22 alam, 23 kubah, 24 gulungan, 25 fokus,
+     *  26 daun ujian, 27 rantai bayangan, 28 sembilan klon, 29 segel lima,
+     *  30 gulungan badai, 31 cakar gerhana, 32 langit retak, 33 benteng
+     *  cermin, 34 bintang jatuh, 35 rantai waktu, 36 akar bulan,
+     *  37 kabut bara, 38 gembok chakra, 39 cermin pembalas. */
     public static final int[] SKILL_MOTIF = {
         0, 1, 2, 3, 4, 5, 6, 3, 14, 7, 8, 3, 18, 9, 10, 3,
         11, 12, 13, 3, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
         26, 27, 28, 29, 30, 31,
+        32, 33, 34, 35, 36, 37, 38, 39,
     };
 
     /** Id animasi jurus unik (1000+id); -1 bila jurus tidak dikenal. */

@@ -53,14 +53,14 @@ public final class Art {
 
     /**
      * Jenis lambang ikon jurus. Jurus elemen memakai lambang elemennya
-     * (0..4); jurus umum 20..31 masing-masing punya lambang sendiri
-     * (5..16) agar ikon di menu radial/panel mudah dibedakan.
+     * (0..4); jurus umum/eksklusif/event 20..45 masing-masing punya
+     * lambang sendiri (5..30) agar ikon mudah dibedakan.
      */
     public static int skillIconKind(int skillId) {
         GameData.Skill s = GameData.skill(skillId);
         if (s == null) return 5;
         if (s.element >= 0) return s.element;
-        return 5 + Math.max(0, Math.min(17, s.id - 20)); // 20..37 -> kind 5..22
+        return 5 + Math.max(0, Math.min(25, s.id - 20)); // 20..45 -> kind 5..30
     }
 
     /** Tingkat visual jurus 0..3 (jumlah titik emas di ikon). */
@@ -90,7 +90,7 @@ public final class Art {
         return petId >= 0 && petId < PET_ACCENT.length ? PET_ACCENT[petId] : 0xFF6D4C41;
     }
 
-    // Sepuluh bangunan desa: atap, dinding, dan lambang papan nama.
+    // Sepuluh bangunan desa + warna Acara Terbatas: atap, dinding, trim.
     public static final int[] BUILDING_ROOF = {
         0xFFB71C1C, 0xFF1565C0, 0xFFEF6C00, 0xFF6A1B9A, 0xFF2E7D32,
         0xFF00838F, 0xFFAD1457, 0xFF5D4037, 0xFF37474F, 0xFF33691E

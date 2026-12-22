@@ -35,6 +35,7 @@ public final class DevCheat {
     public static final int ALL_MISSIONS = 14, FORGE_MAX_CHEAT = 15;
     public static final int BEST_GEAR = 16, ARENA_1000 = 17;
     public static final int PASS_EXAM = 18, RANK_KAGE = 19;
+    public static final int EVENT_OPEN = 20;
 
     /** Format angka Indonesia: 100000 -> "100.000". */
     public static String fmt(long v) {
@@ -67,50 +68,51 @@ public final class DevCheat {
         return p.addXp(Math.max(0, amount));
     }
 
-    /**
-     * Naik tepat 1 level. false bila sudah Lv.100 atau tertahan gerbang
-     * ujian (cheat level biasa tetap menghormati gerbang).
-     */
+    /** Naik tepat 1 level. false bila sudah Lv.100. Pangkat tidak berubah. */
     public static boolean levelUpOne(Profile p) {
-        if (p.level >= LEVEL_MAX || p.xpGated()) return false;
+        if (p.level >= LEVEL_MAX) return false;
         int before = p.level;
         p.addXp(p.xpForNext() - p.xp);
         return p.level > before;
     }
 
-    /**
-     * Level maksimum yang diizinkan gerbang saat ini: Lv.100 hanya bila
-     * pangkat sudah Anbu/Kage; sebelum lulus ujian, berhenti tepat di
-     * gerbang (20/40/80) dengan XP penuh.
-     */
+    /** Level maksimum 100 bebas, tanpa gerbang ujian pangkat. */
     public static void levelMax(Profile p) {
-        p.level = p.xpCapLevel();
-        p.xp = p.level >= LEVEL_MAX ? 0 : p.xpForNext();
+        p.level = LEVEL_MAX;
+        p.xp = 0;
         p.hp = p.maxHp();
         p.cp = p.maxCp();
     }
 
     /**
      * Cheat khusus tes: lulus ujian berikutnya tanpa bertarung dan tanpa
-     * hadiah eksklusif (hadiah tetap harus diambil lewat ujian sungguhan).
-     * Level dinaikkan ke gerbang bila belum sampai. false bila sudah Kage.
+     * hadiah eksklusif, berurutan satu per satu dan tanpa syarat level.
+     * false bila sudah Kage.
      */
     public static boolean passNextExam(Profile p) {
         if (p.rankTier >= 4) return false;
-        int gate = p.nextExamGate();
-        if (p.level < gate) { p.level = gate; p.xp = p.xpForNext(); }
         boolean ok = p.passExam(p.rankTier);
         if (ok) { p.hp = p.maxHp(); p.cp = p.maxCp(); }
         return ok;
     }
 
-    /** Cheat khusus tes: langsung pangkat Kage Lv.100 (tanpa hadiah eksklusif). */
+    /**
+     * Cheat khusus tes: pangkat Kage Lv.100. Semua ujian dianggap lulus
+     * berurutan (Chunin, Jounin, Anbu, Kage) tanpa hadiah eksklusif;
+     * penanda hadiah mode tidak diubah.
+     */
     public static void rankKage(Profile p) {
-        p.rankTier = 4;
+        while (p.rankTier < 4) p.passExam(p.rankTier);
         p.level = LEVEL_MAX;
         p.xp = 0;
         p.hp = p.maxHp();
         p.cp = p.maxCp();
+    }
+
+    /** Paksa Acara Terbatas buka/tutup untuk tes; tersimpan di save. */
+    public static boolean toggleEventForceOpen(Profile p) {
+        p.eventForceOpen = !p.eventForceOpen;
+        return p.eventForceOpen;
     }
 
     public static void restore(Profile p) {
@@ -127,9 +129,10 @@ public final class DevCheat {
     }
 
     /**
-     * Buka semua jurus elemen karakter sendiri + jurus umum (20..31)
-     * pada level maksimum. Jurus elemen lain tidak dibuka, sama seperti
-     * aturan Akademi. Kembalikan jumlah jurus yang kini level maksimum.
+     * Buka semua jurus elemen karakter sendiri + jurus umum (20..31) +
+     * jurus eksklusif ujian/misi pada level maksimum. Jurus elemen lain
+     * dan jurus event mematikan TIDAK dibuka: jurus event tetap harus
+     * dibeli memakai token di Acara Terbatas.
      */
     public static int unlockAllSkills(Profile p) {
         int n = 0;
@@ -141,9 +144,10 @@ public final class DevCheat {
             p.skills.put(id, SKILL_MAX);
             n++;
         }
-        // Developer juga boleh menguji jurus eksklusif hadiah ujian/misi.
+        // Developer juga boleh menguji jurus eksklusif hadiah ujian/misi,
+        // tetapi jurus event tidak pernah dibuka gratis oleh cheat ini.
         for (GameData.Skill s : GameData.SKILLS) {
-            if (s.exclusive) { p.skills.put(s.id, SKILL_MAX); n++; }
+            if (s.exclusive && !s.event) { p.skills.put(s.id, SKILL_MAX); n++; }
         }
         return n;
     }
@@ -166,8 +170,8 @@ public final class DevCheat {
 
     /**
      * Tandai semua 40 misi selesai. TIDAK melewati ujian pangkat dan tidak
-     * memberi hadiah eksklusif: gerbang 20/40/80 tetap berlaku sampai
-     * ujian diluluskan (atau cheat Lulus Ujian Berikutnya dipakai).
+     * memberi hadiah eksklusif: pangkat tetap harus diraih lewat ujian
+     * berurutan (atau cheat Lulus Ujian Berikutnya).
      */
     public static void completeAllMissions(Profile p) {
         p.missionsDone = (1L << 40) - 1;
@@ -226,22 +230,21 @@ public final class DevCheat {
             case XP_1000: {
                 int ups = addXp(p, 1_000);
                 msg = "XP +" + fmt(1_000) + (ups > 0 ? ", naik " + ups + " level" : "")
-                        + ". Sekarang Lv." + p.level + " (XP " + fmt(p.xp) + ")."
-                        + (p.xpGated() ? " " + p.gateMessage() + "." : "");
+                        + ". Sekarang Lv." + p.level + " " + p.rankName()
+                        + " (XP " + fmt(p.xp) + ").";
                 break;
             }
             case LEVEL_UP:
-                if (p.xpGated()) return "Tertahan gerbang: " + p.gateMessage()
-                        + ". Pakai cheat Lulus Ujian Berikutnya untuk tes.";
                 if (!levelUpOne(p)) return "Sudah level maksimum (" + LEVEL_MAX + ").";
-                msg = "Naik 1 level. Sekarang Lv." + p.level + ".";
+                msg = "Naik 1 level. Sekarang Lv." + p.level + " " + p.rankName()
+                        + " (pangkat tidak berubah).";
                 break;
             case LEVEL_MAX_CHEAT:
                 levelMax(p);
-                msg = "Level maksimum gerbang saat ini. Sekarang Lv." + p.level
+                msg = "Level maksimum bebas. Sekarang Lv." + p.level
                         + " pangkat " + p.rankName()
-                        + ", HP " + fmt(p.hp) + ", CP " + fmt(p.cp) + "."
-                        + (p.xpGated() ? " " + p.gateMessage() + "." : "");
+                        + ", HP " + fmt(p.hp) + ", CP " + fmt(p.cp) + ". "
+                        + p.nextRankMessage() + ".";
                 break;
             case PASS_EXAM:
                 if (!passNextExam(p)) return "Sudah pangkat Kage, tidak ada ujian berikutnya.";
@@ -250,7 +253,9 @@ public final class DevCheat {
                 break;
             case RANK_KAGE:
                 rankKage(p);
-                msg = "Pangkat Kage Lv." + p.level + " (cheat tes, tanpa hadiah eksklusif).";
+                msg = "Pangkat Kage Lv." + p.level
+                        + " (cheat tes: semua ujian dianggap lulus berurutan, "
+                        + "tanpa hadiah eksklusif).";
                 break;
             case RESTORE:
                 restore(p);
@@ -266,8 +271,8 @@ public final class DevCheat {
                 break;
             case ALL_SKILLS: {
                 int n = unlockAllSkills(p);
-                msg = "Semua jurus dibuka: " + n + " jurus elemen "
-                        + GameData.ELEMENTS[p.element] + " & umum level " + SKILL_MAX + ".";
+                msg = "Semua jurus biasa/eksklusif dibuka: " + n + " jurus level "
+                        + SKILL_MAX + ". Jurus event tetap harus dibeli memakai token.";
                 break;
             }
             case PETS_MAX:
@@ -295,6 +300,14 @@ public final class DevCheat {
                 msg = "Perlengkapan terbaik dipakai. Serang " + p.attack()
                         + ", Tahan " + p.defense() + ", HP maks " + fmt(p.maxHp()) + ".";
                 break;
+            case EVENT_OPEN: {
+                boolean forced = toggleEventForceOpen(p);
+                msg = forced
+                        ? "Acara Terbatas dipaksa BUKA untuk tes (tersimpan). "
+                                + "Beli jurus event memakai token di menu Acara Terbatas."
+                        : "Paksa buka Acara Terbatas dimatikan. Jadwal normal berlaku lagi.";
+                break;
+            }
             case ARENA_1000:
                 msg = "Poin arena +" + fmt(1_000) + ". Sekarang " + fmt(addArenaPoints(p, 1_000))
                         + " poin (" + GameData.arenaRank(p.arenaPoints) + ").";

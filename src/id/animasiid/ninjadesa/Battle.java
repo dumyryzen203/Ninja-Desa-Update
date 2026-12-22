@@ -34,6 +34,14 @@ public final class Battle {
         public final Map<Integer, Integer> cooldowns = new HashMap<>();
         public final Map<Integer, Integer> items = new HashMap<>();
         public int shield = 0, burnTurns = 0, poisonTurns = 0, stunTurns = 0;
+        // Status jurus mematikan event v2.2.0.
+        public int eventShield = 0, shieldTurns = 0;
+        public int reflectTurns = 0, reflectPercent = 0;
+        public int guardTurns = 0, guardPercent = 0;
+        public int counterTurns = 0, counterPercent = 0, counterDodgeBonus = 0;
+        public int eventDotTurns = 0, eventDotStacks = 0, eventDotPower = 0;
+        public int chakraSealTurns = 0;
+        public int controlTurns = 0, controlImmuneTurns = 0;
         public int nature = 20; // Energi Alam 0..100, terisi tiap giliran
         public boolean dodging = false;
         public boolean npc = false;
@@ -101,11 +109,23 @@ public final class Battle {
         return f;
     }
 
-    /** Boss penguji ujian pangkat: lebih kuat dari bos misi biasa setingkat. */
+    /** Boss penguji pada level rekomendasi ujian. */
     public static Fighter enemyForExam(int examIndex, int difficulty) {
         Exam.Def d = Exam.def(examIndex);
+        return enemyForExam(examIndex, difficulty,
+                d == null ? 20 : d.recommendedLevel);
+    }
+
+    /**
+     * Boss penguji ujian pangkat: level boss = maks(level rekomendasi,
+     * level karakter), jadi Lv.100 tetap tertantang dan karakter level
+     * rendah menghadapi boss selevel rekomendasi.
+     */
+    public static Fighter enemyForExam(int examIndex, int difficulty, int playerLevel) {
+        Exam.Def d = Exam.def(examIndex);
         Fighter f = new Fighter();
-        int lv = d == null ? 20 : d.gateLevel;
+        int lv = d == null ? 20 : Math.max(d.recommendedLevel,
+                Math.min(Profile.MAX_LEVEL, Math.max(1, playerLevel)));
         f.name = d == null ? "Penguji" : d.bossName;
         f.level = lv; f.element = d == null ? 0 : d.element; f.npc = true;
         f.gender = examIndex % 2;
@@ -171,6 +191,13 @@ public final class Battle {
     public int lastDamage = 0;
     public int lastActor = -1;
     public int lastActionType = -1, lastActionArg = -1; // untuk animasi lokal
+    public boolean lastCrit = false;
+    public int lastReflectDamage = 0, lastCounterDamage = 0;
+    /**
+     * PvP melawan versi lama: jurus event terkunci. Host otoritatif
+     * menegakkan ini; UI tamu/host menampilkan alasan terkunci.
+     */
+    public boolean eventSkillsAllowed = true;
     private final Random rng;
     public final boolean allowRun;
 
@@ -199,10 +226,16 @@ public final class Battle {
                 if (s == null) return "Jurus tidak dikenal.";
                 if (me.skillLevel(a.arg) <= 0) return "Jurus belum dipelajari.";
                 if (s.type == GameData.SKILL_PASSIVE) return "Jurus pasif tidak bisa dipakai langsung.";
+                if (s.event && !eventSkillsAllowed)
+                    return "Jurus event terkunci melawan versi lama. "
+                            + "Minta lawan memperbarui game agar jurus mematikan bisa dipakai.";
                 if (me.cooldown(a.arg) > 0) return "Jurus masih menunggu " + me.cooldown(a.arg) + " giliran.";
+                if (me.chakraSealTurns > 0 && s.cpCost > 35)
+                    return "Chakra tersegel " + me.chakraSealTurns
+                            + " giliran: jurus di atas 35 CP terkunci.";
                 if (me.cp < s.cpCost) return "Chakra tidak cukup.";
-                if ((a.arg == 28 || a.arg == 29) && me.nature < 50)
-                    return "Energi Alam belum cukup (butuh 50).";
+                if (s.natureCost > 0 && me.nature < s.natureCost)
+                    return "Energi Alam belum cukup (butuh " + s.natureCost + ").";
                 return null;
             }
             case ACT_ITEM: {
@@ -219,10 +252,40 @@ public final class Battle {
         int dmg = 0;
         if (me.burnTurns > 0) { dmg += Math.max(4, me.maxHp / 18); me.burnTurns--; }
         if (me.poisonTurns > 0) { dmg += Math.max(3, me.maxHp / 24); me.poisonTurns--; }
+        if (me.eventDotTurns > 0 && me.eventDotStacks > 0) {
+            int dot = me.eventDotPower * me.eventDotStacks;
+            dmg += dot;
+            me.eventDotTurns--;
+            if (me.eventDotTurns <= 0) {
+                me.eventDotTurns = 0;
+                me.eventDotStacks = 0;
+                me.eventDotPower = 0;
+            }
+            lastLog += " Bara Racun membakar " + me.name + " sebesar " + dot + ".";
+        }
         if (dmg > 0) {
             me.hp = Math.max(0, me.hp - dmg);
             lastLog += " " + me.name + " terkena efek berkelanjutan " + dmg + ".";
         }
+        // Postur pertahanan/serangan balik berkurang di awal giliran pemilik,
+        // setelah sempat menghadapi serangan lawan.
+        if (me.reflectTurns > 0 && --me.reflectTurns <= 0) {
+            me.reflectTurns = 0; me.reflectPercent = 0;
+        }
+        if (me.guardTurns > 0 && --me.guardTurns <= 0) {
+            me.guardTurns = 0; me.guardPercent = 0;
+        }
+        if (me.counterTurns > 0 && --me.counterTurns <= 0) {
+            me.counterTurns = 0; me.counterPercent = 0; me.counterDodgeBonus = 0;
+        }
+        if (me.shieldTurns > 0 && --me.shieldTurns <= 0) {
+            me.shieldTurns = 0;
+            if (me.eventShield > 0) {
+                me.shield = Math.max(0, me.shield - me.eventShield);
+                me.eventShield = 0;
+            }
+        }
+        if (me.controlImmuneTurns > 0) me.controlImmuneTurns--;
         for (Map.Entry<Integer, Integer> e : new HashMap<>(me.cooldowns).entrySet()) {
             if (e.getValue() > 0) me.cooldowns.put(e.getKey(), e.getValue() - 1);
         }
@@ -239,9 +302,19 @@ public final class Battle {
         lastActionType = a.type;
         lastActionArg = a.arg;
         lastDamage = 0;
+        lastCrit = false;
+        lastReflectDamage = 0;
+        lastCounterDamage = 0;
         lastEventKind = -2;
         me.dodging = false;
 
+        if (me.controlTurns > 0 && a.type != ACT_SURRENDER) {
+            me.controlTurns--;
+            me.controlImmuneTurns = 3;
+            lastLog = me.name + " terkena Segel Kendali dan kehilangan giliran!";
+            endTurn(idx);
+            return null;
+        }
         if (me.stunTurns > 0 && a.type != ACT_SURRENDER) {
             me.stunTurns--;
             lastLog = me.name + " lumpuh dan kehilangan giliran!";
@@ -296,11 +369,13 @@ public final class Battle {
                 GameData.Skill s = GameData.skill(a.arg);
                 int lv = me.skillLevel(a.arg);
                 me.cp -= s.cpCost;
-                if (a.arg == 28 || a.arg == 29) me.nature -= 50;
+                if (s.natureCost > 0) me.nature -= s.natureCost;
                 if (s.cooldown > 0) me.cooldowns.put(a.arg, s.cooldown + 1);
                 double scale = 1.0 + (lv - 1) * 0.18;
                 lastEventKind = s.element;
-                if (s.type == GameData.SKILL_HEAL) {
+                if (s.event) {
+                    lastLog = applyEventSkill(me, foe, s, lv);
+                } else if (s.type == GameData.SKILL_HEAL) {
                     int healed = (int) Math.min(s.power * scale + me.level * 2, me.maxHp - me.hp);
                     me.hp += healed;
                     if (a.arg == 28) me.cp = Math.min(me.maxCp, me.cp + 60);
@@ -331,8 +406,17 @@ public final class Battle {
             }
         }
 
+        if (lastCrit && !lastLog.contains("Kritis"))
+            lastLog += " Kritis mematikan!";
+        if (lastReflectDamage > 0)
+            lastLog += " Pantulan cermin mengenai " + me.name + " sebesar "
+                    + lastReflectDamage + ".";
+        if (lastCounterDamage > 0)
+            lastLog += " Serangan balik mengenai " + me.name + " sebesar "
+                    + lastCounterDamage + ".";
+
         // Serangan hewan pendamping setelah aksi menyerang/jurus.
-        if (!finished() && foe.alive() && me.petId >= 0 &&
+        if (!finished() && me.alive() && foe.alive() && me.petId >= 0 &&
                 (a.type == ACT_ATTACK || a.type == ACT_SKILL) && rng.nextInt(100) < 65) {
             GameData.Pet pet = GameData.PETS[me.petId];
             int tier = me.petLevel >= 50 ? 5 : me.petLevel >= 25 ? 4 : me.petLevel >= 10 ? 3 : me.petLevel >= 5 ? 2 : 1;
@@ -343,6 +427,11 @@ public final class Battle {
             lastLog += " " + pet.name + " membantu menyerang " + dmg + ".";
         }
 
+        if (!foe.alive() && !me.alive()) {
+            winner = 2;
+            lastLog += " Keduanya tumbang bersamaan, pertarungan seri!";
+            return null;
+        }
         if (!foe.alive()) {
             winner = idx;
             lastLog += " " + foe.name + " kalah!";
@@ -350,44 +439,225 @@ public final class Battle {
         }
         if (!me.alive()) {
             winner = 1 - idx;
+            lastLog += " " + me.name + " kalah!";
             return null;
         }
         endTurn(idx);
         return null;
     }
 
+    /** Terapkan satu dari delapan jurus mematikan event. */
+    private String applyEventSkill(Fighter me, Fighter foe, GameData.Skill s, int lv) {
+        int power = Event.scaledPower(s.id, lv);
+        int base = (int) ((s.power + me.atk * 0.55) * Event.scale(lv));
+        switch (s.id) {
+            case 38: { // Serangan sangat besar satu target
+                int dmg = strike(me, foe, base, s.element, 1.0);
+                return dmg < 0
+                        ? me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!"
+                        : me.name + " memakai " + s.name + "! Langit retak, "
+                                + foe.name + " terkena " + dmg + ".";
+            }
+            case 39: { // Pertahanan: perisai + pengurang + pantulan
+                int duration = lv >= 5 ? 4 : 3;
+                me.shield += power;
+                me.eventShield += power;
+                me.shieldTurns = Math.max(me.shieldTurns, duration);
+                me.reflectTurns = Math.max(me.reflectTurns, duration);
+                me.reflectPercent = Math.max(me.reflectPercent, 15 + lv * 5);
+                me.guardTurns = Math.max(me.guardTurns, duration);
+                me.guardPercent = Math.max(me.guardPercent, 10 + lv * 5);
+                lastEventKind = -4;
+                return me.name + " memakai " + s.name + ", perisai +" + power
+                        + " selama " + duration + " giliran, damage masuk -"
+                        + me.guardPercent + "%, pantulan " + me.reflectPercent + "%.";
+            }
+            case 40: { // Kritikal mematikan + eksekusi HP rendah
+                int dmg = strikeEx(me, foe, base, s.element, 1.0,
+                        50 + lv * 5, 2.0 + lv * 0.2,
+                        (15 + lv * 3) / 100.0, (40 + lv * 10) / 100.0);
+                return dmg < 0
+                        ? me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!"
+                        : me.name + " memakai " + s.name + "! " + foe.name
+                                + " terkena " + dmg + ".";
+            }
+            case 41: { // Pengendali alur: kehilangan giliran + kunci jurus mahal
+                int dmg = strike(me, foe, base, s.element, 1.0);
+                if (dmg < 0)
+                    return me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!";
+                String log = me.name + " memakai " + s.name + "! " + foe.name
+                        + " terkena " + dmg + ".";
+                if (foe.alive() && foe.controlImmuneTurns > 0) {
+                    log += " " + foe.name + " sedang kebal Segel Kendali.";
+                } else if (foe.alive()) {
+                    foe.controlTurns = 1;
+                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 1 + lv);
+                    log += " Segel Kendali aktif: " + foe.name
+                            + " akan kehilangan giliran dan jurus mahal terkunci "
+                            + foe.chakraSealTurns + " giliran.";
+                }
+                return log;
+            }
+            case 42: { // Hisap kehidupan HP + CP
+                int dmg = strike(me, foe, base, s.element, 1.0);
+                if (dmg < 0)
+                    return me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!";
+                int healed = Math.min(me.maxHp - me.hp, dmg * (30 + lv * 5) / 100);
+                int cpGain = Math.min(me.maxCp - me.cp, dmg * (15 + lv * 5) / 100);
+                me.hp += healed;
+                me.cp += cpGain;
+                return me.name + " memakai " + s.name + "! " + foe.name + " terkena "
+                        + dmg + ", HP pulih +" + healed + ", CP pulih +" + cpGain + ".";
+            }
+            case 43: { // Racun/bakar bertahap, maks 2 tumpukan
+                int dmg = strike(me, foe, base, s.element, 1.0);
+                if (dmg < 0)
+                    return me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!";
+                if (foe.alive()) {
+                    foe.eventDotStacks = Math.min(2, foe.eventDotStacks + 1);
+                    foe.eventDotTurns = 3;
+                    foe.eventDotPower = Math.max(8, foe.maxHp * (3 + lv) / 100);
+                }
+                return me.name + " memakai " + s.name + "! " + foe.name + " terkena "
+                        + dmg + " dan Bara Racun x" + foe.eventDotStacks
+                        + " selama 3 giliran.";
+            }
+            case 44: { // Segel chakra: kuras CP + kunci jurus mahal
+                int dmg = strike(me, foe, base, s.element, 1.0);
+                if (dmg < 0)
+                    return me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!";
+                int drained = Math.min(foe.cp, 35 + lv * 10);
+                foe.cp -= drained;
+                if (foe.alive())
+                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 1 + lv);
+                return me.name + " memakai " + s.name + "! " + foe.name + " terkena "
+                        + dmg + ", CP terkuras " + drained
+                        + ", jurus di atas 35 CP terkunci " + foe.chakraSealTurns
+                        + " giliran.";
+            }
+            case 45: { // Serangan balik / hindar
+                int duration = lv >= 4 ? 3 : 2;
+                me.counterTurns = Math.max(me.counterTurns, duration);
+                me.counterPercent = Math.max(me.counterPercent, 60 + lv * 14);
+                me.counterDodgeBonus = Math.max(me.counterDodgeBonus, 40 + lv * 5);
+                me.dodging = true;
+                lastEventKind = -4;
+                return me.name + " memakai " + s.name + ": postur cermin " + duration
+                        + " giliran, hindar +" + me.counterDodgeBonus
+                        + ", serangan balik " + me.counterPercent + "% Serang.";
+            }
+            default:
+                return me.name + " memakai " + s.name + ".";
+        }
+    }
+
+    /** Bersihkan semua status untuk tanding ulang PvP. */
+    public static void resetForRematch(Fighter f) {
+        f.hp = f.maxHp;
+        f.cp = f.maxCp;
+        f.shield = 0;
+        f.burnTurns = f.poisonTurns = f.stunTurns = 0;
+        f.eventShield = f.shieldTurns = 0;
+        f.reflectTurns = f.reflectPercent = 0;
+        f.guardTurns = f.guardPercent = 0;
+        f.counterTurns = f.counterPercent = f.counterDodgeBonus = 0;
+        f.eventDotTurns = f.eventDotStacks = f.eventDotPower = 0;
+        f.chakraSealTurns = 0;
+        f.controlTurns = f.controlImmuneTurns = 0;
+        f.dodging = false;
+        f.nature = 20;
+        f.cooldowns.clear();
+    }
+
     private int absorbShield(Fighter foe, int dmg) {
         if (foe.shield > 0) {
             int absorbed = Math.min(foe.shield, dmg);
             foe.shield -= absorbed;
+            if (foe.eventShield > 0)
+                foe.eventShield = Math.max(0, foe.eventShield - absorbed);
             dmg -= absorbed;
         }
         return dmg;
     }
 
+    /** Damage langsung pantulan/balasan; tidak memicu pantulan berantai. */
+    private int directDamage(Fighter target, int dmg) {
+        if (dmg <= 0 || !target.alive()) return 0;
+        int dealt = absorbShield(target, dmg);
+        target.hp = Math.max(0, target.hp - dealt);
+        return dealt;
+    }
+
     /** @return kerusakan yang masuk, atau -1 bila menghindar. */
     private int strike(Fighter me, Fighter foe, int base, int element, double mul) {
-        int dodgeChance = foe.dodge + (foe.dodging ? 35 : 0);
-        if (rng.nextInt(100) < dodgeChance) { lastDamage = 0; return -1; }
+        return strikeEx(me, foe, base, element, mul, 12, 1.6, 0.0, 0.0);
+    }
+
+    private int strikeEx(Fighter me, Fighter foe, int base, int element, double mul,
+                         int critChance, double critMul,
+                         double executeThreshold, double executeBonus) {
+        int dodgeChance = foe.dodge + (foe.dodging ? 35 : 0)
+                + (foe.counterTurns > 0 ? foe.counterDodgeBonus : 0);
+        if (rng.nextInt(100) < dodgeChance) {
+            lastDamage = 0;
+            // Postur cermin tetap membalas walau serangan berhasil dihindari.
+            if (foe.counterTurns > 0 && me.alive()) {
+                int counter = Math.max(1, foe.atk * foe.counterPercent / 100);
+                lastCounterDamage = directDamage(me, counter);
+            }
+            return -1;
+        }
         double em = GameData.elementMultiplier(element, foe.element);
         double variance = 0.88 + rng.nextDouble() * 0.24;
-        boolean crit = rng.nextInt(100) < 12;
-        int dmg = (int) Math.max(1, (base - foe.def * 0.55) * em * variance * mul * (crit ? 1.6 : 1.0));
+        boolean crit = rng.nextInt(100) < critChance;
+        lastCrit = crit;
+        double executeMul = 1.0;
+        if (executeThreshold > 0 && foe.maxHp > 0
+                && (double) foe.hp / foe.maxHp <= executeThreshold)
+            executeMul = 1.0 + executeBonus;
+        int dmg = (int) Math.max(1, (base - foe.def * 0.55) * em * variance * mul
+                * (crit ? critMul : 1.0) * executeMul);
+        if (foe.guardTurns > 0 && foe.guardPercent > 0)
+            dmg = Math.max(1, dmg * (100 - foe.guardPercent) / 100);
+        int incoming = dmg;
         dmg = absorbShield(foe, dmg);
         foe.hp = Math.max(0, foe.hp - dmg);
         lastDamage = dmg;
-        if (crit) lastLog = "Kritis! ";
+        if (foe.reflectTurns > 0 && foe.reflectPercent > 0 && me.alive()) {
+            int reflect = Math.max(1, incoming * foe.reflectPercent / 100);
+            lastReflectDamage = directDamage(me, reflect);
+        }
+        if (foe.counterTurns > 0 && me.alive()) {
+            int counter = Math.max(1, foe.atk * foe.counterPercent / 100);
+            lastCounterDamage = directDamage(me, counter);
+        }
         return dmg;
     }
 
     private void endTurn(int idx) {
+        // Giliran tersegel yang baru selesai dihitung satu giliran segel.
+        if (f[idx].chakraSealTurns > 0) f[idx].chakraSealTurns--;
         turn = 1 - idx;
         if (turn == 0) round++;
-        Fighter next = f[turn];
-        tickStart(next);
-        if (!next.alive()) {
-            winner = 1 - turn;
-            lastLog += " " + next.name + " kalah karena efek berkelanjutan!";
+        int guard = 0;
+        while (!finished() && guard++ < 4) {
+            Fighter next = f[turn];
+            tickStart(next);
+            if (!next.alive()) {
+                winner = 1 - turn;
+                lastLog += " " + next.name + " kalah karena efek berkelanjutan!";
+                return;
+            }
+            if (next.controlTurns <= 0) break;
+            // Segel Kendali: musuh kehilangan giliran ini, lalu kebal
+            // sementara agar tidak bisa dikunci berantai tanpa henti.
+            next.controlTurns--;
+            next.controlImmuneTurns = 3;
+            lastLog += " " + next.name
+                    + " terkena Segel Kendali dan kehilangan giliran! "
+                    + f[1 - turn].name + " mengendalikan tempo pertempuran.";
+            turn = 1 - turn;
+            if (turn == 0) round++;
         }
     }
 

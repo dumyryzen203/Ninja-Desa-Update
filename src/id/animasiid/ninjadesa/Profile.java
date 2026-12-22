@@ -8,8 +8,14 @@ public final class Profile {
     public static final int MAX_LEVEL = 100;
     /** Pangkat: 0 Genin, 1 Chunin, 2 Jounin, 3 Anbu, 4 Kage. */
     public static final String[] RANKS = {"Genin", "Chunin", "Jounin", "Anbu", "Kage"};
-    /** Level gerbang ujian berikutnya per pangkat saat ini (indeks = rankTier). */
-    public static final int[] EXAM_GATE = {20, 40, 80, 100, 100};
+    /**
+     * Level rekomendasi ujian per pangkat saat ini (indeks = rankTier).
+     * Sejak v2.2.0 ini hanya panduan kesulitan, BUKAN syarat level dan
+     * BUKAN gerbang XP: pangkat murni dari ujian yang benar-benar lulus.
+     */
+    public static final int[] EXAM_RECOMMENDED = {20, 40, 80, 100, 100};
+    /** Nama lama dipertahankan untuk kompatibilitas kode; artinya rekomendasi. */
+    public static final int[] EXAM_GATE = EXAM_RECOMMENDED;
 
     public String name = "Ninja";
     public int gender = 0; // 0 laki-laki, 1 perempuan
@@ -41,6 +47,14 @@ public final class Profile {
     // Penanda karakter pernah memakai menu developer/cheat (v1.3.0).
     // Hanya ditampilkan di menu developer, tidak dikirim ke lawan PvP.
     public boolean devUsed = false;
+    /** Cheat developer: paksa Acara Terbatas buka untuk tes (tersimpan). */
+    public boolean eventForceOpen = false;
+    /**
+     * Versi aturan pangkat pada save. 2 = aturan v2.2.0 (pangkat hanya
+     * dari ujian lulus berurutan, XP bebas). Save lama tanpa penanda ini
+     * dimigrasi dari bukti lulus sungguhan di SaveCodec.
+     */
+    public int rankRuleVersion = 2;
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
@@ -120,45 +134,46 @@ public final class Profile {
     }
     public int xpForNext() { return level >= MAX_LEVEL ? 0 : 80 + level * 45; }
 
-    /** Level gerbang ujian berikutnya. */
-    public int nextExamGate() { return EXAM_GATE[Math.max(0, Math.min(4, rankTier))]; }
+    /** Level rekomendasi ujian berikutnya (panduan, bukan syarat). */
+    public int nextExamGate() { return EXAM_RECOMMENDED[Math.max(0, Math.min(4, rankTier))]; }
+
+    /** Level tertinggi yang boleh dicapai XP: selalu 100, tanpa gerbang ujian. */
+    public int xpCapLevel() { return MAX_LEVEL; }
 
     /**
-     * Level tertinggi yang boleh dicapai XP saat ini. Sebelum lulus ujian,
-     * XP tertahan tepat di gerbang 20/40/80; gerbang Kage di 100 adalah
-     * level maksimum itu sendiri.
+     * XP tidak lagi tertahan ujian sejak v2.2.0. Metode lama ini selalu
+     * false agar tidak ada lagi teks "stuck naik level" yang terpicu.
      */
-    public int xpCapLevel() {
-        if (rankTier >= 4) return MAX_LEVEL;
-        return Math.max(level, Math.min(MAX_LEVEL, nextExamGate()));
+    public boolean xpGated() { return false; }
+
+    /** Pesan pangkat terpisah dari level, mis. Lv.100 tetap Genin. */
+    public String nextRankMessage() {
+        if (rankTier >= 4) return "Pangkat tertinggi Kage";
+        return "Selesaikan Ujian " + RANKS[rankTier + 1] + " untuk naik pangkat";
     }
 
-    /** True bila XP sedang tertahan gerbang ujian (bar penuh, tidak naik). */
-    public boolean xpGated() { return rankTier < 3 && level >= nextExamGate(); }
-
-    public String gateMessage() {
-        return xpGated() ? "Selesaikan Ujian " + RANKS[rankTier + 1] + " untuk naik level" : "";
-    }
+    /** Nama lama: sekarang berarti pesan naik pangkat, bukan gerbang XP. */
+    public String gateMessage() { return nextRankMessage(); }
 
     public String rankName() { return RANKS[Math.max(0, Math.min(4, rankTier))]; }
 
     /**
-     * Lulus ujian ke-index (0 Chunin .. 3 Kage). Hanya menaikkan pangkat
-     * bila itu ujian berikutnya dan level mencukupi; mengulang ujian lama
-     * tidak menurunkan pangkat.
+     * Lulus ujian ke-index (0 Chunin .. 3 Kage). Hanya ujian berikutnya
+     * yang bisa diluluskan, berurutan dan tidak bisa loncat, tanpa syarat
+     * level. Mengulang ujian lama tidak menurunkan pangkat.
      */
     public boolean passExam(int examIndex) {
         if (examIndex < 0 || examIndex > 3 || rankTier != examIndex) return false;
-        if (level < EXAM_GATE[examIndex]) return false;
         rankTier = examIndex + 1;
         return true;
     }
 
-    /** Pangkat hasil migrasi save lama tanpa kolom pangkat. */
+    /**
+     * Pangkat migrasi save lama tanpa bukti ujian: selalu Genin sejak
+     * v2.2.0. Grandfathering level (Lv.50 lama = Jounin) dicabut;
+     * SaveCodec menaikkan pangkat hanya dari bukti lulus sungguhan.
+     */
     public static int migratedRank(int level) {
-        if (level > 80) return 3;
-        if (level > 40) return 2;
-        if (level > 20) return 1;
         return 0;
     }
 
@@ -168,22 +183,20 @@ public final class Profile {
     }
 
     /**
-     * Tambah XP; kembalikan jumlah level yang naik. XP tidak pernah
-     * melewati gerbang ujian: di Lv.20/40/80 sebelum lulus, XP ditahan
-     * penuh tepat di batas level itu (kelebihan tidak disimpan).
+     * Tambah XP; kembalikan jumlah level yang naik. Level naik bebas
+     * 1-100 dari sumber apa pun dan tidak pernah tertahan ujian pangkat:
+     * karakter Lv.100 yang belum lulus Chunin tetap Genin.
      */
     public int addXp(int amount) {
         if (amount <= 0 || level >= MAX_LEVEL) return 0;
-        int cap = xpCapLevel();
         xp += amount;
         int ups = 0;
-        while (level < cap && xp >= xpForNext()) {
+        while (level < MAX_LEVEL && xp >= xpForNext()) {
             xp -= xpForNext();
             level++;
             ups++;
         }
         if (level >= MAX_LEVEL) { level = MAX_LEVEL; xp = 0; }
-        else if (level >= cap) xp = xpForNext(); // tertahan penuh di gerbang
         if (ups > 0) { hp = maxHp(); cp = maxCp(); }
         return ups;
     }
@@ -227,7 +240,9 @@ public final class Profile {
     /** Belajar (level 0->1) atau tingkatkan jurus. Maks level jurus 5. */
     public boolean learnOrUpgrade(int skillId) {
         GameData.Skill s = GameData.skill(skillId);
-        if (s == null || s.exclusive || level < s.unlockLevel) return false;
+        // Jurus event hanya dibeli di Acara Terbatas dan di-upgrade di
+        // Akademi memakai token (Event.buy/upgrade), tidak pernah emas.
+        if (s == null || s.exclusive || s.event || level < s.unlockLevel) return false;
         if (s.element >= 0 && s.element != element) return false;
         int cur = skillLevel(skillId);
         if (cur >= 5) return false;
@@ -261,8 +276,11 @@ public final class Profile {
     /** Daftar jurus aktif yang sudah dipelajari (maks 8 untuk menu radial), elemen dulu. */
     public int[] battleSkills() {
         java.util.List<Integer> list = new java.util.ArrayList<>();
-        // Jurus eksklusif hadiah tampil paling depan agar selalu bisa
-        // dipakai walau menu radial hanya memuat 8 jurus.
+        // Jurus event mematikan tampil paling depan, lalu jurus eksklusif
+        // hadiah, agar selalu bisa dipakai walau menu radial hanya 8 jurus.
+        for (GameData.Skill s : GameData.SKILLS)
+            if (s.event && skillLevel(s.id) > 0)
+                list.add(s.id);
         for (GameData.Skill s : GameData.SKILLS)
             if (s.exclusive && s.type != GameData.SKILL_PASSIVE && skillLevel(s.id) > 0)
                 list.add(s.id);

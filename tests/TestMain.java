@@ -50,7 +50,7 @@ public class TestMain {
     public static void main(String[] args) throws Exception {
         System.out.println("== Data & elemen ==");
         check("40 misi", GameData.MISSIONS.size() == 40);
-        check("38 jurus (32 lama + 6 eksklusif)", GameData.SKILLS.size() == 38);
+        check("46 jurus (38 lama + 8 event)", GameData.SKILLS.size() == 46);
         check("Api kuat atas Angin", GameData.elementMultiplier(0, 4) > 1.3);
         check("Angin lemah lawan Api", GameData.elementMultiplier(4, 0) < 0.8);
         check("Elemen sama netral", GameData.elementMultiplier(2, 2) == 1.0);
@@ -60,9 +60,10 @@ public class TestMain {
         check("Nama dibersihkan", p.name.equals("Raka"));
         check("Jurus awal elemen+umum", p.skillLevel(0) == 1 && p.skillLevel(20) == 1);
         int lv0 = p.level;
-        int ups = p.addXp(100000);
-        check("XP besar tertahan gerbang Chunin Lv.20", ups > 0 && p.level == 20
-                && p.xp == p.xpForNext() && p.xpGated());
+        int ups = p.addXp(10000000);
+        check("XP besar bebas sampai Lv.100, pangkat tetap Genin", ups > 0
+                && p.level == 100 && p.rankTier == 0 && !p.xpGated()
+                && p.nextRankMessage().contains("Ujian Chunin"));
         p.level = 10; p.xp = 0; p.hp = p.maxHp(); p.cp = p.maxCp();
         check("Level awal naik", lv0 == 1);
         p.gold = 100000; p.token = 100;
@@ -344,6 +345,7 @@ public class TestMain {
         check("Tamu versi lama tetap bisa masuk ruangan",
                 waitFor(() -> !h4.guestName.isEmpty(), 5000));
         check("Host tahu tamu lama tanpa chat", !host4.peerSupportsChat());
+        check("Host tahu tamu lama tanpa jurus event", !host4.peerSupportsEvent());
         check("Kirim chat ke lawan lama ditolak aman (duel tetap jalan)",
                 host4.sendChat("Halo") != null);
         host4.setReady();
@@ -485,10 +487,10 @@ public class TestMain {
             int tier = Art.skillTier(sk.id);
             skillOk &= tier >= 0 && tier <= 3;
             if (sk.element >= 0) skillOk &= kind == sk.element && tier == sk.id % 4;
-            else { skillOk &= kind >= 5 && kind <= 22; generalKinds.add(kind); }
+            else { skillOk &= kind >= 5 && kind <= 30; generalKinds.add(kind); }
         }
-        check("Ikon 38 jurus: elemen+tier benar, umum+eksklusif berbeda-beda",
-                skillOk && generalKinds.size() == 18);
+        check("Ikon 46 jurus: elemen+tier benar, umum+eksklusif+event berbeda-beda",
+                skillOk && generalKinds.size() == 26);
         check("Jurus tidak dikenal aman", Art.skillIconKind(999) == 5 && Art.skillTier(-3) == 0);
         boolean petOk = true;
         for (int i = 0; i < GameData.PETS.length; i++)
@@ -518,8 +520,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.1.0/code 7", UpdaterCore.CURRENT_VERSION_CODE == 7
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.1.0"));
+        check("Versi updater 2.2.0/code 8", UpdaterCore.CURRENT_VERSION_CODE == 8
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.2.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -547,12 +549,12 @@ public class TestMain {
         DevCheat.apply(xpDev, DevCheat.LEVEL_UP);
         check("Cheat naik 1 level", xpDev.level == 6 && xpDev.xp == 0);
         DevCheat.apply(xpDev, DevCheat.LEVEL_MAX_CHEAT);
-        check("Cheat level maksimum berhenti di gerbang Chunin 20",
-                xpDev.level == 20 && xpDev.xpGated() && xpDev.xp == xpDev.xpForNext()
+        check("Cheat level maksimum langsung Lv.100 tanpa gerbang, pangkat Genin",
+                xpDev.level == 100 && !xpDev.xpGated() && xpDev.rankTier == 0
                 && xpDev.hp == xpDev.maxHp() && xpDev.cp == xpDev.maxCp());
         String maxMsg = DevCheat.apply(xpDev, DevCheat.LEVEL_UP);
-        check("Cheat naik level tertahan gerbang", xpDev.level == 20
-                && maxMsg.contains("Ujian Chunin"));
+        check("Cheat naik level di Lv.100 aman", xpDev.level == 100
+                && xpDev.rankTier == 0 && maxMsg.contains("maksimum"));
         xpDev.hp = 1; xpDev.cp = 0;
         DevCheat.apply(xpDev, DevCheat.RESTORE);
         check("Pulihkan HP/CP penuh tidak melebihi maks",
@@ -569,8 +571,9 @@ public class TestMain {
         DevCheat.apply(itemDev, DevCheat.ALL_SKILLS);
         boolean skillsOk = true;
         for (int i = 0; i < 4; i++) skillsOk &= itemDev.skillLevel(itemDev.element * 4 + i) == 5;
-        for (int id = 20; id < 32; id++) skillsOk &= itemDev.skillLevel(id) == 5;
-        check("Semua jurus elemen sendiri+umum Lv.5, elemen lain tertutup",
+        for (int id = 20; id < 38; id++) skillsOk &= itemDev.skillLevel(id) == 5;
+        for (int id = 38; id <= 45; id++) skillsOk &= itemDev.skillLevel(id) == 0;
+        check("Cheat semua jurus biasa/eksklusif Lv.5, jurus event tidak gratis",
                 skillsOk && itemDev.skillLevel(0) == 0 && itemDev.battleSkills().length == 8);
         DevCheat.apply(itemDev, DevCheat.PETS_MAX);
         check("Semua hewan terbuka, pendamping Lv.100",
@@ -644,8 +647,8 @@ public class TestMain {
                     && CatalogArt.skillMotif(sk.id) >= 0
                     && CatalogArt.skillParticleCount(sk.id) > 0;
         }
-        check("38 jurus punya animasi sendiri-sendiri (id & nama unik)",
-                skillAnimIds.size() == 38 && skillAnimNames.size() == 38 && skillAnimOk);
+        check("46 jurus punya animasi sendiri-sendiri (id & nama unik)",
+                skillAnimIds.size() == 46 && skillAnimNames.size() == 46 && skillAnimOk);
         java.util.Set<Integer> weaponAnimIds = new java.util.HashSet<>();
         java.util.Set<String> weaponAnimNames = new java.util.HashSet<>();
         int weaponTotal = 0;
@@ -691,37 +694,38 @@ public class TestMain {
                 legacyLoaded.level == 12 && legacyLoaded.equipped[0] == 13
                         && legacyLoaded.itemCount(13) >= 1);
 
-        System.out.println("== Level 100, ujian pangkat, Easy/Hard v2.1.0 ==");
-        // Gerbang 20/40/80 dari XP besar + cheat, lulus membuka gerbang.
+        System.out.println("== Pangkat tidak terpaku level + Easy/Hard v2.2.0 ==");
+        // Koreksi pengguna: level bebas 1..100, pangkat hanya dari ujian lulus.
         Profile gate = Profile.newCharacter("Gerbang", 0, 0, 0, 0, 0);
         gate.addXp(1000000);
-        check("Gerbang Chunin: stuck Lv.20 XP penuh",
-                gate.level == 20 && gate.xp == gate.xpForNext() && gate.xpGated()
-                        && gate.gateMessage().contains("Ujian Chunin"));
+        check("Lv.100 tanpa ujian tetap Genin",
+                gate.level == 100 && gate.xp == 0 && !gate.xpGated()
+                        && gate.rankTier == 0 && gate.rankName().equals("Genin")
+                        && gate.nextRankMessage().contains("Ujian Chunin"));
         DevCheat.apply(gate, DevCheat.XP_1000);
-        check("Cheat XP tidak melewati gerbang", gate.level == 20 && gate.xp == gate.xpForNext());
-        check("Ujian Chunin terbuka di Lv.20", Exam.examUnlocked(gate, 0)
-                && !Exam.examUnlocked(gate, 1));
+        check("Cheat XP di Lv.100 tidak menaikkan pangkat",
+                gate.level == 100 && gate.rankTier == 0);
+        check("Ujian Chunin terbuka tanpa syarat level, Jounin terkunci urutan",
+                Exam.examUnlocked(gate, 0) && !Exam.examUnlocked(gate, 1)
+                && Exam.examUnlocked(Profile.newCharacter("Kecil", 0, 0, 0, 0, 0), 0));
+        check("Boss ujian berskala maks(rekomendasi, level karakter)",
+                Exam.bossLevel(gate, 0) == 100 && Exam.bossLevel(gate, 3) == 100
+                && Battle.enemyForExam(0, Exam.EASY, 100).level == 100
+                && Battle.enemyForExam(0, Exam.EASY, 1).level == 20
+                && Battle.enemyForExam(2, Exam.HARD, 50).level == 80);
         Exam.Reward easyChunin = Exam.applyExamReward(gate, 0, Exam.EASY);
         check("Lulus Easy Chunin: pangkat naik + token + senjata eksklusif",
                 gate.rankTier == 1 && gate.rankName().equals("Chunin")
                         && easyChunin.token == 50 && gate.itemCount(70) == 1
-                        && easyChunin.itemIds.contains(70) && !gate.xpGated());
-        gate.addXp(1000000);
-        check("Gerbang Jounin: stuck Lv.40", gate.level == 40 && gate.xpGated()
-                && gate.gateMessage().contains("Ujian Jounin"));
+                        && easyChunin.itemIds.contains(70) && gate.level == 100);
         Exam.Reward hardJounin = Exam.applyExamReward(gate, 1, Exam.HARD);
-        check("Lulus Hard Jounin: token besar + baju + jurus + jimat eksklusif",
+        check("Lulus Hard Jounin berurutan: token besar + baju + jurus + jimat",
                 gate.rankTier == 2 && hardJounin.token == 400
                         && gate.itemCount(75) == 1 && gate.itemCount(79) == 1
                         && gate.skillLevel(33) == 1 && hardJounin.skillId == 33);
-        gate.addXp(1000000);
-        check("Gerbang Anbu: stuck Lv.80", gate.level == 80 && gate.xpGated()
-                && gate.gateMessage().contains("Ujian Anbu"));
         Exam.applyExamReward(gate, 2, Exam.EASY);
-        gate.addXp(1000000);
-        check("Cap Lv.100 sebelum ujian Kage", gate.level == 100 && gate.xp == 0
-                && gate.rankName().equals("Anbu") && !gate.xpGated());
+        check("Lulus Anbu berurutan, level tetap 100",
+                gate.level == 100 && gate.rankName().equals("Anbu"));
         Exam.Reward hardKage = Exam.applyExamReward(gate, 3, Exam.HARD);
         check("Lulus Hard Kage: gelar Kage + hadiah eksklusif",
                 gate.rankTier == 4 && gate.rankName().equals("Kage")
@@ -729,6 +733,11 @@ public class TestMain {
                         && gate.itemCount(81) == 1 && gate.skillLevel(35) == 1);
         check("Jurus eksklusif tampil di menu pertarungan",
                 java.util.Arrays.stream(gate.battleSkills()).anyMatch(id -> id == 35));
+        Profile lowRank = Profile.newCharacter("Rendah", 0, 0, 0, 0, 0);
+        check("Pangkat tidak bisa loncat urutan",
+                !lowRank.passExam(1) && !lowRank.passExam(3)
+                        && lowRank.passExam(0) && lowRank.rankTier == 1
+                        && !lowRank.passExam(2) && lowRank.passExam(1));
         // Hadiah eksklusif hanya sekali; Easy dulu tidak menutup Hard.
         Profile once = Profile.newCharacter("Sekali", 0, 0, 0, 0, 1);
         once.level = 20;
@@ -750,7 +759,7 @@ public class TestMain {
         boolean examRewardsOk = true;
         for (int i = 0; i < 4; i++) {
             Profile ep = Profile.newCharacter("Ujian" + i, 0, 0, 0, 0, i % 5);
-            ep.rankTier = i; ep.level = Profile.EXAM_GATE[i];
+            ep.rankTier = i; ep.level = Profile.EXAM_RECOMMENDED[i];
             Exam.Reward er = Exam.applyExamReward(ep, i, Exam.EASY);
             examRewardsOk &= er.promoted && ep.rankTier == i + 1
                     && ep.itemCount(70 + i) == 1 && er.gold == 0
@@ -823,50 +832,318 @@ public class TestMain {
         check("Cheat semua misi tidak melewati ujian",
                 cheatP.missionsCompletedCount() == 40 && cheatP.rankTier == 0);
         DevCheat.apply(cheatP, DevCheat.LEVEL_MAX_CHEAT);
+        check("Cheat Level Maksimum 100, pangkat tetap Genin",
+                cheatP.level == 100 && cheatP.rankTier == 0);
         String passMsg = DevCheat.apply(cheatP, DevCheat.PASS_EXAM);
-        check("Cheat lulus ujian berikutnya membuka gerbang",
-                cheatP.rankTier == 1 && cheatP.level == 20 && passMsg.contains("Chunin")
-                        && cheatP.itemCount(70) == 0);
+        check("Cheat lulus ujian berikutnya berurutan tanpa hadiah",
+                cheatP.rankTier == 1 && cheatP.level == 100 && passMsg.contains("Chunin")
+                        && cheatP.itemCount(70) == 0 && cheatP.examEasyDone == 0
+                        && cheatP.examHardDone == 0);
+        Profile cheatRankRound = SaveCodec.decode(SaveCodec.encode(cheatP));
+        check("Save rankRule=2 mempertahankan pangkat hasil cheat berurutan",
+                cheatRankRound.rankTier == 1 && cheatRankRound.level == 100);
         DevCheat.apply(cheatP, DevCheat.RANK_KAGE);
-        check("Cheat pangkat Kage Lv.100",
-                cheatP.rankTier == 4 && cheatP.level == 100 && cheatP.rankName().equals("Kage"));
-        // Migrasi save lama: Lv.50 = Jounin, Lv.20 persis belum Chunin.
-        Profile legacy50 = Profile.newCharacter("Lama50", 0, 0, 0, 0, 0);
-        legacy50.level = 50;
-        String enc50 = SaveCodec.encode(legacy50);
-        String body50 = enc50.substring(0, enc50.lastIndexOf("checksum="));
-        for (String col : new String[]{"rank=", "examEasy=", "examHard=",
-                "missionEasy=", "missionHard="}) {
-            int migA = body50.indexOf(col);
-            if (migA >= 0) body50 = body50.substring(0, migA)
-                    + body50.substring(body50.indexOf(10, migA) + 1);
-        }
-        Profile mig50 = SaveCodec.decode(body50 + "checksum=" + SaveCodec.checksum(body50) + "\n");
-        check("Migrasi save lama Lv.50 = Jounin, gerbang Anbu 80",
-                mig50.rankTier == 2 && mig50.rankName().equals("Jounin")
-                        && mig50.nextExamGate() == 80 && !mig50.xpGated());
-        Profile legacy20 = Profile.newCharacter("Lama20", 0, 0, 0, 0, 0);
-        legacy20.level = 20; legacy20.xp = 9999;
-        String enc20 = SaveCodec.encode(legacy20);
-        String body20 = enc20.substring(0, enc20.lastIndexOf("checksum="));
-        for (String col : new String[]{"rank=", "examEasy=", "examHard=",
-                "missionEasy=", "missionHard="}) {
-            int bi = body20.indexOf(col);
-            if (bi >= 0) body20 = body20.substring(0, bi)
-                    + body20.substring(body20.indexOf('\n', bi) + 1);
-        }
-        Profile mig20 = SaveCodec.decode(body20 + "checksum=" + SaveCodec.checksum(body20) + "\n");
-        check("Migrasi save lama Lv.20 persis belum lulus Chunin (XP tertahan)",
-                mig20.rankTier == 0 && mig20.xpGated() && mig20.xp <= mig20.xpForNext());
-        // Save baru bolak-balik pangkat/ujian/mode + item/jurus eksklusif.
+        check("Cheat pangkat Kage meluluskan semua berurutan tanpa hadiah",
+                cheatP.rankTier == 4 && cheatP.level == 100
+                        && cheatP.rankName().equals("Kage")
+                        && cheatP.itemCount(70) == 0 && cheatP.itemCount(77) == 0
+                        && cheatP.skillLevel(35) == 0
+                        && cheatP.examEasyDone == 0 && cheatP.examHardDone == 0);
+        // Migrasi save sebelum v2.2.0: level/kolom rank lama tidak memberi
+        // pangkat; hanya bukti lulus sungguhan berurutan yang dihitung.
+        java.util.function.Function<Profile, Profile> migrateOld = src -> {
+            String encOld = SaveCodec.encode(src);
+            String body = encOld.substring(0, encOld.lastIndexOf("checksum="));
+            for (String col : new String[]{"rankRule=", "eventForce="}) {
+                int at = body.indexOf(col);
+                if (at >= 0) body = body.substring(0, at)
+                        + body.substring(body.indexOf('\n', at) + 1);
+            }
+            return SaveCodec.decode(body + "checksum=" + SaveCodec.checksum(body) + "\n");
+        };
+        Profile legacy100 = Profile.newCharacter("Lama100", 0, 0, 0, 0, 0);
+        legacy100.level = 100; legacy100.rankTier = 4; legacy100.gold = 7777;
+        legacy100.inventory.put(85, 1);
+        Profile mig100 = migrateOld.apply(legacy100);
+        check("Migrasi Lv.100 tanpa bukti ujian menjadi Genin, progres utuh",
+                mig100.level == 100 && mig100.rankTier == 0
+                        && mig100.rankName().equals("Genin")
+                        && mig100.gold == 7777 && mig100.itemCount(85) == 1);
+        Profile legacyChunin = Profile.newCharacter("BuktiChunin", 0, 0, 0, 0, 0);
+        legacyChunin.level = 100; legacyChunin.inventory.put(70, 1);
+        check("Migrasi bukti Chunin saja menjadi Chunin",
+                migrateOld.apply(legacyChunin).rankTier == 1);
+        Profile legacySkip = Profile.newCharacter("BuktiLoncat", 0, 0, 0, 0, 0);
+        legacySkip.level = 100; legacySkip.inventory.put(71, 1);
+        check("Migrasi bukti Jounin tanpa Chunin tetap Genin (tidak loncat)",
+                migrateOld.apply(legacySkip).rankTier == 0);
+        Profile legacyAll = Profile.newCharacter("BuktiSemua", 0, 0, 0, 0, 0);
+        legacyAll.level = 90; legacyAll.examEasyDone = 0b1111;
+        Profile migAll = migrateOld.apply(legacyAll);
+        check("Migrasi bukti berurutan sampai Kage menjadi Kage",
+                migAll.rankTier == 4 && migAll.level == 90);
         Profile rt = SaveCodec.decode(SaveCodec.encode(gate));
-        check("Save v2.1.0 bolak-balik pangkat & hadiah eksklusif",
+        check("Save v2.2.0 bolak-balik pangkat & hadiah eksklusif",
                 rt.rankTier == 4 && rt.level == 100 && rt.itemCount(77) == 1
                         && rt.skillLevel(35) == 1 && rt.examHardDone == gate.examHardDone);
+
+        System.out.println("== Acara Terbatas & jurus mematikan v2.2.0 ==");
+        long dec23 = Event.epochDay(2026, 12, 23);
+        long dec29 = Event.epochDay(2026, 12, 29);
+        long dec30 = Event.epochDay(2026, 12, 30);
+        long jan2 = Event.epochDay(2027, 1, 2);
+        long jan3 = Event.epochDay(2027, 1, 3);
+        check("Jadwal Festival Segel Langit 10 hari buka / 4 hari tutup",
+                Event.status(dec23, false).open
+                        && Event.status(dec29, false).open
+                        && !Event.status(dec30, false).open
+                        && !Event.status(jan2, false).open
+                        && Event.status(jan3, false).open
+                        && Event.status(dec30, false).nextChangeEpochDay == jan3
+                        && Event.dateText(jan3).equals("3 Januari 2027"));
+        check("Cheat paksa buka event bekerja pada tanggal tutup",
+                Event.status(dec30, true).open && Event.status(dec30, true).forced);
+        Profile buyer = Profile.newCharacter("Pembeli", 0, 0, 0, 0, 0);
+        buyer.gold = 999999; buyer.token = 20000;
+        check("Beli jurus event saat tutup ditolak",
+                Event.buy(buyer, 38, dec30) != null && buyer.token == 20000
+                        && buyer.skillLevel(38) == 0);
+        buyer.token = 100;
+        check("Beli jurus event token kurang ditolak, emas tidak dipakai",
+                Event.buy(buyer, 38, dec23) != null && buyer.token == 100
+                        && buyer.gold == 999999 && buyer.skillLevel(38) == 0);
+        buyer.token = 60000;
+        check("Beli jurus event hanya token",
+                Event.buy(buyer, 38, dec23) == null && buyer.skillLevel(38) == 1
+                        && buyer.token == 48000 && buyer.gold == 999999);
+        check("Beli ulang & jurus non-event di event ditolak",
+                Event.buy(buyer, 38, dec23) != null
+                        && Event.buy(buyer, 20, dec23) != null);
+        int power1 = Event.scaledPower(38, 1);
+        int upCost1 = Event.upgradeCostToken(38, 1);
+        check("Upgrade jurus event di Akademi hanya token (boleh saat event tutup)",
+                Event.upgrade(buyer, 38) == null && buyer.skillLevel(38) == 2
+                        && buyer.token == 48000 - upCost1 && buyer.gold == 999999
+                        && Event.scaledPower(38, 2) > power1);
+        boolean upgradeCostsRise = Event.upgradeCostToken(38, 1)
+                < Event.upgradeCostToken(38, 2)
+                && Event.upgradeCostToken(38, 2) < Event.upgradeCostToken(38, 3)
+                && Event.upgradeCostToken(38, 3) < Event.upgradeCostToken(38, 4);
+        while (buyer.skillLevel(38) < 5) Event.upgrade(buyer, 38);
+        check("Biaya upgrade token naik tiap level dan Lv.5 maksimum",
+                upgradeCostsRise && buyer.skillLevel(38) == 5
+                        && Event.upgrade(buyer, 38) != null
+                        && Event.scaledPower(38, 5) == power1 * 2);
+        check("Jurus event tidak bisa dipelajari/di-upgrade emas",
+                !buyer.learnOrUpgrade(39) && buyer.skillLevel(39) == 0
+                        && buyer.gold == 999999);
+        Profile cheatEvent = Profile.newCharacter("CheatEvent", 0, 0, 0, 0, 0);
+        cheatEvent.token = 20000;
+        String cheatEventMsg = DevCheat.apply(cheatEvent, DevCheat.EVENT_OPEN);
+        check("Cheat Buka Event Sekarang tersimpan & bisa tes beli saat tutup",
+                cheatEvent.eventForceOpen && cheatEventMsg.contains("dipaksa BUKA")
+                        && Event.buy(cheatEvent, 39, dec30) == null
+                        && SaveCodec.decode(SaveCodec.encode(cheatEvent)).eventForceOpen
+                        && SaveCodec.decode(SaveCodec.encode(cheatEvent)).skillLevel(39) == 1);
+        Profile priority = eventProfile();
+        int[] prioritySkills = priority.battleSkills();
+        check("Jurus event prioritas di menu pertarungan (maks 8)",
+                prioritySkills.length == 8 && prioritySkills[0] == 38
+                        && prioritySkills[7] == 45);
+        java.util.Set<Integer> eventMotifs = new java.util.HashSet<>();
+        java.util.Set<Integer> eventIcons = new java.util.HashSet<>();
+        boolean eventCostsOk = true;
+        for (int id = 38; id <= 45; id++) {
+            eventMotifs.add(CatalogArt.skillMotif(id));
+            eventIcons.add(Art.skillIconKind(id));
+            GameData.Skill sk = GameData.skill(id);
+            eventCostsOk &= sk.event && sk.cooldown >= 5 && sk.cpCost >= 60
+                    && sk.natureCost >= 35 && Event.def(id).buyToken >= 7000;
+        }
+        check("8 jurus event: ikon/motif unik, cooldown & biaya seimbang",
+                eventMotifs.size() == 8 && eventIcons.size() == 8 && eventCostsOk);
+
+        Battle bAtk = eventBattle(11L);
+        int foeHp0 = bAtk.f[1].hp, cp0 = bAtk.f[0].cp, nature0 = bAtk.f[0].nature;
+        check("38 Serangan: damage sangat besar + biaya/cooldown",
+                bAtk.apply(0, new Battle.Action(Battle.ACT_SKILL, 38)) == null
+                        && foeHp0 - bAtk.f[1].hp >= 600
+                        && bAtk.f[0].cp == cp0 - 90 && bAtk.f[0].nature == nature0 - 50
+                        && bAtk.f[0].cooldown(38) >= 5);
+        Battle bDef = eventBattle(12L);
+        bDef.apply(0, new Battle.Action(Battle.ACT_SKILL, 39));
+        int shieldBefore = bDef.f[0].shield, hpBeforeHit = bDef.f[0].hp;
+        int attackerHp = bDef.f[1].hp;
+        bDef.f[1].atk = 500;
+        bDef.apply(1, new Battle.Action(Battle.ACT_ATTACK, -1));
+        check("39 Pertahanan: perisai besar, damage berkurang, serangan dipantulkan",
+                shieldBefore >= 720 && bDef.lastReflectDamage > 0
+                        && bDef.f[1].hp < attackerHp
+                        && (hpBeforeHit - bDef.f[0].hp)
+                                + (shieldBefore - bDef.f[0].shield) < 500);
+        boolean critOk = false;
+        for (long seed = 1; seed <= 30 && !critOk; seed++) {
+            Battle bCrit = eventBattle(seed);
+            int before = bCrit.f[1].hp;
+            bCrit.apply(0, new Battle.Action(Battle.ACT_SKILL, 40));
+            critOk = bCrit.lastCrit && before - bCrit.f[1].hp >= 900;
+        }
+        Battle bExec = eventBattle(13L);
+        bExec.f[1].hp = 1000; // 20% dari 5000: zona eksekusi Lv.5
+        int execBefore = bExec.f[1].hp;
+        bExec.apply(0, new Battle.Action(Battle.ACT_SKILL, 40));
+        check("40 Kritikal mematikan + bonus eksekusi HP rendah",
+                critOk && execBefore - bExec.f[1].hp >= 700);
+        Battle bCtrl = eventBattle(14L);
+        bCtrl.f[1].skillLevels.put(25, 1);
+        bCtrl.apply(0, new Battle.Action(Battle.ACT_SKILL, 41));
+        boolean controlOk = bCtrl.turn == 0 && bCtrl.f[1].controlImmuneTurns > 0
+                && bCtrl.f[1].chakraSealTurns > 0
+                && bCtrl.validate(1, new Battle.Action(Battle.ACT_SKILL, 25)) != null;
+        bCtrl.apply(0, new Battle.Action(Battle.ACT_CHARGE, -1));
+        controlOk &= bCtrl.turn == 1
+                && bCtrl.apply(1, new Battle.Action(Battle.ACT_ATTACK, -1)) == null
+                && bCtrl.turn == 0;
+        check("41 Pengendali alur: musuh kehilangan giliran, tidak macet, ada kebal",
+                controlOk);
+        Battle bDrain = eventBattle(15L);
+        bDrain.f[0].hp = bDrain.f[0].maxHp / 2;
+        bDrain.f[0].cp = 100;
+        int drainHp = bDrain.f[0].hp;
+        bDrain.apply(0, new Battle.Action(Battle.ACT_SKILL, 42));
+        check("42 Hisap kehidupan: HP & CP pulih dari damage",
+                bDrain.f[0].hp > drainHp && bDrain.f[0].cp > 100 - 65);
+        Battle bDot = eventBattle(16L);
+        int dotStartHp = bDot.f[1].hp;
+        bDot.apply(0, new Battle.Action(Battle.ACT_SKILL, 43));
+        // Tick pertama terjadi saat giliran berpindah ke musuh.
+        boolean dotOk = bDot.f[1].eventDotStacks == 1
+                && bDot.f[1].eventDotTurns == 2
+                && dotStartHp - bDot.f[1].hp >= 900;
+        bDot.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        bDot.f[0].cooldowns.put(43, 0);
+        bDot.f[0].cp = bDot.f[0].maxCp; bDot.f[0].nature = 100;
+        int dotHp2 = bDot.f[1].hp;
+        bDot.apply(0, new Battle.Action(Battle.ACT_SKILL, 43));
+        dotOk &= bDot.f[1].eventDotStacks == 2 && bDot.f[1].hp < dotHp2;
+        bDot.f[1].eventDotTurns = 1;
+        bDot.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        bDot.apply(0, new Battle.Action(Battle.ACT_CHARGE, -1));
+        check("43 Racun/bakar bertahap: DoT berjalan, menumpuk maks 2, lalu berakhir",
+                dotOk && bDot.f[1].eventDotTurns == 0 && bDot.f[1].eventDotStacks == 0);
+        Battle bSeal = eventBattle(17L);
+        bSeal.f[1].cp = 200;
+        bSeal.f[1].skillLevels.put(25, 1);
+        bSeal.apply(0, new Battle.Action(Battle.ACT_SKILL, 44));
+        check("44 Segel chakra: CP terkuras, jurus mahal terkunci, jurus murah bisa",
+                bSeal.f[1].cp <= 121 && bSeal.f[1].chakraSealTurns > 0
+                        && bSeal.validate(1, new Battle.Action(Battle.ACT_SKILL, 25)) != null
+                        && bSeal.validate(1, new Battle.Action(Battle.ACT_SKILL, 20)) == null);
+        Battle bCounter = eventBattle(18L);
+        bCounter.apply(0, new Battle.Action(Battle.ACT_SKILL, 45));
+        int counterFoeHp = bCounter.f[1].hp;
+        bCounter.f[1].atk = 400;
+        bCounter.apply(1, new Battle.Action(Battle.ACT_ATTACK, -1));
+        check("45 Serangan balik/hindar: postur aktif dan balasan otomatis",
+                bCounter.f[0].counterTurns > 0 && bCounter.lastCounterDamage > 0
+                        && bCounter.f[1].hp < counterFoeHp);
+        boolean cooldownAll = true;
+        for (int id = 38; id <= 45; id++) {
+            Battle bb = eventBattle(100L + id);
+            bb.apply(0, new Battle.Action(Battle.ACT_SKILL, id));
+            bb.turn = 0; bb.f[0].cp = bb.f[0].maxCp; bb.f[0].nature = 100;
+            cooldownAll &= bb.validate(0, new Battle.Action(Battle.ACT_SKILL, id)) != null;
+        }
+        check("Semua jurus event tidak bisa di-spam (cooldown)", cooldownAll);
+
+        // Snapshot/state PvP: dasar aman versi lama, ekstensi untuk versi baru.
+        Battle.Fighter snapEvent = Battle.fromProfile(priority, true);
+        snapEvent.petLevel = 100;
+        Battle.Fighter baseSnap = Lan.decodeFighter(Lan.encodeFighter(snapEvent));
+        Battle.Fighter extSnap = Lan.decodeFighter(Lan.encodeFighter(snapEvent));
+        Lan.applyFighterExt(extSnap, Lan.encodeFighterExt(snapEvent));
+        check("Snapshot dasar aman versi lama; ekstensi memulihkan Lv.100 & jurus event",
+                baseSnap.level == 50 && baseSnap.skillLevel(38) == 0
+                        && extSnap.level == 100 && extSnap.petLevel == 100
+                        && extSnap.skillLevel(38) == 5 && extSnap.skillLevel(45) == 5);
+        Battle stateBattle = eventBattle(19L);
+        stateBattle.apply(0, new Battle.Action(Battle.ACT_SKILL, 43));
+        Lan.State extState = Lan.decodeState(Lan.encodeState(stateBattle, 1000, true));
+        Lan.State baseState = Lan.decodeState(Lan.encodeState(stateBattle, 1000, false));
+        Battle appliedState = eventBattle(20L);
+        Lan.applyStateTo(appliedState.f, extState);
+        check("State ekstensi menyinkronkan status event; state dasar tanpa ekstensi",
+                extState.hasEvent && extState.actionArg == 43
+                        && appliedState.f[1].eventDotStacks == 1
+                        && !baseState.hasEvent);
+        Battle oldPeerBattle = eventBattle(21L);
+        oldPeerBattle.eventSkillsAllowed = false;
+        check("Jurus event terkunci melawan versi lama",
+                oldPeerBattle.validate(0, new Battle.Action(Battle.ACT_SKILL, 38)) != null
+                        && oldPeerBattle.validate(0,
+                                new Battle.Action(Battle.ACT_ATTACK, -1)) == null);
+
+        // PvP dua versi baru lewat pipa: negosiasi event, aksi event, chat.
+        Profile evHostP = eventProfile(); evHostP.name = "EventHost";
+        Profile evGuestP = eventProfile(); evGuestP.name = "EventTamu";
+        java.io.PipedInputStream evHostIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream evGuestOut = new java.io.PipedOutputStream(evHostIn);
+        java.io.PipedInputStream evGuestIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream evHostOut = new java.io.PipedOutputStream(evGuestIn);
+        Rec evHostRec = new Rec(), evGuestRec = new Rec();
+        Lan.Session evHost = Lan.Session.hostOverStreams(evHostRec, evHostP, "2222",
+                evHostIn, evHostOut,
+                () -> { try { evHostOut.close(); } catch (Exception ignored) {} });
+        Lan.Session evGuest = Lan.Session.guestOverStreams(evGuestRec, evGuestP, "2222",
+                evGuestIn, evGuestOut,
+                () -> { try { evGuestOut.close(); } catch (Exception ignored) {} });
+        evHost.setReady(); evGuest.setReady();
+        check("PvP versi baru: kedua sisi mendukung jurus event",
+                waitFor(() -> evHostRec.starts >= 1 && evGuestRec.starts >= 1, 5000)
+                        && evHost.peerSupportsEvent() && evGuest.peerSupportsEvent());
+        evHost.submitAction(new Battle.Action(Battle.ACT_CHARGE, -1));
+        waitFor(() -> evGuestRec.last() != null && evGuestRec.last().turn == 1, 5000);
+        evGuest.submitAction(new Battle.Action(Battle.ACT_CHARGE, -1));
+        waitFor(() -> evHostRec.last() != null && evHostRec.last().turn == 0, 5000);
+        String evErr = evHost.submitAction(new Battle.Action(Battle.ACT_SKILL, 42));
+        check("PvP versi baru: jurus event jalan & state ekstensi sinkron",
+                evErr == null && waitFor(() -> evGuestRec.last() != null
+                        && evGuestRec.last().hasEvent
+                        && evGuestRec.last().actionArg == 42
+                        && evGuestRec.last().turn == 1, 5000)
+                        && evHostRec.last().hp[1] == evGuestRec.last().hp[1]);
+        Lan.CHAT_MIN_INTERVAL_MS = 50;
+        Thread.sleep(80);
+        check("Chat PvP tetap jalan bersama jurus event",
+                evGuest.sendChat("Jurus event!") == null
+                        && waitFor(() -> evHostRec.chats.contains("EventTamu: Jurus event!"),
+                                5000));
+        Lan.CHAT_MIN_INTERVAL_MS = 700;
+        evGuest.close(); evHost.close();
+        Thread.sleep(200);
 
         System.out.println();
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+    static Profile eventProfile() {
+        Profile p = Profile.newCharacter("Event", 0, 1, 2, 3, 0);
+        p.level = 100; p.rankTier = 4; p.petId = -1; p.petsOwned = 0;
+        for (int id = 38; id <= 45; id++) p.skills.put(id, 5);
+        p.hp = p.maxHp(); p.cp = p.maxCp();
+        return p;
+    }
+
+    static Battle eventBattle(long seed) {
+        Battle.Fighter me = Battle.fromProfile(eventProfile(), true);
+        me.hp = me.maxHp; me.cp = me.maxCp; me.nature = 100;
+        me.dodge = 0; me.def = 0; me.petId = -1;
+        Battle.Fighter foe = Battle.arenaOpponent(100, 1000, new Random(seed));
+        foe.hp = foe.maxHp = 5000; foe.cp = foe.maxCp = 500; foe.nature = 100;
+        foe.atk = 300; foe.def = 0; foe.dodge = 0; foe.petId = -1;
+        foe.skillLevels.clear(); foe.skillLevels.put(20, 1);
+        return new Battle(me, foe, seed, true);
     }
 
     static void rawSend(int port, String line) {

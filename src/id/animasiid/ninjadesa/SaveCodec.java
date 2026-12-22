@@ -29,6 +29,9 @@ public final class SaveCodec {
         put(b, "clanPets", p.clanPetsCaught); put(b, "clanDonated", p.clanGoldDonated);
         put(b, "clanClaimed", p.clanClaimedTasks);
         put(b, "dev", p.devUsed ? 1 : 0);
+        // Acara Terbatas + aturan pangkat v2.2.0 (opsional untuk save lama).
+        put(b, "eventForce", p.eventForceOpen ? 1 : 0);
+        put(b, "rankRule", 2);
         // Pangkat/ujian/mode (v2.1.0) opsional agar save lama tetap terbaca.
         put(b, "rank", p.rankTier);
         put(b, "examEasy", p.examEasyDone); put(b, "examHard", p.examHardDone);
@@ -114,11 +117,15 @@ public final class SaveCodec {
         p.clanClaimedTasks = optRange(kv, "clanClaimed", 0, (1 << Clan.TASKS.length) - 1);
         // Penanda cheat developer (v1.3.0) opsional: save lama tetap terbaca.
         p.devUsed = kv.containsKey("dev") && range(num(kv, "dev"), 0, 1) == 1;
-        // Migrasi pangkat (v2.1.0): save lama tanpa kolom rank dianggap
-        // sudah lulus ujian di bawah levelnya (Lv.50 lama = Jounin,
-        // gerbang berikutnya Anbu 80; Lv.20 persis belum lulus Chunin).
-        p.rankTier = kv.containsKey("rank")
-                ? range(num(kv, "rank"), 0, 4) : Profile.migratedRank(p.level);
+        p.eventForceOpen = kv.containsKey("eventForce")
+                && range(num(kv, "eventForce"), 0, 1) == 1;
+        int rankRule = kv.containsKey("rankRule")
+                ? range(num(kv, "rankRule"), 0, 99) : 0;
+        int storedRank = kv.containsKey("rank")
+                ? range(num(kv, "rank"), 0, 4) : 0;
+        // Pangkat sementara; keputusan akhir setelah item/jurus terbaca,
+        // karena migrasi save lama memakai bukti hadiah ujian yang dimiliki.
+        p.rankTier = storedRank;
         p.examEasyDone = optRange(kv, "examEasy", 0, 15);
         p.examHardDone = optRange(kv, "examHard", 0, 15);
         long missionMask = (1L << 40) - 1;
@@ -126,8 +133,7 @@ public final class SaveCodec {
                 ? numL(kv, "missionEasy") & missionMask : 0L;
         p.missionHardDone = kv.containsKey("missionHard")
                 ? numL(kv, "missionHard") & missionMask : 0L;
-        // XP save lama yang melebihi batas gerbang ditahan penuh di gerbang.
-        if (p.xpGated()) p.xp = Math.min(p.xp, p.xpForNext());
+        // XP naik bebas sejak v2.2.0; hanya level maksimum yang mengosongkan XP.
         if (p.level >= Profile.MAX_LEVEL) p.xp = 0;
         if (p.clanId < 0) {
             p.clanContribution = 0; p.clanMissionWins = 0; p.clanArenaWins = 0;
@@ -140,8 +146,31 @@ public final class SaveCodec {
             GameData.Item it = GameData.item(id);
             p.equipped[i] = (it != null && it.slot == i) ? id : -1;
         }
-        decodeMap(req(kv, "skills"), p.skills, 0, 37, 1, 5);
+        decodeMap(req(kv, "skills"), p.skills, 0, 45, 1, 5);
         decodeMap(req(kv, "inventory"), p.inventory, 0, 199, 1, 9999);
+        // Migrasi pangkat v2.2.0. Save aturan baru (rankRule>=2) dipercaya
+        // apa adanya, termasuk hasil cheat lulus ujian berurutan. Save
+        // sebelum v2.2.0 tidak lagi memakai grandfathering level dan kolom
+        // rank lama tidak dipercaya: pangkat ditentukan berurutan dari
+        // bukti lulus sungguhan (penanda selesai Easy/Hard atau hadiah
+        // eksklusif ujian yang dimiliki). Tanpa bukti Chunin, karakter
+        // Lv.100 pun mulai lagi sebagai Genin; level/item/progres lain utuh.
+        if (rankRule >= 2) {
+            p.rankTier = storedRank;
+        } else {
+            p.rankTier = 0;
+            for (int i = 0; i < 4; i++) {
+                boolean evidence = (p.examEasyDone & (1 << i)) != 0
+                        || (p.examHardDone & (1 << i)) != 0
+                        || p.itemCount(70 + i) > 0
+                        || p.itemCount(74 + i) > 0
+                        || p.itemCount(78 + i) > 0
+                        || p.skillLevel(32 + i) > 0;
+                if (!evidence) break;
+                p.rankTier = i + 1;
+            }
+        }
+        p.rankRuleVersion = 2;
         if (p.skills.isEmpty()) p.skills.put(p.element * 4, 1);
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;

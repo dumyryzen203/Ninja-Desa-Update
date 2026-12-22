@@ -27,16 +27,31 @@ public final class GameData {
         public final String name, desc;
         /** Jurus eksklusif hadiah ujian/misi Hard: tidak dijual di Akademi. */
         public final boolean exclusive;
+        /** Jurus mematikan Acara Terbatas: hanya dibeli di event memakai token. */
+        public final boolean event;
+        /** Harga beli token jurus event; 0 untuk jurus lain. */
+        public final int tokenPrice;
+        /** Biaya Energi Alam tambahan; 0 bila tidak memakai. */
+        public final int natureCost;
         Skill(int id, String name, int element, int type, int power, int cp, int cd,
               int unlock, int statusKind, String desc) {
             this(id, name, element, type, power, cp, cd, unlock, statusKind, desc, false);
         }
         Skill(int id, String name, int element, int type, int power, int cp, int cd,
               int unlock, int statusKind, String desc, boolean exclusive) {
+            this(id, name, element, type, power, cp, cd, unlock, statusKind, desc,
+                    exclusive, false, 0, (id == 28 || id == 29) ? 50 : 0);
+        }
+        Skill(int id, String name, int element, int type, int power, int cp, int cd,
+              int unlock, int statusKind, String desc, boolean exclusive,
+              boolean event, int tokenPrice, int natureCost) {
             this.id = id; this.name = name; this.element = element; this.type = type;
             this.power = power; this.cpCost = cp; this.cooldown = cd;
             this.unlockLevel = unlock; this.statusKind = statusKind; this.desc = desc;
             this.exclusive = exclusive;
+            this.event = event;
+            this.tokenPrice = tokenPrice;
+            this.natureCost = natureCost;
         }
     }
 
@@ -99,6 +114,33 @@ public final class GameData {
                 "Jurus eksklusif misi Hard: gulungan badai menyapu arena.", true));
         SKILLS.add(new Skill(37, "Cakar Gerhana Desa", -1, SKILL_DAMAGE, 150, 55, 5, 45, 2,
                 "Jurus eksklusif misi Hard: cakaran gerhana beracun dari bayangan bulan.", true));
+        // Jurus mematikan Acara Terbatas Festival Segel Langit (38..45).
+        // Hanya dibeli di event memakai token mahal; upgrade di Akademi
+        // juga token. Semua elemen umum agar bisa dipakai karakter apa pun.
+        SKILLS.add(new Skill(38, "Hantaman Langit Retak", -1, SKILL_DAMAGE, 330, 90, 5, 1, 0,
+                "Jurus event fokus serangan: satu hantaman langit retak yang sangat mematikan.",
+                false, true, 12000, 50));
+        SKILLS.add(new Skill(39, "Benteng Cermin Langit", -1, SKILL_SHIELD, 360, 70, 6, 1, 0,
+                "Jurus event fokus pertahanan: benteng cermin besar yang mengurangi dan memantulkan serangan.",
+                false, true, 7000, 35));
+        SKILLS.add(new Skill(40, "Tusukan Bintang Jatuh", -1, SKILL_DAMAGE, 250, 80, 5, 1, 0,
+                "Jurus event fokus kritikal mematikan: tusukan bintang jatuh dengan bonus eksekusi.",
+                false, true, 10000, 45));
+        SKILLS.add(new Skill(41, "Segel Rantai Waktu Desa", -1, SKILL_STATUS, 150, 85, 7, 1, 3,
+                "Jurus event pengendali alur pertempuran: rantai waktu membuat musuh kehilangan giliran.",
+                false, true, 12000, 60));
+        SKILLS.add(new Skill(42, "Akar Bulan Penghisap", -1, SKILL_DAMAGE, 220, 65, 5, 1, 0,
+                "Jurus event fokus hisap kehidupan: akar bulan menyerap HP dan chakra dari damage.",
+                false, true, 8000, 35));
+        SKILLS.add(new Skill(43, "Kabut Bara Beracun", -1, SKILL_STATUS, 190, 75, 6, 1, 2,
+                "Jurus event fokus racun/bakar bertahap: kabut bara beracun membakar musuh beberapa giliran.",
+                false, true, 9000, 40));
+        SKILLS.add(new Skill(44, "Gembok Chakra Langit", -1, SKILL_STATUS, 140, 70, 6, 1, 0,
+                "Jurus event fokus segel chakra: menguras CP dan mengunci jurus mahal musuh.",
+                false, true, 8500, 40));
+        SKILLS.add(new Skill(45, "Bayangan Cermin Pembalas", -1, SKILL_STATUS, 180, 60, 6, 1, 0,
+                "Jurus event fokus serangan balik/hindar: postur cermin menghindar dan membalas otomatis.",
+                false, true, 9500, 35));
     }
 
     public static Skill skill(int id) {
