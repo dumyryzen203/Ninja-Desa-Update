@@ -141,12 +141,18 @@ public final class DevCheat {
         p.forgeArmor = FORGE_MAX;
     }
 
-    /** Beri perlengkapan tingkat tertinggi tiap slot dan langsung dipakai. */
+    /** Beri perlengkapan terbaik tiap slot (skor tertinggi) dan pakai. */
     public static void bestGear(Profile p) {
         for (int slot = 0; slot < 6; slot++) {
-            int id = 10 + slot * 4 + 3; // tingkat 4 tiap slot di GameData
-            if (p.itemCount(id) < 1) p.inventory.put(id, 1);
-            p.equipped[slot] = id;
+            int bestId = -1, bestScore = -1;
+            for (GameData.Item it : GameData.ITEMS) {
+                if (it.slot != slot) continue;
+                int score = it.atk * 3 + it.def * 3 + it.hp / 10;
+                if (score > bestScore) { bestScore = score; bestId = it.id; }
+            }
+            if (bestId < 0) continue;
+            if (p.itemCount(bestId) < 1) p.inventory.put(bestId, 1);
+            p.equipped[slot] = bestId;
         }
         p.clampVitals();
     }

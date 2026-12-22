@@ -1,24 +1,25 @@
 {
-  "versionCode": 5,
-  "versionName": "1.3.0",
-  "notes": "Mode Developer (Cheat Tes) di Pengaturan: emas, token, XP, naik level/level maksimum, HP & CP penuh, ramuan, semua jurus level 5, semua hewan + pendamping Lv.50, kontribusi klan, semua misi selesai, pandai besi maksimum, perlengkapan terbaik, poin arena. Hanya karakter aktif, langsung tersimpan, save lama tetap kompatibel.",
-  "apkSha256": "e024e2ec09b08bf62d7896077503fbb494a50f6574b098ade5b7d58d6e63abdd",
-  "apkSize": 250689,
+  "versionCode": 6,
+  "versionName": "2.0.0",
+  "notes": "Update besar v2.0.0: 64 item, 32 jurus, 6 hewan, dan 40 musuh bergambar sendiri-sendiri; animasi serang berbeda untuk tiap jurus (32) dan tiap senjata (16) plus tombol Pratinjau; toko/tas/akademi grid kartu + panel detail; profil detail berstatistik; karakter memakai perlengkapan terpasang; klan berfasilitas; desa lebih detail. Save lama tetap kompatibel.",
+  "apkSha256": "0152e849569aa57db955c3f3e6f28acf35ece84e551792003c0f49d8a6cf4a2f",
+  "apkSize": 316225,
   "patches": [
     {
-      "fromVersionCode": 4,
+      "fromVersionCode": 5,
       "files": [
-        "patch-4-ke-5.gz.b64"
+        "patch-5-ke-6.gz.b64"
       ],
-      "sha256": "5c0ab1a2aec672a9c0a5f649bdff77ed29ae19d29c3b0f31a89dfe3ad1e69d30",
-      "downloadBytes": 93044
+      "sha256": "b184325ae438f01a461564e47b7ffde3c91f46dbec27032555e66135699cbb66",
+      "downloadBytes": 146620
     }
   ],
   "full": {
     "files": [
-      "NinjaDesa.apk.gz.b64"
+      "NinjaDesa.apk.gz.b64.000",
+      "NinjaDesa.apk.gz.b64.001"
     ],
-    "sha256": "ea263e2aa64d87569a935adbc4af77665e811d4b35cf403414860d2ff5c700e1",
-    "downloadBytes": 172184
+    "sha256": "858a04afbc53314e0bdf5dfa03e2fc402a3ac6e65ae78a06ef46d66459ba9dcf",
+    "downloadBytes": 217404
   }
 }

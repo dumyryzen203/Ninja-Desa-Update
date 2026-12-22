@@ -516,8 +516,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 1.3.0/code 5", UpdaterCore.CURRENT_VERSION_CODE == 5
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("1.3.0"));
+        check("Versi updater 2.0.0/code 6", UpdaterCore.CURRENT_VERSION_CODE == 6
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.0.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -584,7 +584,7 @@ public class TestMain {
         DevCheat.apply(itemDev, DevCheat.BEST_GEAR);
         boolean gearOk = itemDev.forgeWeapon == 10 && itemDev.forgeArmor == 10;
         for (int slot = 0; slot < 6; slot++)
-            gearOk &= itemDev.equipped[slot] == 13 + slot * 4
+            gearOk &= itemDev.equipped[slot] == new int[]{45, 53, 57, 61, 65, 69}[slot]
                     && itemDev.itemCount(itemDev.equipped[slot]) >= 1;
         check("Pandai besi maks + perlengkapan terbaik dipakai", gearOk);
         DevCheat.apply(itemDev, DevCheat.ARENA_1000);
@@ -610,6 +610,82 @@ public class TestMain {
         check("Save format lama (tanpa kolom dev) tetap termuat",
                 !oldLoaded.devUsed && oldLoaded.name.equals(devOther.name)
                         && oldLoaded.gold == devOther.gold);
+
+        System.out.println("== Katalog & animasi v2.0.0 (CatalogArt) ==");
+        int[] slotCounts = new int[6];
+        int consumables = 0;
+        java.util.Set<String> itemKeys = new java.util.HashSet<>();
+        boolean itemDescOk = true;
+        for (GameData.Item it : GameData.ITEMS) {
+            if (it.consumable()) consumables++; else slotCounts[it.slot]++;
+            itemKeys.add(CatalogArt.itemKey(it.id));
+            itemDescOk &= it.name != null && !it.name.isEmpty()
+                    && it.desc != null && !it.desc.isEmpty()
+                    && CatalogArt.rarity(it) >= 0 && CatalogArt.rarity(it) <= 3
+                    && CatalogArt.itemLevel(it) >= 1 && CatalogArt.itemLevel(it) <= 50
+                    && it.id < 99;
+        }
+        check("Katalog 64 item (16 senjata, 12 pakaian, 8x4 aksesori, 4 ramuan)",
+                GameData.ITEMS.size() == 64 && slotCounts[0] == 16 && slotCounts[1] == 12
+                        && slotCounts[2] == 8 && slotCounts[3] == 8 && slotCounts[4] == 8
+                        && slotCounts[5] == 8 && consumables == 4);
+        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 64 && itemDescOk);
+        java.util.Set<Integer> skillAnimIds = new java.util.HashSet<>();
+        java.util.Set<String> skillAnimNames = new java.util.HashSet<>();
+        boolean skillAnimOk = true;
+        for (GameData.Skill sk : GameData.SKILLS) {
+            skillAnimIds.add(CatalogArt.skillAnimId(sk.id));
+            skillAnimNames.add(CatalogArt.skillAnimName(sk.id));
+            skillAnimOk &= !CatalogArt.skillAnimName(sk.id).isEmpty()
+                    && CatalogArt.skillMotif(sk.id) >= 0
+                    && CatalogArt.skillParticleCount(sk.id) > 0;
+        }
+        check("32 jurus punya animasi sendiri-sendiri (id & nama unik)",
+                skillAnimIds.size() == 32 && skillAnimNames.size() == 32 && skillAnimOk);
+        java.util.Set<Integer> weaponAnimIds = new java.util.HashSet<>();
+        java.util.Set<String> weaponAnimNames = new java.util.HashSet<>();
+        int weaponTotal = 0;
+        for (GameData.Item it : GameData.ITEMS) {
+            if (!CatalogArt.isWeapon(it.id)) continue;
+            weaponTotal++;
+            weaponAnimIds.add(CatalogArt.weaponAnimId(it.id));
+            weaponAnimNames.add(CatalogArt.weaponAnimName(it.id));
+        }
+        check("16 senjata punya animasi serang sendiri-sendiri",
+                weaponTotal == 16 && weaponAnimIds.size() == 16 && weaponAnimNames.size() == 16);
+        java.util.Set<String> petKeys = new java.util.HashSet<>();
+        for (GameData.Pet pet : GameData.PETS) petKeys.add(CatalogArt.petKey(pet.id));
+        java.util.Set<String> enemyKeys = new java.util.HashSet<>();
+        for (GameData.Mission m : GameData.MISSIONS) enemyKeys.add(CatalogArt.enemyKey(m.id));
+        check("6 hewan & 40 musuh punya deskriptor gambar unik",
+                petKeys.size() == 6 && enemyKeys.size() == 40);
+        Profile statP = Profile.newCharacter("Statistik", 1, 0, 0, 0, 2);
+        statP.level = 30; statP.gold = 9999999; statP.token = 99999;
+        statP.buyItem(45); statP.equipItem(45);
+        statP.buyItem(53); statP.equipItem(53);
+        check("Statistik profil turunan masuk akal",
+                statP.agility() > 0 && statP.agility() < 500
+                        && statP.critChance() >= 1 && statP.critChance() <= 60
+                        && statP.dodgeChance() >= 0 && statP.dodgeChance() <= 60
+                        && statP.purifyChance() >= 0 && statP.purifyChance() <= 60);
+        check("Lepas perlengkapan mengosongkan slot",
+                statP.unequipItem(0) && statP.equipped[0] == -1 && !statP.unequipItem(0));
+        Battle.Fighter foeF = Battle.enemyForMission(GameData.MISSIONS.get(39));
+        Battle.Fighter arenaF = Battle.arenaOpponent(20, 0, new Random(7));
+        check("Musuh & arena membawa senjata/perlengkapan untuk animasi",
+                foeF.enemyKind == 39 && CatalogArt.isWeapon(foeF.gear[0])
+                        && CatalogArt.isWeapon(arenaF.gear[0]) && arenaF.enemyKind == -1);
+        check("Fasilitas klan naik level dari kontribusi",
+                CatalogArt.facilityLevel(0, 0) == 1 && CatalogArt.facilityLevel(5000, 0) == 5
+                        && CatalogArt.FACILITY_NAMES.length == 4);
+        // Save lama v1.3.0: hanya item lama + tanpa kolom baru apa pun.
+        Profile legacy = Profile.newCharacter("Lama", 0, 0, 0, 0, 0);
+        legacy.level = 12; legacy.gold = 4321; legacy.token = 99;
+        legacy.buyItem(13); legacy.equipItem(13);
+        Profile legacyLoaded = SaveCodec.decode(SaveCodec.encode(legacy));
+        check("Save lama termuat & perlengkapan lama utuh di katalog baru",
+                legacyLoaded.level == 12 && legacyLoaded.equipped[0] == 13
+                        && legacyLoaded.itemCount(13) >= 1);
 
         System.out.println();
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");

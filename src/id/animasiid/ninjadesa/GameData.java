@@ -125,6 +125,61 @@ public final class GameData {
                         SLOTS[slot] + " tingkat " + (tier + 1) + ". Serang +" + atk + ", Tahan +" + def + ", HP +" + hp + "."));
             }
         }
+        // ---- Katalog besar v2.0.0: tiap entri punya gambar + animasi sendiri ----
+        // Senjata tambahan (34..45): bentuk dan cara menyerang berbeda-beda.
+        Object[][] weapons = {
+            {34, "Shuriken Bambu", 9, 0, 0, 420, 0, "Bintang lempar bambu ringan yang berputar dan kembali ke tangan."},
+            {35, "Belati Arus", 13, 0, 0, 780, 0, "Belati pendek biru untuk tusukan cepat beruntun."},
+            {36, "Tongkat Lentera", 15, 2, 0, 980, 0, "Tongkat kayu berlentera; hantamannya meninggalkan lingkaran cahaya."},
+            {37, "Busur Hutan", 17, 0, 0, 1250, 0, "Busur kayu hutan dengan panah berdaun penuntun."},
+            {38, "Sabit Bulan", 20, 0, 0, 1650, 0, "Sabit melengkung perak; sabetannya membentuk bulan sabit."},
+            {39, "Cakar Baja", 22, 0, 0, 2100, 0, "Tiga cakar baja untuk cakaran menyilang tiga garis."},
+            {40, "Rantai Jangkar", 24, 2, 0, 2600, 0, "Rantai panjang berbandul jangkar yang diayun melingkar."},
+            {41, "Kipas Badai", 26, 0, 0, 3200, 0, "Kipas perang besar; kibasannya mendorong pusaran angin."},
+            {42, "Tombak Bambu", 29, 0, 0, 3900, 0, "Tombak panjang bambu untuk tusukan lurus menembus barisan."},
+            {43, "Kapak Kayu Besar", 32, 0, 10, 4700, 10, "Kapak raksasa penebang; belahannya mengguncang tanah."},
+            {44, "Pedang Kembar Daun", 35, 0, 0, 5600, 18, "Sepasang pedang hijau yang menari bergantian kiri-kanan."},
+            {45, "Tongkat Naga Awan", 40, 0, 40, 7200, 35, "Tongkat legenda berkepala naga kecil; semburannya berbentuk naga awan."},
+        };
+        for (Object[] w : weapons)
+            ITEMS.add(new Item((int) w[0], (String) w[1], 0, (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], (int) w[6], 0, 0, (String) w[7]));
+        // Pakaian tambahan (46..53): potongan, warna, dan pola berbeda.
+        Object[][] clothes = {
+            {46, "Jubah Sakura", 0, 9, 20, 900, 0, "Jubah merah muda bermotif kelopak sakura beterbangan."},
+            {47, "Rompi Sungai", 0, 11, 0, 1200, 0, "Rompi biru bergelombang putih seperti arus sungai."},
+            {48, "Mantel Lentera", 0, 13, 30, 1600, 0, "Mantel jingga berlentera kecil di ujung lengan."},
+            {49, "Jubah Kabut", 0, 15, 0, 2100, 0, "Jubah abu-ungu berlapis kabut yang menyamarkan gerak."},
+            {50, "Armor Bambu", 0, 18, 20, 2800, 0, "Pelindung ruas bambu hijau yang lentur dan kuat."},
+            {51, "Jubah Bara", 0, 20, 40, 3600, 12, "Jubah hitam-merah bertepi lidah api menyala."},
+            {52, "Mantel Petir", 0, 23, 0, 4600, 20, "Mantel kuning bergaris kilat dari bahu ke ujung."},
+            {53, "Jubah Lima Warna", 0, 27, 70, 6200, 32, "Jubah legenda bergaris lima warna elemen desa."},
+        };
+        for (Object[] w : clothes)
+            ITEMS.add(new Item((int) w[0], (String) w[1], 1, (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], (int) w[6], 0, 0, (String) w[7]));
+        // Aksesori tambahan: ikat kepala, sarung tangan, sepatu, jimat.
+        Object[][] acc = {
+            {54, "Ikat Sakura", 2, 0, 2, 35, 700, 0, "Ikat merah muda berplat kelopak sakura."},
+            {55, "Ikat Sungai", 2, 0, 2, 50, 1100, 0, "Ikat biru berplat gelombang dan ekor panjang."},
+            {56, "Ikat Lentera", 2, 0, 3, 70, 1700, 8, "Ikat jingga berplat lentera menyala."},
+            {57, "Mahkota Daun", 2, 0, 6, 100, 2800, 20, "Mahkota daun emas penjaga gerbang terakhir."},
+            {58, "Sarung Bara", 3, 5, 0, 0, 800, 0, "Sarung tangan merah berapi kecil di buku jari."},
+            {59, "Sarung Es", 3, 6, 2, 0, 1200, 0, "Sarung tangan biru pucat berlapis kristal es."},
+            {60, "Sarung Rantai", 3, 8, 3, 0, 1900, 10, "Sarung tangan berantai baja untuk menangkis."},
+            {61, "Sarung Naga", 3, 11, 4, 30, 3200, 22, "Sarung tangan ungu bersisik dan bercakar naga."},
+            {62, "Sepatu Sakura", 4, 0, 4, 20, 750, 0, "Sepatu merah muda bersayap kelopak kecil."},
+            {63, "Sepatu Arus", 4, 0, 5, 0, 1150, 0, "Sepatu biru bergaris gelombang, ringan di air."},
+            {64, "Sepatu Lentera", 4, 0, 7, 30, 1800, 8, "Sepatu jingga berlentera tumit untuk jalan malam."},
+            {65, "Sepatu Badai", 4, 0, 9, 50, 3000, 20, "Sepatu hijau bersayap angin, langkahnya berdesir."},
+            {66, "Jimat Sakura", 5, 2, 0, 45, 850, 0, "Liontin kelopak sakura merah muda pembawa tenang."},
+            {67, "Jimat Lentera", 5, 0, 2, 65, 1400, 0, "Liontin lentera mini yang hangat bercahaya."},
+            {68, "Jimat Arus", 5, 3, 0, 85, 2200, 12, "Liontin tetes air biru berputar pelan."},
+            {69, "Jimat Naga Awan", 5, 5, 3, 130, 3800, 28, "Liontin naga awan ungu, pusaka penjaga desa."},
+        };
+        for (Object[] w : acc)
+            ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], (int) w[6], (int) w[7], 0, 0, (String) w[8]));
     }
 
     public static Item item(int id) {

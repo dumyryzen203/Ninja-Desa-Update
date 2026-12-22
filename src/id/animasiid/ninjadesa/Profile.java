@@ -80,6 +80,32 @@ public final class Profile {
         return 4 + level + gearSum(1) + passive + forgeArmor * 2;
     }
     public int dodgeChance() { return 5 + (skills.containsKey(26) ? 4 + skills.get(26) * 2 : 0); }
+
+    // Statistik turunan untuk panel profil (v2.0.0). Kelincahan, kritikal,
+    // dan pemurnian adalah angka tampilan yang diturunkan dari level,
+    // perlengkapan, dan jurus; keseimbangan serta protokol PvP tidak
+    // diubah diam-diam (hindar memakai dodgeChance yang memang dipakai
+    // pertarungan).
+    public int agility() {
+        return 20 + level * 2 + gearSum(0) + (equipped[4] >= 0 ? 6 : 0)
+                + (skills.containsKey(26) ? 10 : 0);
+    }
+    public int critChance() {
+        int c = 12 + gearSum(0) / 6 + (skills.containsKey(24) ? 3 : 0);
+        return Math.max(0, Math.min(45, c));
+    }
+    public int purifyChance() {
+        int c = (skills.containsKey(23) ? 8 : 0) + (skills.containsKey(28) ? 12 : 0)
+                + (equipped[5] >= 0 ? 5 : 0) + level / 5;
+        return Math.max(0, Math.min(60, c));
+    }
+    /** Lepas perlengkapan pada slot; false bila slot kosong/tidak sah. */
+    public boolean unequipItem(int slot) {
+        if (slot < 0 || slot >= equipped.length || equipped[slot] < 0) return false;
+        equipped[slot] = -1;
+        clampVitals();
+        return true;
+    }
     public int xpForNext() { return level >= 50 ? Integer.MAX_VALUE : 80 + level * 45; }
 
     public void clampVitals() {

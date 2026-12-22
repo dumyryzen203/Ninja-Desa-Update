@@ -37,6 +37,10 @@ public final class Battle {
         public int nature = 20; // Energi Alam 0..100, terisi tiap giliran
         public boolean dodging = false;
         public boolean npc = false;
+        // Tampilan lokal v2.0.0 (tidak dikirim lewat protokol PvP):
+        // perlengkapan terpasang per slot dan jenis musuh misi.
+        public final int[] gear = {-1, -1, -1, -1, -1, -1};
+        public int enemyKind = -1; // id misi untuk gambar musuh, -1 = manusia
 
         public boolean alive() { return hp > 0; }
         public int skillLevel(int id) { Integer v = skillLevels.get(id); return v == null ? 0 : v; }
@@ -54,6 +58,7 @@ public final class Battle {
         f.cp = fullVitals ? f.maxCp : p.cp;
         f.atk = p.attack(); f.def = p.defense(); f.dodge = p.dodgeChance();
         f.petId = p.petId; f.petLevel = p.petLevel;
+        System.arraycopy(p.equipped, 0, f.gear, 0, 6);
         f.skillLevels.putAll(p.skills);
         for (Map.Entry<Integer, Integer> e : p.inventory.entrySet()) {
             GameData.Item it = GameData.item(e.getKey());
@@ -81,6 +86,11 @@ public final class Battle {
         if (m.level >= 12) f.skillLevels.put(m.enemyElement * 4 + 2, 1);
         if (m.boss && m.level >= 22) f.skillLevels.put(m.enemyElement * 4 + 3, 1);
         f.skillLevels.put(20, 1);
+        f.enemyKind = m.id;
+        int[] foeWeapons = {10, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 11, 12, 13, 45};
+        f.gear[0] = foeWeapons[m.id % foeWeapons.length];
+        f.gear[1] = (m.id % 3 == 0) ? 14 + (m.id % 4) : 46 + (m.id % 8);
+        f.gear[2] = 18 + (m.id % 4);
         return f;
     }
 
@@ -106,6 +116,11 @@ public final class Battle {
         if (level >= 12) f.skillLevels.put(f.element * 4 + 2, 1);
         f.skillLevels.put(20, 1);
         if (tier >= 2) { f.petId = rng.nextInt(6); f.petLevel = 1 + tier; }
+        int[] arenaWeapons = {10, 11, 12, 13, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45};
+        f.gear[0] = arenaWeapons[rng.nextInt(arenaWeapons.length)];
+        f.gear[1] = rng.nextBoolean() ? 14 + rng.nextInt(4) : 46 + rng.nextInt(8);
+        f.gear[2] = 18 + rng.nextInt(4);
+        f.gear[5] = 30 + rng.nextInt(4);
         return f;
     }
 
@@ -117,6 +132,7 @@ public final class Battle {
     public int lastEventKind = -1; // elemen efek terakhir, -2 fisik, -3 sembuh, -4 perisai
     public int lastDamage = 0;
     public int lastActor = -1;
+    public int lastActionType = -1, lastActionArg = -1; // untuk animasi lokal
     private final Random rng;
     public final boolean allowRun;
 
@@ -182,6 +198,8 @@ public final class Battle {
         if (err != null) return err;
         Fighter me = f[idx], foe = f[1 - idx];
         lastActor = idx;
+        lastActionType = a.type;
+        lastActionArg = a.arg;
         lastDamage = 0;
         lastEventKind = -2;
         me.dodging = false;

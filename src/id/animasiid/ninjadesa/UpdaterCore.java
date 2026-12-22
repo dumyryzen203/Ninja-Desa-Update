@@ -23,8 +23,8 @@ public final class UpdaterCore {
     public static final String MANIFEST_FILE = "update.json";
 
     /** Versi aplikasi ini; naikkan bersama AndroidManifest.xml tiap rilis. */
-    public static final int CURRENT_VERSION_CODE = 5;
-    public static final String CURRENT_VERSION_NAME = "1.3.0";
+    public static final int CURRENT_VERSION_CODE = 6;
+    public static final String CURRENT_VERSION_NAME = "2.0.0";
     public static final String PACKAGE_NAME = "id.animasiid.ninjadesa";
 
     private UpdaterCore() {}
