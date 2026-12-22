@@ -521,8 +521,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.4.0/code 10", UpdaterCore.CURRENT_VERSION_CODE == 10
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.4.0"));
+        check("Versi updater 2.4.1/code 11", UpdaterCore.CURRENT_VERSION_CODE == 11
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.4.1"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -1296,6 +1296,51 @@ public class TestMain {
         check("Manifest aset generator ada",
                 new java.io.File("asset-manifest.json").isFile()
                         && new java.io.File("tools/generate_assets.py").isFile());
+
+        System.out.println("== Perbaikan tampilan & pulih otomatis v2.4.1 ==");
+        // HP/CP pulih penuh setelah pertempuran (menang/kalah/kabur/PvP
+        // semuanya bermuara ke restoreFullVitals di finishBattle/
+        // endBattleToVillage).
+        Profile hurt = Profile.newCharacter("Luka", 0, 1, 2, 3, 0);
+        hurt.level = 100; hurt.hp = 1; hurt.cp = 0;
+        hurt.restoreFullVitals();
+        check("HP/CP pulih penuh setelah pertempuran",
+                hurt.hp == hurt.maxHp() && hurt.cp == hurt.maxCp());
+        hurt.hp = 0; hurt.cp = 3; hurt.restoreFullVitals();
+        check("Pulih penuh juga dari HP 0 (kalah)",
+                hurt.hp == hurt.maxHp() && hurt.cp == hurt.maxCp());
+        // Tata letak desa: pil event kiri atas pendek, gerigi kanan bawah,
+        // tombol Sembuh/Tas kiri dihapus.
+        check("Pil event pendek di pojok kiri atas di bawah profil",
+                VillageLayout.EVENT_PILL_X == VillageLayout.PROFILE_X
+                        && VillageLayout.EVENT_PILL_Y >= VillageLayout.PROFILE_Y + VillageLayout.PROFILE_H
+                        && VillageLayout.EVENT_PILL_W <= 340
+                        && VillageLayout.EVENT_PILL_X + VillageLayout.EVENT_PILL_W < 438);
+        check("Gerigi pojok kanan bawah tidak menabrak bar bawah/XP",
+                VillageLayout.GEAR_CX + VillageLayout.GEAR_R <= VillageLayout.DW
+                        && VillageLayout.GEAR_CX - VillageLayout.GEAR_R > VillageLayout.BOTTOM_RIGHT_END
+                        && VillageLayout.GEAR_CY + VillageLayout.GEAR_R <= VillageLayout.DH - 16);
+        check("Tombol Sembuh desa dihapus",
+                VillageLayout.isRemovedVillageButton("healFree"));
+        check("Teks pil event pendek buka/tutup",
+                Event.pillText(Event.status(Event.EPOCH_DAY, false))
+                        .equals("🎪 Event BUKA • tutup 30 Des")
+                        && Event.pillText(Event.status(Event.EPOCH_DAY + 10, false))
+                        .equals("🎪 Event TUTUP • buka 3 Jan")
+                        && Event.shortDateText(Event.EPOCH_DAY).equals("20 Des"));
+        // Fit-text: font mengecil lalu elipsis, hasil selalu muat.
+        TextFit.Measurer fake = (t, size) -> t.length() * size * 0.55f;
+        TextFit.Fitted f1 = TextFit.fit("Rumah Berburu", 148, 27, 13, fake);
+        check("Fit-text label bangunan muat", fake.width(f1.text, f1.size) <= 148);
+        TextFit.Fitted f2 = TextFit.fit("Atur Jurus Pertarungan Sekali", 78, 19, 13, fake);
+        check("Fit-text label panjang terpotong rapi dengan …",
+                fake.width(f2.text, f2.size) <= 78 && f2.text.endsWith("…"));
+        TextFit.Fitted f3 = TextFit.fit("Hewan", 58, 22, 13, fake);
+        check("Fit-text tombol bawah Hewan muat tanpa potong",
+                f3.text.equals("Hewan") && fake.width(f3.text, f3.size) <= 58);
+        check("Fit-text teks pendek tidak berubah",
+                TextFit.fit("PvP", 72, 26, 13, fake).text.equals("PvP")
+                        && TextFit.ellipsize(null, 72, 26, fake).equals(""));
 
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);

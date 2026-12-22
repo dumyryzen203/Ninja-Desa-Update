@@ -26,7 +26,7 @@ import sys
 WINDOW = 16
 INDEX_STEP = 1
 MIN_MATCH = 16
-CHUNK_CHARS = 1_000_000  # kelipatan 4; updater lama membatasi 64 berkas
+CHUNK_CHARS = 700_000  # kelipatan 4; <=700rb karakter per bagian (batas unggah bertahap), updater lama maks 64 berkas
 # per unduhan, jadi potongan harus besar untuk APK puluhan MB (2.4.0)
 
 

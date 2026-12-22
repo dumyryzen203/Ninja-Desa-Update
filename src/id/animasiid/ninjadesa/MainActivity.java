@@ -1369,8 +1369,7 @@ public class MainActivity extends Activity {
                     r.append("Kamu mundur dari ujian. Boleh dicoba lagi kapan saja, tanpa hukuman.");
                 } else {
                     r.append("Belum lulus ujian ").append(d.rank)
-                            .append(". Sembuh gratis di Markas, perkuat perlengkapan, lalu coba lagi.");
-                    profile.hp = Math.max(1, profile.maxHp() / 4);
+                            .append(". Perkuat perlengkapan, lalu coba lagi.");
                     Sound.sfx(5);
                 }
             } else if (battleMode == 0 && curMission != null) {
@@ -1413,8 +1412,7 @@ public class MainActivity extends Activity {
                 } else if (battle.winner == 2) {
                     r.append("Kamu kabur. Progres tidak hilang.");
                 } else {
-                    r.append("Kalah. Kembali ke desa dan sembuh gratis di Markas.");
-                    profile.hp = Math.max(1, profile.maxHp() / 4);
+                    r.append("Kalah. Kembali ke desa.");
                     Sound.sfx(5);
                 }
             } else if (battleMode == 1) {
@@ -1439,7 +1437,6 @@ public class MainActivity extends Activity {
                     r.append("Kamu meninggalkan arena.");
                 } else {
                     profile.arenaPoints = Math.max(0, profile.arenaPoints - 10);
-                    profile.hp = Math.max(1, profile.maxHp() / 4);
                     r.append("Kalah di arena. Poin -10.");
                     Sound.sfx(5);
                 }
@@ -1464,6 +1461,10 @@ public class MainActivity extends Activity {
             } else {
                 r.append("Latihan selesai.");
             }
+            // v2.4.1: HP & CP otomatis pulih penuh setiap pertempuran
+            // berakhir (menang/kalah/kabur/ujian/arena/latihan/PvP).
+            profile.restoreFullVitals();
+            r.append(" HP & CP pulih penuh.");
             resultText = r.toString();
             profile.clampVitals();
             saveCurrent();
@@ -1471,6 +1472,13 @@ public class MainActivity extends Activity {
         }
 
         void endBattleToVillage(boolean keepResult) {
+            // Keluar dari pertempuran (tombol kembali, kabur, latihan
+            // selesai, hasil ditutup): HP & CP pulih penuh dan tersimpan.
+            if (profile != null) {
+                profile.restoreFullVitals();
+                saveCurrent();
+                toast("HP & CP pulih penuh");
+            }
             battle = null;
             curMission = null;
             screen = S_VILLAGE;
@@ -1680,7 +1688,7 @@ public class MainActivity extends Activity {
                 float w = Math.min(900, 60 + textWidth(toastMsg, 26));
                 roundRect(c, (DW - w) / 2, DH - 86, w, 58, 0xE62B1A0E);
                 strokeRound(c, (DW - w) / 2, DH - 86, w, 58, 0xFFFFD54F, 3);
-                textCenter(c, toastMsg, DW / 2, DH - 48, 26, 0xFFFFF8E1, true);
+                textFitCenter(c, toastMsg, DW / 2, DH - 48, w - 36, 26, 0xFFFFF8E1, true);
             }
             c.restore();
         }
@@ -1708,6 +1716,29 @@ public class MainActivity extends Activity {
             paint.setTextAlign(Paint.Align.CENTER);
             c.drawText(s == null ? "" : s, x, y, paint);
             paint.setTextAlign(Paint.Align.LEFT);
+        }
+
+        /** Pengukur lebar untuk TextFit (memperhitungkan tebal huruf). */
+        TextFit.Measurer measurer(final boolean bold) {
+            return (t, size) -> {
+                paint.setTextSize(size);
+                paint.setFakeBoldText(bold);
+                return paint.measureText(t == null ? "" : t);
+            };
+        }
+
+        /** Teks tengah yang dijamin muat selebar maxW (font mengecil/…). */
+        void textFitCenter(Canvas c, String s, float x, float y, float maxW,
+                           float size, int color, boolean bold) {
+            TextFit.Fitted f = TextFit.fit(s, maxW, size, 13, measurer(bold));
+            textCenter(c, f.text, x, y, f.size, color, bold);
+        }
+
+        /** Teks kiri yang dijamin muat selebar maxW (font mengecil/…). */
+        void textFit(Canvas c, String s, float x, float y, float maxW,
+                     float size, int color, boolean bold) {
+            TextFit.Fitted f = TextFit.fit(s, maxW, size, 13, measurer(bold));
+            text(c, f.text, x, y, f.size, color, bold);
         }
 
         void roundRect(Canvas c, float x, float y, float w, float h, int color) {
@@ -1749,9 +1780,9 @@ public class MainActivity extends Activity {
             circle(c, x + 14, y + 14, 4, 0xCCFFD54F);
             circle(c, x + w - 14, y + 14, 4, 0xCCFFD54F);
             float size = h > 64 ? 30 : 25;
-            while (textWidth(label, size) > w - 18 && size > 16) size -= 2;
-            textCenter(c, label, x + w / 2 + 2, y + h / 2 + size * 0.36f + 2, size, 0x66000000, true);
-            textCenter(c, label, x + w / 2, y + h / 2 + size * 0.36f, size, 0xFFFFFFFF, true);
+            TextFit.Fitted f = TextFit.fit(label, w - 18, size, 14, measurer(true));
+            textCenter(c, f.text, x + w / 2 + 2, y + h / 2 + f.size * 0.36f + 2, f.size, 0x66000000, true);
+            textCenter(c, f.text, x + w / 2, y + h / 2 + f.size * 0.36f, f.size, 0xFFFFFFFF, true);
             buttons.add(new Btn(x, y, w, h, id));
         }
 
@@ -4419,6 +4450,21 @@ public class MainActivity extends Activity {
             {215, 512}, {430, 470}, {650, 512}, {870, 470}, {1085, 512},
         };
 
+        /** Ikon gerigi Pengaturan digambar sendiri (tanpa teks). */
+        void drawGearIcon(Canvas c, float cx, float cy, float r) {
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                float x1 = cx + (float) Math.cos(a) * r * 0.72f;
+                float y1 = cy + (float) Math.sin(a) * r * 0.72f;
+                float x2 = cx + (float) Math.cos(a) * r;
+                float y2 = cy + (float) Math.sin(a) * r;
+                line(c, x1, y1, x2, y2, 0xFFFFD54F, r * 0.42f);
+            }
+            circle(c, cx, cy, r * 0.78f, 0xFFFFD54F);
+            circle(c, cx, cy, r * 0.38f, 0xFF4E2A12);
+            circle(c, cx - r * 0.22f, cy - r * 0.22f, r * 0.16f, 0xFFFFF3D6);
+        }
+
         void drawVillage(Canvas c) {
             boolean rasterBg = bmp(AssetCatalog.background("village"), 1280) != null;
             drawSkyFestival(c, false);
@@ -4480,51 +4526,61 @@ public class MainActivity extends Activity {
                 drawPet(c, 730, 652, 0.7f, profile.petId, System.currentTimeMillis());
 
             drawTopBar(c);
-            // Menu Acara Terbatas: spanduk festival di tengah atas desa.
+            // Pil Acara Terbatas PENDEK di pojok kiri atas, di bawah
+            // panel profil (v2.4.1) — tidak lagi menutupi bar HP/CP.
             Event.Status ev = eventStatus();
-            roundRect(c, 438, 14, 404, 76, ev.open ? 0xE64A148C : 0xE64E342E);
-            strokeRound(c, 438, 14, 404, 76, 0xFFFFD54F, 3);
-            for (int i = 0; i < 5; i++)
-                drawGlyph(c, 478 + i * 22, 38, 10, i, Art.accent(i));
-            textCenter(c, "🎪 Acara Terbatas", 660, 48, 27, 0xFFFFF8E1, true);
-            textCenter(c, ev.forced ? "DIPAKSA BUKA (cheat tes)"
-                            : ev.open ? "BUKA • tutup " + Event.dateText(ev.nextChangeEpochDay)
-                            : "TUTUP • buka " + Event.dateText(ev.nextChangeEpochDay),
-                    640, 76, 20, ev.open ? 0xFFA5D6A7 : 0xFFFFCC80, true);
-            buttons.add(new Btn(438, 14, 404, 76, "building:event"));
-            // Ikon samping kiri/kanan
-            String[][] left = {{"tas", "Tas"}, {"pengaturan", "Atur"}};
-            for (int i = 0; i < left.length; i++) {
-                float y = 190 + i * 104;
-                circle(c, 58, y, 44, 0xE64E2A12);
-                textCenter(c, left[i][1], 58, y + 9, 24, 0xFFFFD54F, true);
-                buttons.add(new Btn(8, y - 50, 100, 100, "building:" + left[i][0]));
-            }
-            // Atur Jurus Pertarungan: 6 jurus yang dibawa bertarung
-            circle(c, 58, 398, 46, 0xE66A1B9A);
-            strokeCircle(c, 58, 398, 46, 0xFFFFD54F, 3);
-            drawSkillIcon(c, 58, 384, 22, GameData.skill(profile.loadout[0] >= 0
-                    ? profile.loadout[0] : profile.element * 4));
-            textCenter(c, "Atur Jurus", 58, 427, 17, 0xFFFFFFFF, true);
-            buttons.add(new Btn(6, 346, 104, 104, "openLoadout"));
-            circle(c, 1222, 190, 44, 0xE62E7D32);
-            textCenter(c, "Sembuh", 1222, 199, 22, 0xFFFFFFFF, true);
-            buttons.add(new Btn(1172, 140, 100, 100, "healFree"));
-            circle(c, 1222, 294, 44, 0xE66A1B9A);
-            textCenter(c, "PvP", 1222, 303, 26, 0xFFFFFFFF, true);
-            buttons.add(new Btn(1172, 244, 100, 100, "pvpOpen"));
+            roundRect(c, VillageLayout.EVENT_PILL_X, VillageLayout.EVENT_PILL_Y,
+                    VillageLayout.EVENT_PILL_W, VillageLayout.EVENT_PILL_H,
+                    ev.open ? 0xE64A148C : 0xE64E342E);
+            strokeRound(c, VillageLayout.EVENT_PILL_X, VillageLayout.EVENT_PILL_Y,
+                    VillageLayout.EVENT_PILL_W, VillageLayout.EVENT_PILL_H, 0xFFFFD54F, 3);
+            textFitCenter(c, Event.pillText(ev),
+                    VillageLayout.EVENT_PILL_X + VillageLayout.EVENT_PILL_W / 2,
+                    VillageLayout.EVENT_PILL_Y + 29,
+                    VillageLayout.EVENT_PILL_W - 24, 23,
+                    ev.open ? 0xFFFFF8E1 : 0xFFFFCC80, true);
+            buttons.add(new Btn(VillageLayout.EVENT_PILL_X, VillageLayout.EVENT_PILL_Y,
+                    VillageLayout.EVENT_PILL_W, VillageLayout.EVENT_PILL_H, "building:event"));
+            // Atur Jurus Pertarungan: 6 jurus yang dibawa bertarung.
+            // Label dua baris di dalam lingkaran agar tidak meluber.
+            circle(c, VillageLayout.LOADOUT_CX, VillageLayout.LOADOUT_CY,
+                    VillageLayout.LOADOUT_R, 0xE66A1B9A);
+            strokeCircle(c, VillageLayout.LOADOUT_CX, VillageLayout.LOADOUT_CY,
+                    VillageLayout.LOADOUT_R, 0xFFFFD54F, 3);
+            drawSkillIcon(c, VillageLayout.LOADOUT_CX, VillageLayout.LOADOUT_CY - 20, 19,
+                    GameData.skill(profile.loadout[0] >= 0
+                            ? profile.loadout[0] : profile.element * 4));
+            textFitCenter(c, "Atur", VillageLayout.LOADOUT_CX,
+                    VillageLayout.LOADOUT_CY + 22, 78, 19, 0xFFFFFFFF, true);
+            textFitCenter(c, "Jurus", VillageLayout.LOADOUT_CX,
+                    VillageLayout.LOADOUT_CY + 42, 78, 19, 0xFFFFFFFF, true);
+            buttons.add(new Btn(VillageLayout.LOADOUT_CX - 54, VillageLayout.LOADOUT_CY - 54,
+                    108, 108, "openLoadout"));
+            // PvP sisi kanan tetap (tombol Sembuh di atasnya dihapus v2.4.1:
+            // HP/CP kini pulih otomatis setelah pertempuran).
+            circle(c, VillageLayout.PVP_CX, VillageLayout.PVP_CY, VillageLayout.PVP_R, 0xE66A1B9A);
+            strokeCircle(c, VillageLayout.PVP_CX, VillageLayout.PVP_CY, VillageLayout.PVP_R,
+                    0xFFFFD54F, 3);
+            textFitCenter(c, "PvP", VillageLayout.PVP_CX, VillageLayout.PVP_CY + 9, 72, 26,
+                    0xFFFFFFFF, true);
+            buttons.add(new Btn(VillageLayout.PVP_CX - 50, VillageLayout.PVP_CY - 50, 100, 100,
+                    "pvpOpen"));
             // Menu melingkar bawah tengah
             circle(c, 640, 676, 46, 0xFFC62828);
             strokeRound(c, 594, 630, 92, 92, 0xFFFFD54F, 4);
-            textCenter(c, "MISI", 640, 686, 26, 0xFFFFFFFF, true);
+            textFitCenter(c, "MISI", 640, 686, 80, 26, 0xFFFFFFFF, true);
             buttons.add(new Btn(590, 626, 100, 94, "building:misi"));
-            // Menu ikon bawah: jalan pintas ke katalog
+            // Menu ikon bawah: jalan pintas ke katalog (Tas cukup di sini,
+            // tombol Tas sisi kiri dihapus v2.4.1).
             String[][] bottom = {{"akademi", "Jurus"}, {"toko", "Toko"}, {"tas", "Tas"},
                     {"hewan", "Hewan"}, {"markas", "Profil"}, {"klan", "Klan"}};
             for (int i = 0; i < bottom.length; i++) {
-                float bx = i < 3 ? 150 + i * 118 : 812 + (i - 3) * 118;
-                roundRect(c, bx, 636, 106, 56, 0xE64E2A12);
-                strokeRound(c, bx, 636, 106, 56, 0xFFFFD54F, 2);
+                float bx = i < 3 ? VillageLayout.BOTTOM_LEFT_X + i * VillageLayout.BOTTOM_STEP
+                        : VillageLayout.BOTTOM_RIGHT_X + (i - 3) * VillageLayout.BOTTOM_STEP;
+                roundRect(c, bx, VillageLayout.BOTTOM_Y, VillageLayout.BOTTOM_W,
+                        VillageLayout.BOTTOM_H, 0xE64E2A12);
+                strokeRound(c, bx, VillageLayout.BOTTOM_Y, VillageLayout.BOTTOM_W,
+                        VillageLayout.BOTTOM_H, 0xFFFFD54F, 2);
                 if (bottom[i][0].equals("akademi"))
                     drawSkillIcon(c, bx + 24, 664, 16, GameData.skill(profile.element * 4));
                 else if (bottom[i][0].equals("toko") || bottom[i][0].equals("tas"))
@@ -4532,9 +4588,19 @@ public class MainActivity extends Activity {
                 else if (bottom[i][0].equals("hewan") && profile.petId >= 0)
                     drawPet(c, bx + 24, 670, 0.34f, profile.petId, System.currentTimeMillis());
                 else drawElementIcon(c, bx + 24, 664, 16, profile.element);
-                text(c, bottom[i][1], bx + 46, 674, 22, 0xFFFFD54F, true);
-                buttons.add(new Btn(bx, 636, 106, 56, "building:" + bottom[i][0]));
+                textFit(c, bottom[i][1], bx + 46, 674, VillageLayout.BOTTOM_W - 54, 22,
+                        0xFFFFD54F, true);
+                buttons.add(new Btn(bx, VillageLayout.BOTTOM_Y, VillageLayout.BOTTOM_W,
+                        VillageLayout.BOTTOM_H, "building:" + bottom[i][0]));
             }
+            // Pengaturan: ikon gerigi tanpa teks, pojok kanan bawah saja.
+            circle(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, VillageLayout.GEAR_R,
+                    0xE64E2A12);
+            strokeCircle(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, VillageLayout.GEAR_R,
+                    0xFFFFD54F, 3);
+            drawGearIcon(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, 21);
+            buttons.add(new Btn(VillageLayout.GEAR_CX - 38, VillageLayout.GEAR_CY - 38, 76, 76,
+                    "building:pengaturan"));
             // Bar XP paling bawah
             paint.setColor(0xFF3E2723);
             c.drawRect(0, DH - 16, DW, DH, paint);
@@ -4546,9 +4612,9 @@ public class MainActivity extends Activity {
             if (nextExam >= 0 && profile.level >= Exam.EXAMS[nextExam].recommendedLevel) {
                 roundRect(c, 300, 100, 680, 52, 0xE64A148C);
                 strokeRound(c, 300, 100, 680, 52, 0xFFFFD54F, 3);
-                textCenter(c, "🏅 Lv." + profile.level + " • " + profile.rankName()
+                textFitCenter(c, "🏅 Lv." + profile.level + " • " + profile.rankName()
                                 + " — " + profile.nextRankMessage() + " — ketuk MISI",
-                        640, 134, 24, 0xFFFFFFFF, true);
+                        640, 134, 644, 24, 0xFFFFFFFF, true);
                 buttons.add(new Btn(300, 100, 680, 52, "building:misi"));
             }
         }
@@ -4582,14 +4648,14 @@ public class MainActivity extends Activity {
             if (bmp(AssetCatalog.building(idx), 512) != null) {
                 float size = 248f;
                 drawBmp(c, AssetCatalog.building(idx), x - size / 2f, y + 116 - size, size, size);
-                float w = Math.max(132, textWidth(label, 27) + 62);
+                float w = Math.min(214, Math.max(132, textWidth(label, 27) + 62));
                 roundRect(c, x - w / 2 + 3, y - 101, w, 46, 0x55000000);
                 if (!drawBmp(c, "ui_wood.webp", x - w / 2, y - 106, w, 46))
                     roundRect(c, x - w / 2, y - 106, w, 46, 0xFF5A3517);
                 strokeRound(c, x - w / 2, y - 106, w, 46, 0xFFFFD54F, 3);
                 drawBuildingGlyph(c, x - w / 2 + 27, y - 83, 17, idx);
-                textCenter(c, label, x + 17, y - 73, 27, 0x55000000, true);
-                textCenter(c, label, x + 16, y - 74, 27, 0xFFFFF8E1, true);
+                textFitCenter(c, label, x + 17, y - 73, w - 66, 27, 0x55000000, true);
+                textFitCenter(c, label, x + 16, y - 74, w - 66, 27, 0xFFFFF8E1, true);
                 return;
             }
             int roof = Art.buildingRoof(idx);
@@ -4674,7 +4740,7 @@ public class MainActivity extends Activity {
                 poly(c, trim, x + 62, y - 74, x + 96, y - 66 + wav, x + 62, y - 54);
             }
             // Papan nama kayu + lambang bangunan
-            float w = Math.max(132, textWidth(label, 27) + 62);
+            float w = Math.min(214, Math.max(132, textWidth(label, 27) + 62));
             roundRect(c, x - w / 2 + 3, y - 101, w, 46, 0x55000000);
             roundRect(c, x - w / 2, y - 106, w, 46, 0xFF5A3517);
             roundRect(c, x - w / 2 + 4, y - 102, w - 8, 17, 0xFF7A4A21);
@@ -4684,8 +4750,8 @@ public class MainActivity extends Activity {
             circle(c, x + w / 2 - 8, y - 98, 3.5f, 0xFFFFD54F);
             circle(c, x - w / 2 + 8, y - 68, 3.5f, 0xFFFFD54F);
             circle(c, x + w / 2 - 8, y - 68, 3.5f, 0xFFFFD54F);
-            textCenter(c, label, x + 17, y - 73, 27, 0x55000000, true);
-            textCenter(c, label, x + 16, y - 74, 27, 0xFFFFF8E1, true);
+            textFitCenter(c, label, x + 17, y - 73, w - 66, 27, 0x55000000, true);
+            textFitCenter(c, label, x + 16, y - 74, w - 66, 27, 0xFFFFF8E1, true);
             line(c, x - 30, y - 60, x - 18, y - 42, 0xFF5D4037, 4);
             line(c, x + 30, y - 60, x + 18, y - 42, 0xFF5D4037, 4);
         }
@@ -4775,16 +4841,16 @@ public class MainActivity extends Activity {
             circle(c, 72, 66, 42, 0xFFFFF3D6);
             drawChibi(c, 72, 92, 0.42f, profile.gender, profile.hairColor, profile.outfitColor,
                     profile.headbandColor, 1, false, 0, profile.element, 0);
-            text(c, profile.name + "  Lv." + profile.level + " " + profile.rankName(),
-                    128, 48, 30, 0xFFFFF8E1, true);
+            textFit(c, profile.name + "  Lv." + profile.level + " " + profile.rankName(),
+                    128, 48, 392, 30, 0xFFFFF8E1, true);
             drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, "HP " + profile.hp + "/" + profile.maxHp());
             drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, "CP " + profile.cp + "/" + profile.maxCp());
             roundRect(c, 880, 14, 384, 64, 0xD92B1A0E);
             strokeRound(c, 880, 14, 384, 64, 0xFFFFD54F, 3);
             circle(c, 922, 46, 17, 0xFFFFC107);
-            text(c, "" + profile.gold, 948, 57, 30, 0xFFFFECB3, true);
+            textFit(c, DevCheat.fmt(profile.gold), 948, 57, 126, 30, 0xFFFFECB3, true);
             circle(c, 1092, 46, 17, 0xFFBA68C8);
-            text(c, "" + profile.token, 1118, 57, 30, 0xFFE1BEE7, true);
+            textFit(c, DevCheat.fmt(profile.token), 1118, 57, 134, 30, 0xFFE1BEE7, true);
         }
 
         void drawBar(Canvas c, float x, float y, float w, float h, int val, int max, int color, String label) {
@@ -4799,8 +4865,10 @@ public class MainActivity extends Activity {
             for (int i = 1; i < 5; i++)
                 line(c, x + w * i / 5f, y + 3, x + w * i / 5f, y + h - 3, 0x55000000, 2);
             strokeRound(c, x, y, w, h, 0xFFFFD54F, 2);
-            textCenter(c, label, x + w / 2 + 1, y + h - 3, Math.min(19, h - 1), 0xAA000000, true);
-            textCenter(c, label, x + w / 2, y + h - 4, Math.min(19, h - 1), 0xFFFFFFFF, true);
+            textFitCenter(c, label, x + w / 2 + 1, y + h - 3, w - 14,
+                    Math.min(19, h - 1), 0xAA000000, true);
+            textFitCenter(c, label, x + w / 2, y + h - 4, w - 14,
+                    Math.min(19, h - 1), 0xFFFFFFFF, true);
         }
 
         static final class Row {
@@ -5925,11 +5993,11 @@ public class MainActivity extends Activity {
                     drawElementIcon(c, 140, y + rowH / 2, 27, r.iconElement);
                     tx = 186;
                 }
-                text(c, trimTo(r.title, 30, 820), tx, y + 36, 30,
+                textFit(c, r.title, tx, y + 36, 770, 30,
                         r.dim ? 0xFF8D6E63 : 0xFF3E2723, true);
-                text(c, trimTo(r.sub, 24, 820), tx, y + 68, 24, 0xFF6D4C41, false);
+                textFit(c, r.sub, tx, y + 68, 770, 24, 0xFF6D4C41, false);
                 if (!r.right.isEmpty())
-                    textCenter(c, r.right, 1064, y + rowH / 2 + 10, 26,
+                    textFitCenter(c, r.right, 1064, y + rowH / 2 + 10, 196, 26,
                             r.dim ? 0xFF8D6E63 : 0xFF2E7D32, true);
                 if (r.action != null && !r.action.isEmpty())
                     buttons.add(new Btn(84, Math.max(top, y + 5), 1090,
@@ -5976,7 +6044,7 @@ public class MainActivity extends Activity {
                 drawChibiGear(c, 330, 292, 0.95f, boss.gender, boss.hairColor,
                         boss.outfitColor, boss.headbandColor, -1, false,
                         System.currentTimeMillis(), boss.element, 0, boss.gear);
-                text(c, "Ujian " + d.rank + " — " + d.bossName, 440, 196, 38, 0xFF3E2723, true);
+                textFit(c, "Ujian " + d.rank + " — " + d.bossName, 440, 196, 720, 38, 0xFF3E2723, true);
                 wrapText(c, d.bossTitle + " • Boss Lv." + eff
                                 + " (rekomendasi Lv." + d.recommendedLevel + ")"
                                 + (profile.rankTier > d.index
@@ -5988,15 +6056,15 @@ public class MainActivity extends Activity {
             } else {
                 drawEnemy(c, 220, 292, 1.0f, m.id, m.enemyElement, m.boss, false,
                         System.currentTimeMillis());
-                text(c, m.name + " — " + m.enemy, 360, 196, 38, 0xFF3E2723, true);
+                textFit(c, m.name + " — " + m.enemy, 360, 196, 800, 38, 0xFF3E2723, true);
                 wrapText(c, m.area + " • Musuh Lv." + eff
                                 + (eff != m.level ? " (berskala mengikuti levelmu)" : "")
                                 + ". " + m.desc,
                         360, 238, 800, 26, 0xFF5D4037, 3);
             }
-            text(c, "Lv." + profile.level + " • Pangkatmu: " + profile.rankName()
+            textFit(c, "Lv." + profile.level + " • Pangkatmu: " + profile.rankName()
                             + (profile.rankTier < 4 ? " • " + profile.nextRankMessage() : ""),
-                    92, 356, 27, 0xFF6A1B9A, true);
+                    92, 356, 1096, 27, 0xFF6A1B9A, true);
             // Dua kartu mode
             for (int diff = 0; diff <= 1; diff++) {
                 float x = diff == 0 ? 92 : 660;
@@ -6034,8 +6102,8 @@ public class MainActivity extends Activity {
             button(c, 92, 612, 220, 58, "◀ Kembali", "backMisi", 0xFF6D4C41);
             button(c, 328, 612, 250, 58, "⚔ Atur Jurus (" + profile.loadoutCount() + "/6)",
                     "openLoadout", 0xFF6A1B9A);
-            text(c, "Hadiah eksklusif hanya sekali per mode; lulus Easy tetap bisa mengambil hadiah Hard.",
-                    600, 650, 22, 0xFF6D4C41, false);
+            textFit(c, "Hadiah eksklusif hanya sekali per mode; lulus Easy tetap bisa mengambil hadiah Hard.",
+                    600, 650, 588, 22, 0xFF6D4C41, false);
         }
 
         void drawPanel(Canvas c) {
@@ -6045,10 +6113,12 @@ public class MainActivity extends Activity {
             String headerGold = "Emas " + DevCheat.fmt(profile.gold);
             String headerToken = "Token " + DevCheat.fmt(profile.token) + " • Lv." + profile.level
                     + " " + profile.rankName();
-            text(c, headerGold, 1044 - textWidth(headerGold, 24) - 8, 84,
-                    24, 0xFF6D4C41, true);
-            text(c, headerToken, 1044 - textWidth(headerToken, 24) - 8, 114,
-                    24, 0xFF6D4C41, true);
+            TextFit.Fitted hg = TextFit.fit(headerGold, 380, 24, 15, measurer(true));
+            text(c, hg.text, 1044 - textWidth(hg.text, hg.size) - 8, 84,
+                    hg.size, 0xFF6D4C41, true);
+            TextFit.Fitted ht = TextFit.fit(headerToken, 380, 24, 15, measurer(true));
+            text(c, ht.text, 1044 - textWidth(ht.text, ht.size) - 8, 114,
+                    ht.size, 0xFF6D4C41, true);
             button(c, 1060, 58, 140, 58, "✕ Tutup", "toVillage", 0xFF8E2424);
 
             if (panel.equals("jurus")) { drawSkillDetail(c); return; }
@@ -6082,10 +6152,10 @@ public class MainActivity extends Activity {
                     drawElementIcon(c, 140, y + rowH / 2, 27, r.iconElement);
                     tx = 186;
                 }
-                text(c, trimTo(r.title, 30, 820), tx, y + 36, 30, r.dim ? 0xFF8D6E63 : 0xFF3E2723, true);
-                text(c, trimTo(r.sub, 24, 820), tx, y + 68, 24, 0xFF6D4C41, false);
+                textFit(c, r.title, tx, y + 36, 770, 30, r.dim ? 0xFF8D6E63 : 0xFF3E2723, true);
+                textFit(c, r.sub, tx, y + 68, 770, 24, 0xFF6D4C41, false);
                 if (!r.right.isEmpty())
-                    textCenter(c, r.right, 1064, y + rowH / 2 + 10, 26,
+                    textFitCenter(c, r.right, 1064, y + rowH / 2 + 10, 196, 26,
                             r.dim ? 0xFF8D6E63 : 0xFF2E7D32, true);
                 if (r.action != null && !r.action.isEmpty())
                     buttons.add(new Btn(84, Math.max(top, y + 5), 1090,
@@ -6100,11 +6170,7 @@ public class MainActivity extends Activity {
         }
 
         String trimTo(String s, float size, float maxW) {
-            if (s == null) return "";
-            if (textWidth(s, size) <= maxW) return s;
-            while (s.length() > 4 && textWidth(s + "…", size) > maxW)
-                s = s.substring(0, s.length() - 1);
-            return s + "…";
+            return TextFit.ellipsize(s, maxW, size, measurer(true));
         }
 
         void drawSkillDetail(Canvas c) {

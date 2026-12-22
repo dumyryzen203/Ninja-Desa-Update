@@ -195,6 +195,18 @@ public final class Profile {
     }
 
     /**
+     * HP & CP pulih penuh (v2.4.1): dipanggil otomatis setiap
+     * pertempuran berakhir — menang, kalah, kabur, ujian, arena,
+     * latihan, maupun PvP WiFi. Energi Alam tidak disimpan di profil
+     * (selalu mulai dari nilai awal tiap pertarungan), jadi tidak ada
+     * yang perlu direset di sini.
+     */
+    public void restoreFullVitals() {
+        hp = maxHp();
+        cp = maxCp();
+    }
+
+    /**
      * Tambah XP; kembalikan jumlah level yang naik. Level naik bebas
      * 1-100 dari sumber apa pun dan tidak pernah tertahan ujian pangkat:
      * karakter Lv.100 yang belum lulus Chunin tetap Genin.

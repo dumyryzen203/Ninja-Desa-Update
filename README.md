@@ -125,6 +125,20 @@ dumyryzen203/Ninja-Desa-Update dengan patch delta hemat kuota
 Semua karakter, jurus, cerita, gambar, dan musik dibuat sendiri di dalam
 proyek ini (grafik digambar prosedural dengan Canvas, audio disintesis).
 
+## v2.4.1 — perbaikan tampilan desa & pulih otomatis
+
+- Tulisan tidak lagi keluar dari objek: helper `TextFit` mengecilkan
+  font sampai muat lalu memotong rapi dengan "…" (label bangunan,
+  tombol bawah, HUD emas/token, kartu katalog, tombol menu, toast).
+- Tombol **Sembuh** kanan atas dan **Tas** sisi kiri desa dihapus
+  (Tas cukup di bar bawah; PvP tetap).
+- **HP & CP otomatis pulih penuh** setiap pertempuran berakhir
+  (menang, kalah, kabur, ujian, arena, latihan, PvP WiFi), tersimpan,
+  dengan pemberitahuan "HP & CP pulih penuh".
+- Menu Atur menjadi **ikon gerigi tanpa teks di pojok kanan bawah**.
+- Banner event menjadi **pil pendek di pojok kiri atas** di bawah
+  panel profil, mis. "Event BUKA • tutup 30 Des".
+
 ## Build
 
 Butuh JDK 17 dan Android SDK platform 34 + build-tools 34/35.
@@ -147,7 +161,8 @@ javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java s
   src/id/animasiid/ninjadesa/Lan.java \
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
   src/id/animasiid/ninjadesa/UpdaterCore.java src/id/animasiid/ninjadesa/TokenCrypto.java \
-  src/id/animasiid/ninjadesa/AssetCatalog.java \
+  src/id/animasiid/ninjadesa/AssetCatalog.java src/id/animasiid/ninjadesa/TextFit.java \
+  src/id/animasiid/ninjadesa/VillageLayout.java \
   tests/TestMain.java tests/DeltaFileTest.java
 java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 ```

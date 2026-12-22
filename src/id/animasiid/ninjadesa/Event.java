@@ -200,6 +200,29 @@ public final class Event {
         return day + " " + MONTHS[(int) month - 1] + " " + year;
     }
 
+    private static final String[] MONTHS_SHORT = {
+        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+        "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    };
+
+    /** Tanggal pendek untuk pil event desa, mis. "30 Des". */
+    public static String shortDateText(long epochDay) {
+        String full = dateText(epochDay); // "30 Desember 2026"
+        String[] parts = full.split(" ");
+        int month = 1;
+        for (int i = 0; i < MONTHS.length; i++)
+            if (MONTHS[i].equals(parts[1])) month = i + 1;
+        return parts[0] + " " + MONTHS_SHORT[month - 1];
+    }
+
+    /** Teks pil event pendek di pojok kiri atas desa (v2.4.1). */
+    public static String pillText(Status st) {
+        if (st.forced) return "🎪 Event BUKA (tes)";
+        return st.open
+                ? "🎪 Event BUKA • tutup " + shortDateText(st.nextChangeEpochDay)
+                : "🎪 Event TUTUP • buka " + shortDateText(st.nextChangeEpochDay);
+    }
+
     public static String scheduleText() {
         return "Siklus 14 hari: " + OPEN_DAYS + " hari buka, " + CLOSED_DAYS
                 + " hari tutup, bergilir mengikuti tanggal perangkat. "
