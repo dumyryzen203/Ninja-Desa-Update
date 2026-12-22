@@ -76,6 +76,27 @@ cermin, gerbang terakhir) dengan partikel daun/salju/abu, dan ikon
 katalog dengan gradasi kertas, kilau diagonal, dan paku sudut emas.
 Keseimbangan, harga, aturan pangkat, dan aturan event tidak berubah.
 
+Sejak 2.4.0 tampilan utama memakai **aset gambar raster resolusi
+tinggi orisinal** (375 aset WebP, sekitar 19,5 MB di dalam APK yang
+menjadi sekitar 20 MB — pengguna mengizinkan APK membengkak puluhan MB
+demi detail): latar desa dan 8 latar pertarungan 2560x1440 berlapis
+bertekstur, sprite 11 bangunan unik 1024px (termasuk panggung acara),
+karakter berlapis 1024px (syal elemen, badan/wajah, baju terpasang,
+sepatu/sarung tangan/jimat, rambut, ikat kepala + plat lambang elemen,
+senjata terpasang) dengan pose diam/serang/kena/jatuh, 28 sprite
+senjata, 6 hewan, 16 musuh/boss daerah, ikon 99 item + 46 jurus
+512px berbingkai kelangkaan, dan tekstur UI perkamen/kayu/kilau
+tombol. Semua aset digambar generator orisinal
+`tools/generate_assets.py` (Python + Pillow, seed tetap per nama aset,
+supersampling) ke `assets/art/`; jalankan
+`python3 tools/generate_assets.py` untuk membuat ulang aset yang sama
+persis (hash di `asset-manifest.json`). Di repo update aset biner
+tidak disertakan — cukup generator + manifest. Game memuat bitmap
+dengan cache LRU terbatas 56 MB dan downsampling per ukuran layar,
+dan bila aset gagal dimuat tampilan prosedural lama menjadi cadangan.
+Fitur, aturan, save lama, signing, dan protokol PvP tidak berubah;
+Bluetooth tetap belum ditambah (menunggu PvP WiFi terbukti stabil).
+
 Aturan pangkat juga dikoreksi di 2.2.0: **pangkat tidak terpaku level**.
 Level/XP naik bebas 1–100 dari semua sumber tanpa gerbang XP, jadi
 karakter Lv.100 yang belum lulus Ujian Chunin tetap **Genin**. Pangkat
@@ -126,6 +147,7 @@ javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java s
   src/id/animasiid/ninjadesa/Lan.java \
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
   src/id/animasiid/ninjadesa/UpdaterCore.java src/id/animasiid/ninjadesa/TokenCrypto.java \
+  src/id/animasiid/ninjadesa/AssetCatalog.java \
   tests/TestMain.java tests/DeltaFileTest.java
 java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 ```
@@ -136,6 +158,10 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 - `Event.java` — Festival Segel Langit: jadwal 10 hari buka/4 hari tutup, harga & upgrade token, efek per level jurus event.
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.
+- `AssetCatalog.java` — katalog nama 375 aset raster v2.4.0 + hitung downsampling/cache; murni Java, teruji di desktop.
+- `Assets.java` — pemuat bitmap dari `assets/art/` dengan cache LRU 56 MB, downsampling, dan fallback prosedural bila aset gagal.
+- `tools/generate_assets.py` — generator semua aset raster orisinal (seed tetap, bisa dijalankan ulang; `--only bg,building,char,weapon,pet,enemy,icon,ui`).
+- `asset-manifest.json` — daftar aset hasil generator beserta ukuran & SHA-256.
 - `CatalogArt.java` — deskriptor gambar & animasi katalog v2.0.0 (bentuk/warna/pola/kelangkaan per item, id+nama animasi per jurus & senjata, fasilitas klan); murni Java, keunikannya teruji di desktop.
 - `Profile.java` — karakter, level bebas Lv.100, pangkat dari ujian lulus, toko/tas, akademi, hewan.
 - `Clan.java` — klan offline: anggota AI, tugas, kontribusi, peringkat, manfaat.

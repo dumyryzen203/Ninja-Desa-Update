@@ -26,7 +26,8 @@ import sys
 WINDOW = 16
 INDEX_STEP = 1
 MIN_MATCH = 16
-CHUNK_CHARS = 200_000  # kelipatan 4
+CHUNK_CHARS = 1_000_000  # kelipatan 4; updater lama membatasi 64 berkas
+# per unduhan, jadi potongan harus besar untuk APK puluhan MB (2.4.0)
 
 
 def varint(v: int) -> bytes:

@@ -5,7 +5,10 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LightingColorFilter;
+import android.graphics.Rect;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -1739,7 +1742,8 @@ public class MainActivity extends Activity {
         void button(Canvas c, float x, float y, float w, float h, String label, String id, int bg) {
             roundRect(c, x + 3, y + 5, w, h, 0x66000000);
             roundRect(c, x, y, w, h, bg);
-            roundRect(c, x + 3, y + 3, w - 6, h * 0.46f, Art.shade(bg, 0.28f));
+            if (!drawBmp(c, "ui_gloss.webp", x + 3, y + 3, w - 6, h - 6, 0, 110))
+                roundRect(c, x + 3, y + 3, w - 6, h * 0.46f, Art.shade(bg, 0.28f));
             strokeRound(c, x, y, w, h, 0xFF4E2A12, 3);
             strokeRound(c, x + 5, y + 5, w - 10, h - 10, 0x66FFFFFF, 2);
             circle(c, x + 14, y + 14, 4, 0xCCFFD54F);
@@ -1775,8 +1779,106 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
         }
 
+        // ---------- Aset raster v2.4.0 ----------
+        final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+        Bitmap bmp(String name, int maxDim) {
+            return Assets.get(act, name, maxDim);
+        }
+
+        /** Gambar aset raster terentang ke kotak; false bila aset gagal dimuat. */
+        boolean drawBmp(Canvas c, String name, float x, float y, float w, float h,
+                        int tint, int alpha) {
+            Bitmap b = bmp(name, (int) Math.max(w, h) * 2);
+            if (b == null) return false;
+            bmpPaint.setAlpha(alpha);
+            bmpPaint.setColorFilter(tint == 0 ? null : new LightingColorFilter(tint, 0));
+            c.drawBitmap(b, null, new RectF(x, y, x + w, y + h), bmpPaint);
+            bmpPaint.setColorFilter(null);
+            bmpPaint.setAlpha(255);
+            return true;
+        }
+
+        boolean drawBmp(Canvas c, String name, float x, float y, float w, float h) {
+            return drawBmp(c, name, x, y, w, h, 0, 255);
+        }
+
+        /**
+         * Karakter sprite berlapis resolusi tinggi: syal elemen, badan,
+         * baju (tint warna terpasang), sarung/sepatu/jimat, rambut
+         * (tint), ikat kepala (tint), senjata terpasang. Mengembalikan
+         * false bila aset tidak ada -> gambar prosedural lama dipakai.
+         */
+        boolean drawCharSprite(Canvas c, float x, float y, float s, int gender, int hair,
+                               int outfit, int headband, int facing, boolean hurt, long t,
+                               int element, int pose, int[] gear) {
+            int el = element >= 0 && element < 5 ? element : 4;
+            int pIdx = pose == 3 ? 3 : hurt || pose == 2 ? 2 : pose == 1 ? 1 : 0;
+            String bodyName = AssetCatalog.charLayer("body", gender, pIdx, el);
+            if (bmp(bodyName, 768) == null) return false;
+            float bob = pIdx == 3 ? 0 : (float) Math.sin(t / 280.0 + x) * 3f * s;
+            float size = 252f * s;
+            float dx = -size / 2f, dy = y + bob + 86f * s - size;
+            int outfitCol = outfit, bandCol = headband;
+            if (gear != null && gear.length > 1 && GameData.item(gear[1]) != null)
+                outfitCol = CatalogArt.primary(GameData.item(gear[1]));
+            if (gear != null && gear.length > 2 && GameData.item(gear[2]) != null)
+                bandCol = CatalogArt.primary(GameData.item(gear[2]));
+            c.save();
+            c.translate(x, 0);
+            if (facing < 0) c.scale(-1, 1);
+            drawBmp(c, AssetCatalog.charLayer("scarf", gender, pIdx, el), dx, dy, size, size);
+            drawBmp(c, bodyName, dx, dy, size, size);
+            drawBmp(c, AssetCatalog.charLayer("outfit", gender, pIdx, el), dx, dy, size, size,
+                    outfitCol, 255);
+            if (gear != null && gear.length > 1 && GameData.item(gear[1]) != null) {
+                GameData.Item cloth = GameData.item(gear[1]);
+                drawPattern(c, -34f * s, y + bob - 6f * s, 68f * s, 52f * s,
+                        CatalogArt.pattern(cloth), CatalogArt.secondary(cloth));
+            }
+            if (gear != null && gear.length > 4 && GameData.item(gear[4]) != null)
+                drawBmp(c, AssetCatalog.charLayer("shoes", 0, pIdx, el), dx, dy, size, size,
+                        CatalogArt.primary(GameData.item(gear[4])), 255);
+            if (gear != null && gear.length > 3 && GameData.item(gear[3]) != null)
+                drawBmp(c, AssetCatalog.charLayer("gloves", 0, pIdx, el), dx, dy, size, size,
+                        CatalogArt.primary(GameData.item(gear[3])), 255);
+            if (gear != null && gear.length > 5 && GameData.item(gear[5]) != null)
+                drawBmp(c, AssetCatalog.charLayer("amulet", 0, pIdx, el), dx, dy, size, size,
+                        CatalogArt.primary(GameData.item(gear[5])), 255);
+            drawBmp(c, AssetCatalog.charLayer("hair", gender, pIdx, el), dx, dy, size, size,
+                    hair, 255);
+            drawBmp(c, AssetCatalog.charLayer("headband", gender, pIdx, el), dx, dy, size, size,
+                    bandCol, 255);
+            drawBmp(c, AssetCatalog.charLayer("plate", gender, pIdx, el), dx, dy, size, size);
+            if (gear != null && gear.length > 0 && CatalogArt.isWeapon(gear[0])) {
+                float hx = (pIdx == 1 ? 92f : 62f) * s;
+                float hy = y + bob + (pIdx == 1 ? -48f : 24f) * s;
+                float ws = 168f * s;
+                c.save();
+                c.translate(hx, hy);
+                c.rotate(pIdx == 1 ? -22 : 14);
+                drawBmp(c, AssetCatalog.weapon(CatalogArt.variantOf(GameData.item(gear[0]))),
+                        -ws * 0.38f, -ws / 2f, ws, ws);
+                c.restore();
+            }
+            c.restore();
+            return true;
+        }
+
         /** Panel perkamen orisinal: gradasi kertas, bingkai ganda, sudut gulungan. */
         void parchment(Canvas c, float x, float y, float w, float h) {
+            if (bmp("ui_parchment.webp", 1024) != null) {
+                roundRect(c, x + 6, y + 10, w, h, 0x77000000);
+                drawBmp(c, "ui_wood.webp", x - 14, y - 12, w + 28, h + 24);
+                drawBmp(c, "ui_parchment.webp", x, y, w, h);
+                strokeRound(c, x, y, w, h, 0xFF6D3B12, 5);
+                strokeRound(c, x + 10, y + 10, w - 20, h - 20, 0xFFC89B5A, 2);
+                circle(c, x + 26, y + 26, 5, 0xFFC62828);
+                circle(c, x + w - 26, y + 26, 5, 0xFFC62828);
+                circle(c, x + 26, y + h - 26, 5, 0xFFC62828);
+                circle(c, x + w - 26, y + h - 26, 5, 0xFFC62828);
+                return;
+            }
             roundRect(c, x + 6, y + 8, w, h, 0x66000000);
             for (int i = 0; i < 8; i++) {
                 int col = blend(0xFFFFF6DC, 0xFFF3DFB2, i / 7f);
@@ -1821,6 +1923,8 @@ public class MainActivity extends Activity {
         }
 
         void drawSkyFestival(Canvas c, boolean arena) {
+            if (drawBmp(c, AssetCatalog.background(arena ? "festival" : "village"),
+                    0, 0, DW, DH)) return;
             // Latar orisinal berlapis: langit senja, matahari, awan, gunung
             // bersalju, rumah jauh, pagoda, pohon, tanah bertekstur, lentera.
             for (int i = 0; i < 16; i++) {
@@ -2034,6 +2138,8 @@ public class MainActivity extends Activity {
          */
         void drawChibi(Canvas c, float x, float y, float s, int gender, int hair, int outfit,
                        int headband, int facing, boolean hurt, long t, int element, int pose) {
+            if (drawCharSprite(c, x, y, s, gender, hair, outfit, headband, facing, hurt, t,
+                    element, pose, null)) return;
             float bob = (float) Math.sin(t / 280.0 + x) * 3f * s;
             y += bob;
             int trim = Art.outfitTrim(element);
@@ -2268,6 +2374,13 @@ public class MainActivity extends Activity {
          */
         void drawPet(Canvas c, float x, float y, float s, int petId, long t) {
             if (petId < 0 || petId >= GameData.PETS.length) return;
+            if (bmp(AssetCatalog.pet(petId), 512) != null) {
+                float bobP = (float) Math.sin(t / 220.0) * 5f * s;
+                float size = 148f * s;
+                drawBmp(c, AssetCatalog.pet(petId), x - size / 2f,
+                        y + bobP + 50f * s - size, size, size);
+                return;
+            }
             GameData.Pet pet = GameData.PETS[petId];
             float bob = (float) Math.sin(t / 220.0) * 5f * s;
             float wag = (float) Math.sin(t / 150.0) * 8f * s;
@@ -2482,6 +2595,9 @@ public class MainActivity extends Activity {
         /** Ikon jurus: lencana elemen + lambang khas + titik tingkat + jenis. */
         void drawSkillIcon(Canvas c, float x, float y, float r, GameData.Skill s) {
             if (s == null) { drawElementIcon(c, x, y, r, -1); return; }
+            boolean rasterIcon = drawBmp(c, AssetCatalog.skillIcon(s.id),
+                    x - r * 1.08f, y - r * 1.08f, r * 2.16f, r * 2.16f);
+            if (!rasterIcon) {
             circle(c, x + 2, y + 3, r, 0x55000000);
             circle(c, x, y, r, s.event ? 0xFF4A148C : Art.dark(s.element));
             circle(c, x, y, r * 0.88f, s.event ? 0xFFAB47BC : Art.accent(s.element));
@@ -2493,6 +2609,7 @@ public class MainActivity extends Activity {
                 drawGlyph(c, x, y, r * 0.52f, s.element, Art.dark(s.element));
             } else {
                 drawGeneralSkillGlyph(c, x, y, r * 0.55f, kind);
+            }
             }
             // Penanda jenis jurus di pojok kanan bawah
             float bx = x + r * 0.72f, by = y + r * 0.72f;
@@ -2789,6 +2906,9 @@ public class MainActivity extends Activity {
         void drawItemArt(Canvas c, float cx, float cy, float s, int itemId) {
             GameData.Item it = GameData.item(itemId);
             if (it == null) return;
+            float iconSize = 122f * s;
+            if (drawBmp(c, AssetCatalog.itemIcon(itemId),
+                    cx - iconSize / 2f, cy - iconSize / 2f, iconSize, iconSize)) return;
             int v = CatalogArt.variantOf(it);
             int pri = CatalogArt.primary(it), sec = CatalogArt.secondary(it);
             int dark = Art.shade(pri, -0.32f), light = Art.shade(pri, 0.30f);
@@ -3189,6 +3309,9 @@ public class MainActivity extends Activity {
         void drawSkillArt(Canvas c, float cx, float cy, float s, int skillId) {
             GameData.Skill sk = GameData.skill(skillId);
             if (sk == null) return;
+            float iconSize = 140f * s;
+            if (drawBmp(c, AssetCatalog.skillIcon(skillId),
+                    cx - iconSize / 2f, cy - iconSize / 2f, iconSize, iconSize)) return;
             int el = sk.element;
             int acc = sk.event ? 0xFFAB47BC : Art.accent(el);
             circle(c, cx, cy, 62 * s, (acc & 0x00FFFFFF) | 0x2E000000);
@@ -3929,6 +4052,8 @@ public class MainActivity extends Activity {
         void drawChibiGear(Canvas c, float x, float y, float s, int gender, int hair,
                            int outfit, int headband, int facing, boolean hurt, long t,
                            int element, int pose, int[] gear) {
+            if (drawCharSprite(c, x, y, s, gender, hair, outfit, headband, facing, hurt, t,
+                    element, pose, gear)) return;
             int outfitCol = outfit, bandCol = headband;
             if (gear != null && gear.length > 1 && GameData.item(gear[1]) != null)
                 outfitCol = CatalogArt.primary(GameData.item(gear[1]));
@@ -4015,6 +4140,19 @@ public class MainActivity extends Activity {
                        int element, boolean boss, boolean hurt, long t) {
             if (missionId < 0) return;
             int area = missionId / 5, foe = missionId % 5;
+            if (foe != 1 && foe != 3
+                    && bmp(AssetCatalog.enemy(area, foe == 4 || boss), 768) != null) {
+                float bobE = (float) Math.sin(t / 240.0 + x) * 4f * s;
+                float size = (foe == 4 || boss ? 330f : 292f) * s;
+                c.save();
+                if (hurt) c.translate(-8f * s, 0);
+                drawBmp(c, AssetCatalog.enemy(area, foe == 4 || boss),
+                        x - size / 2f, y + bobE + 94f * s - size, size, size);
+                c.restore();
+                if (boss && foe != 4)
+                    textCenter(c, "★", x, y - 118 * s, 36 * s, 0xFFFFD54F, true);
+                return;
+            }
             float bob = (float) Math.sin(t / 240.0 + x) * 4f * s;
             y += bob;
             int acc = Art.accent(element), dark = Art.dark(element), light = Art.light(element);
@@ -4282,7 +4420,9 @@ public class MainActivity extends Activity {
         };
 
         void drawVillage(Canvas c) {
+            boolean rasterBg = bmp(AssetCatalog.background("village"), 1280) != null;
             drawSkyFestival(c, false);
+            if (!rasterBg) {
             // Jalan desa isometrik
             paint.setColor(0xFFC9A86A);
             Path road = new Path();
@@ -4328,6 +4468,7 @@ public class MainActivity extends Activity {
             }
             drawStoneLantern(c, 500, 586);
             drawStoneLantern(c, 780, 586);
+            }
             for (int i = 0; i < BUILDINGS.length; i++) {
                 drawBuilding(c, BUILDING_POS[i][0], BUILDING_POS[i][1], BUILDINGS[i][1], i);
                 buttons.add(new Btn(BUILDING_POS[i][0] - 95, BUILDING_POS[i][1] - 130, 190, 190,
@@ -4438,6 +4579,19 @@ public class MainActivity extends Activity {
         }
 
         void drawBuilding(Canvas c, float x, float y, String label, int idx) {
+            if (bmp(AssetCatalog.building(idx), 512) != null) {
+                float size = 248f;
+                drawBmp(c, AssetCatalog.building(idx), x - size / 2f, y + 116 - size, size, size);
+                float w = Math.max(132, textWidth(label, 27) + 62);
+                roundRect(c, x - w / 2 + 3, y - 101, w, 46, 0x55000000);
+                if (!drawBmp(c, "ui_wood.webp", x - w / 2, y - 106, w, 46))
+                    roundRect(c, x - w / 2, y - 106, w, 46, 0xFF5A3517);
+                strokeRound(c, x - w / 2, y - 106, w, 46, 0xFFFFD54F, 3);
+                drawBuildingGlyph(c, x - w / 2 + 27, y - 83, 17, idx);
+                textCenter(c, label, x + 17, y - 73, 27, 0x55000000, true);
+                textCenter(c, label, x + 16, y - 74, 27, 0xFFFFF8E1, true);
+                return;
+            }
             int roof = Art.buildingRoof(idx);
             int wall = Art.buildingWall(idx);
             int trim = Art.buildingTrim(idx);
@@ -6087,7 +6241,8 @@ public class MainActivity extends Activity {
             long t = System.currentTimeMillis();
             int area = battleMode == 0 && curMission != null ? curMission.id / 5 : -1;
             if (area < 0) return; // festival arena sudah berlapis
-            switch (area) {
+            boolean rasterArea = drawBmp(c, AssetCatalog.background("" + area), 0, 0, DW, DH);
+            if (!rasterArea) switch (area) {
                 case 1: // Hutan Bambu: rumpun bambu beruas
                     for (int i = 0; i < 12; i++) {
                         float bx = 40 + i * 108 + (i % 3) * 18;
@@ -6238,7 +6393,8 @@ public class MainActivity extends Activity {
             }
             drawChibiGear(c, leftX, 470, 1.35f, left.gender, left.hairColor, left.outfitColor,
                     left.headbandColor, 1, leftHurt, now, left.element,
-                    animActor == 0 && animFrac < 1f ? 1 : leftHurt ? 2 : 0, left.gear);
+                    left.hp <= 0 ? 3 : animActor == 0 && animFrac < 1f ? 1 : leftHurt ? 2 : 0,
+                    left.gear);
             float rightScale = (battleMode == 0 && curMission != null && curMission.boss)
                     || battleMode == 4 ? 1.55f : 1.35f;
             if (battleMode == 4 && curExam >= 0) {
@@ -6246,7 +6402,8 @@ public class MainActivity extends Activity {
                 drawChibiGear(c, rightX, 470, rightScale,
                         right.gender, right.hairColor, right.outfitColor, right.headbandColor,
                         -1, rightHurt, now + 400, right.element,
-                        animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0, right.gear);
+                        right.hp <= 0 ? 3 : animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0,
+                        right.gear);
                 drawRankBadge(c, rightX + 150, 400, 0.8f, curExam + 1);
             } else if (right.enemyKind >= 0 && right.enemyKind < 40) {
                 drawEnemy(c, rightX, 470, rightScale, right.enemyKind, right.element,
@@ -6255,7 +6412,8 @@ public class MainActivity extends Activity {
                 drawChibiGear(c, rightX, 470, rightScale,
                         right.gender, right.hairColor, right.outfitColor, right.headbandColor,
                         -1, rightHurt, now + 400, right.element,
-                        animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0, right.gear);
+                        right.hp <= 0 ? 3 : animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0,
+                        right.gear);
             }
             if (left.petId >= 0) drawPet(c, leftX - 150, 585, 0.95f, left.petId, now);
             if (right.petId >= 0) drawPet(c, rightX + 150, 585, 0.95f, right.petId, now);

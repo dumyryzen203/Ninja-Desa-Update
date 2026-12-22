@@ -11,7 +11,7 @@ KS_PASS="${KS_PASS:-ninjadesa}"
 rm -rf build
 mkdir -p build/gen build/classes build/dex
 "$BT/aapt2" compile --dir res -o build/res.zip
-"$BT/aapt2" link -o build/app-unsigned.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java build/gen build/res.zip
+"$BT/aapt2" link -o build/app-unsigned.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java build/gen -A assets build/res.zip
 find src build/gen -name '*.java' > build/sources.txt
 javac -source 11 -target 11 -encoding UTF-8 -classpath "$ANDROID_JAR" -d build/classes @build/sources.txt
 jar cf build/classes.jar -C build/classes .

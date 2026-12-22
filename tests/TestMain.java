@@ -521,8 +521,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.3.0/code 9", UpdaterCore.CURRENT_VERSION_CODE == 9
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.3.0"));
+        check("Versi updater 2.4.0/code 10", UpdaterCore.CURRENT_VERSION_CODE == 10
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.4.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -1268,6 +1268,35 @@ public class TestMain {
         Thread.sleep(200);
 
         System.out.println();
+        System.out.println("== Aset raster v2.4.0 ==");
+        java.util.List<String> assetNames = AssetCatalog.allNames();
+        check("Katalog aset lengkap (latar/bangunan/karakter/ikon)",
+                assetNames.size() >= 330
+                        && new java.util.HashSet<>(assetNames).size() == assetNames.size());
+        boolean assetsOnDisk = true;
+        long assetBytes = 0;
+        for (String n : assetNames) {
+            java.io.File f = new java.io.File("assets/art/" + n);
+            if (!f.isFile() || f.length() < 1000) assetsOnDisk = false;
+            else assetBytes += f.length();
+        }
+        check("Semua aset katalog ada di assets/art dan tidak kosong", assetsOnDisk);
+        check("Total aset raster puluhan MB sesuai izin pengguna",
+                assetBytes > 15L * 1024 * 1024);
+        check("Downsampling latar 2560 untuk layar 1280",
+                AssetCatalog.sampleSize(2560, 1440, 1280) == 2
+                        && AssetCatalog.sampleSize(512, 512, 192) == 2
+                        && AssetCatalog.sampleSize(1024, 1024, 768) == 1);
+        check("Perkiraan byte decode cache masuk akal",
+                AssetCatalog.decodedBytes(2560, 1440, 1280) == 1280L * 720 * 4);
+        check("Nama aset karakter berlapis per elemen/pose",
+                AssetCatalog.charLayer("scarf", 1, 1, 2).equals("char_scarf_g1_p1_e2.webp")
+                        && AssetCatalog.building(10).equals("building_10_event.webp")
+                        && AssetCatalog.enemy(7, true).equals("enemy_7_boss.webp"));
+        check("Manifest aset generator ada",
+                new java.io.File("asset-manifest.json").isFile()
+                        && new java.io.File("tools/generate_assets.py").isFile());
+
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);
     }
