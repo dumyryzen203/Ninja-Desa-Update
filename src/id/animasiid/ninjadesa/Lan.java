@@ -191,7 +191,7 @@ public final class Lan {
         f.dodge = range(parse(p[13]), 0, 60);
         f.petId = range(parse(p[14]), -1, 5);
         f.petLevel = range(parse(p[15]), 1, Profile.MAX_LEVEL);
-        decodeMap(p[16], f.skillLevels, 0, 45, 1, 5);
+        decodeMap(p[16], f.skillLevels, 0, 45, 1, 10);
         decodeMap(p[17], f.items, 0, 199, 0, 999);
         if (f.skillLevels.isEmpty()) throw new IllegalArgumentException("Tidak ada jurus");
         return f;

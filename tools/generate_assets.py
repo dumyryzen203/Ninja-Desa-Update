@@ -1229,7 +1229,7 @@ def weapon(variant):
     soft_shadow(img,320,560,240,28,90,SS)
     kind=variant%16
     # varian eksklusif memakai bentuk dasar berbeda warna/ornamen
-    if variant>=16: kind=[0,1,8,6,1,7,13,14,0,4,11,12][variant-16]
+    if variant>=16: kind=[0,1,8,6,1,7,13,14,0,4,11,12,1,8,12,11,14][variant-16]  # +v2.5.0 Lv.60-100
     glow(img,360,300,250,pri[:3]+(42,),SS)
     if kind==0:  # kunai
         grip(p,250,360,150,C('#5d4037'))
@@ -1626,12 +1626,12 @@ def enemy(area,boss):
 
 # ================= IKON =================
 ITEM_IDS={-1:[0,1,2,3,95,96],
- 0:[10,11,12,13]+list(range(34,46))+[70,71,72,73,82,83,84,85,97,98,99,100],
- 1:[14,15,16,17]+list(range(46,54))+[74,75,76,77,86,87,88,101,102,103,104],
- 2:[18,19,20,21,54,55,56,57,89,93],
- 3:[22,23,24,25,58,59,60,61,90,94],
- 4:[26,27,28,29,62,63,64,65,91],
- 5:[30,31,32,33,66,67,68,69,78,79,80,81,92]}
+ 0:[10,11,12,13]+list(range(34,46))+[70,71,72,73,82,83,84,85,97,98,99,100,105,106,107,108,109],
+ 1:[14,15,16,17]+list(range(46,54))+[74,75,76,77,86,87,88,101,102,103,104,110,111,112,113,114],
+ 2:[18,19,20,21,54,55,56,57,89,93,115,116,117,118,119],
+ 3:[22,23,24,25,58,59,60,61,90,94,120,121,122,123,124],
+ 4:[26,27,28,29,62,63,64,65,91,125,126,127,128,129],
+ 5:[30,31,32,33,66,67,68,69,78,79,80,81,92,130,131,132,133,134]}
 SLOT_PRI={0:WEAPON_PRI,
  1:['#90a4ae','#2e7d32','#ad1457','#6a1b9a','#f48fb1','#1565c0','#ef6c00','#7e7aa8','#558b2f','#263238','#f9a825','#37474f','#43a047','#0d47a1','#212121','#fff3d6','#78909c','#00695c','#4a148c','#8d5a2b','#0277bd','#5e35b1','#283593'],
  2:['#bcaaa4','#1565c0','#c62828','#ffd54f','#f48fb1','#29b6f6','#fb8c00','#66bb6a','#8e6bc8','#ffc107'],
@@ -1669,7 +1669,7 @@ def item_icon(item_id):
     img,p=canvas(S,S,SS)
     pri=C(SLOT_PRI[slot][variant%len(SLOT_PRI[slot])])
     sec=C(SLOT_SEC[slot][variant%len(SLOT_SEC[slot])])
-    rarity=3 if item_id>=70 and item_id not in (82,83,84,85,86,87,88,89,90,91,92,93,94) else min(3,variant//4)
+    rarity=3 if item_id>=105 or item_id>=70 and item_id not in (82,83,84,85,86,87,88,89,90,91,92,93,94) else min(3,variant//4)
     icon_frame(p,rng,pri,sec,rarity)
     soft_shadow(img,256,438,150,24,100,SS)
     if slot==0:
@@ -1890,7 +1890,9 @@ def main():
     os.makedirs(OUT,exist_ok=True)
     jobs=[]
     if want('weapon'):
-        for v in range(28): jobs.append(('weapon',(v,)))
+        for v in range(33): jobs.append(('weapon',(v,)))
+    if want('newweapon'):
+        for v in range(28,33): jobs.append(('weapon',(v,)))
     if want('bg'):
         for theme in ['village','festival','0','1','2','3','4','5','6','7']:
             jobs.append(('background',(theme,)))
@@ -1917,6 +1919,8 @@ def main():
         for ids in ITEM_IDS.values():
             for i in ids: jobs.append(('item_icon',(i,)))
         for i in range(46): jobs.append(('skill_icon',(i,)))
+    if want('newicon'):
+        for i in range(105,135): jobs.append(('item_icon',(i,)))
     if args.jobs>1 and len(jobs)>1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=args.jobs) as ex:
@@ -1937,7 +1941,7 @@ def main():
             entries[rel]={'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
             total+=len(data)
     with open(MANIFEST,'w',encoding='utf-8') as fh:
-        json.dump({'version':'2.4.0','generator':'tools/generate_assets.py',
+        json.dump({'version':'2.5.0','generator':'tools/generate_assets.py',
                    'count':len(entries),'totalBytes':total,'assets':entries},fh,indent=1,sort_keys=True)
         fh.write('\n')
     print(f"SELESAI {len(entries)} aset, {total/1048576:.1f} MB -> {OUT}")

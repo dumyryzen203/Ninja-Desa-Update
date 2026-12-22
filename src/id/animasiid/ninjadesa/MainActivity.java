@@ -157,7 +157,9 @@ public class MainActivity extends Activity {
         String panel = "";
         int panelScroll = 0, panelArg = -1;
         // Katalog v2.0.0: tab toko, item terpilih, pratinjau animasi.
-        int shopTab = 0; // 0 semua, 1 senjata, 2 pakaian, 3 aksesori, 4 ramuan
+        int shopTab = 0; // 0 semua, 1 senjata, 2 pakaian, 3 aksesori, 4 ramuan, 5 hewan
+        int selPetId = 0;
+        int graphicsQuality = GraphicsQuality.DEFAULT; // Medium bawaan v2.5.0
         int academyTab = 0; // 0 jurus biasa/eksklusif, 1 jurus event dimiliki
         int selItemId = 10;
         int previewKind = -1; // 0 jurus, 1 senjata
@@ -229,13 +231,16 @@ public class MainActivity extends Activity {
             Sound.musicOn = sp.getBoolean("music", true);
             Sound.sfxOn = sp.getBoolean("sfx", true);
             vibrateOn = sp.getBoolean("vibrate", true);
+            graphicsQuality = GraphicsQuality.sanitize(
+                    sp.getInt("graphics", GraphicsQuality.DEFAULT));
+            Assets.setQuality(graphicsQuality);
             // Animasi halus ~30fps hanya saat perlu.
             handler.postDelayed(new Runnable() {
                 @Override public void run() {
                     if (screen == S_BATTLE || screen == S_VILLAGE || screen == S_SLOTS
                             || (screen == S_PANEL && previewKind >= 0))
                         invalidate();
-                    handler.postDelayed(this, 50);
+                    handler.postDelayed(this, GraphicsQuality.frameIntervalMs(graphicsQuality));
                 }
             }, 50);
         }
@@ -308,7 +313,8 @@ public class MainActivity extends Activity {
 
         String makeBackup() {
             return SaveCodec.encodeBackup(slots,
-                    "music=" + Sound.musicOn + ",sfx=" + Sound.sfxOn + ",vibrate=" + vibrateOn);
+                    "music=" + Sound.musicOn + ",sfx=" + Sound.sfxOn + ",vibrate=" + vibrateOn
+                    + ",graphics=" + graphicsQuality);
         }
 
         void applyBackup(String text) {
@@ -323,6 +329,9 @@ public class MainActivity extends Activity {
                 Sound.musicOn = !settings[0].contains("music=false");
                 Sound.sfxOn = !settings[0].contains("sfx=false");
                 vibrateOn = !settings[0].contains("vibrate=false");
+                for (int q = 0; q <= 2; q++)
+                    if (settings[0].contains("graphics=" + q)) graphicsQuality = q;
+                Assets.setQuality(graphicsQuality);
                 persistSettings();
             }
             profile = null;
@@ -348,7 +357,8 @@ public class MainActivity extends Activity {
             act.getSharedPreferences("ninjadesa", Context.MODE_PRIVATE).edit()
                     .putBoolean("music", Sound.musicOn)
                     .putBoolean("sfx", Sound.sfxOn)
-                    .putBoolean("vibrate", vibrateOn).apply();
+                    .putBoolean("vibrate", vibrateOn)
+                    .putInt("graphics", graphicsQuality).apply();
         }
 
         // ---------- Pembaruan dalam aplikasi ----------
@@ -743,9 +753,12 @@ public class MainActivity extends Activity {
                     saveCurrent(); Sound.sfx(6);
                     toast(s.name + " sekarang level " + profile.skillLevel(panelArg) + ".");
                 } else {
-                    toast(s.exclusive ? "Jurus eksklusif: hanya dari hadiah ujian/misi Hard."
-                            : profile.level < s.unlockLevel ? "Butuh level " + s.unlockLevel + "." :
-                            profile.skillLevel(panelArg) >= 5 ? "Sudah level maksimum." : "Emas tidak cukup.");
+                    int req = Profile.skillReqLevel(s, profile.skillLevel(panelArg) + 1);
+                    toast(s.exclusive && profile.skillLevel(panelArg) <= 0
+                            ? "Jurus eksklusif: hanya dari hadiah ujian/misi Hard."
+                            : profile.level < req ? "Butuh level karakter " + req + "." :
+                            profile.skillLevel(panelArg) >= Profile.MAX_SKILL_LEVEL
+                                    ? "Sudah level maksimum Lv.10." : "Emas tidak cukup.");
                 }
                 return;
             }
@@ -781,6 +794,12 @@ public class MainActivity extends Activity {
             if (id.startsWith("equip:")) {
                 int itemId = Integer.parseInt(id.substring(6));
                 if (profile.equipItem(itemId)) { saveCurrent(); toast(GameData.item(itemId).name + " dipakai."); }
+                else {
+                    GameData.Item eq = GameData.item(itemId);
+                    toast(eq != null && profile.level < eq.reqLevel
+                            ? eq.name + " butuh Lv." + eq.reqLevel + " (kamu Lv." + profile.level + ")."
+                            : "Belum dimiliki.");
+                }
                 return;
             }
             if (id.startsWith("useItem:")) {
@@ -805,7 +824,7 @@ public class MainActivity extends Activity {
             if (id.equals("forge:weapon") || id.equals("forge:armor")) {
                 boolean weapon = id.endsWith("weapon");
                 int cur = weapon ? profile.forgeWeapon : profile.forgeArmor;
-                int cost = 200 + cur * 180;
+                int cost = 200 + cur * 180 + cur * cur * 40; // naik sampai +30 (v2.5.0)
                 if (cur >= DevCheat.FORGE_MAX) toast("Sudah tingkat maksimum.");
                 else if (profile.gold < cost) toast("Emas tidak cukup (" + cost + ").");
                 else {
@@ -826,6 +845,45 @@ public class MainActivity extends Activity {
                     saveCurrent();
                     toast(GameData.PETS[petId].name + " menjadi pendamping.");
                 }
+                return;
+            }
+            if (id.startsWith("cardPet:")) { selPetId = Integer.parseInt(id.substring(8)); return; }
+            if (id.startsWith("petBuy:")) {
+                int petId = Integer.parseInt(id.substring(7));
+                if (profile.petOwned(petId)) toast(GameData.PETS[petId].name + " sudah dimiliki.");
+                else if (profile.buyPet(petId)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast(GameData.PETS[petId].name + " dibeli! Ketuk Jadikan Pendamping.");
+                } else toast("Emas/token tidak cukup untuk hewan itu.");
+                return;
+            }
+            if (id.equals("petShopGo")) { shopTab = 5; openPanel("toko"); return; }
+            if (id.equals("petBattleInfo")) {
+                toast(profile.petId >= 0
+                        ? GameData.PETS[profile.petId].name + " Lv." + profile.petLevel
+                                + " ikut menyerang setelah serangan/jurusmu (65%)."
+                        : "Beli hewan di Toko tab Hewan, lalu jadikan pendamping.");
+                return;
+            }
+            if (id.equals("petShopHint")) {
+                toast("Belum punya pendamping. Beli hewan di Toko tab Hewan.");
+                return;
+            }
+            if (id.equals("goldPill")) {
+                toast("Emas: " + DevCheat.fmt(profile.gold) + " — untuk beli perlengkapan, jurus, hewan.");
+                return;
+            }
+            if (id.equals("tokenPill")) {
+                toast("Token: " + DevCheat.fmt(profile.token) + " — untuk barang langka dan jurus event.");
+                return;
+            }
+            if (id.startsWith("graphics:")) {
+                graphicsQuality = GraphicsQuality.sanitize(
+                        Integer.parseInt(id.substring(9)));
+                Assets.setQuality(graphicsQuality); // cache dibersihkan, langsung berlaku
+                persistSettings();
+                toast("Grafik " + GraphicsQuality.NAMES[graphicsQuality] + " aktif.");
+                invalidate();
                 return;
             }
             if (id.startsWith("area:")) {
@@ -1070,7 +1128,7 @@ public class MainActivity extends Activity {
                 return;
             }
             if (lv >= Event.MAX_SKILL_LEVEL) {
-                toast(s.name + " sudah level maksimum Lv.5.");
+                toast(s.name + " sudah level maksimum Lv.10.");
                 return;
             }
             int cost = Event.upgradeCostToken(skillId, lv);
@@ -1972,11 +2030,12 @@ public class MainActivity extends Activity {
             circle(c, 1085, 118, 86, 0x33FFD54F);
             circle(c, 1085, 118, 58, 0xFFFFD54F);
             circle(c, 1085, 118, 46, 0xFFFFECB3);
-            drawCloud(c, 220 + (t / 90) % 60, 84, 1f);
-            drawCloud(c, 620 - (t / 120) % 50, 58, 0.75f);
-            drawCloud(c, 900 + (t / 140) % 40, 150, 0.6f);
-            // Kembang api festival
-            for (int i = 0; i < 5; i++) {
+            long cloudT = GraphicsQuality.animatedBackground(graphicsQuality) ? t : 0;
+            drawCloud(c, 220 + (cloudT / 90) % 60, 84, 1f);
+            drawCloud(c, 620 - (cloudT / 120) % 50, 58, 0.75f);
+            drawCloud(c, 900 + (cloudT / 140) % 40, 150, 0.6f);
+            // Kembang api festival (mati di Low)
+            for (int i = 0; i < (GraphicsQuality.animatedBackground(graphicsQuality) ? 5 : 0); i++) {
                 float fx = 180 + i * 240, fy = 80 + (i % 2) * 55;
                 float r = 26 + ((t / 28 + i * 37) % 46);
                 int col = new int[]{0xFFFFD54F, 0xFFFF8A65, 0xFF81D4FA, 0xFFA5D6A7, 0xFFF48FB1}[i];
@@ -2029,8 +2088,9 @@ public class MainActivity extends Activity {
             line(c, 560, 318, 430, 404, 0x556E8C40, 4);
             drawTree(c, 1196, 448, 1.15f, 0xFF2E6B34);
             drawTree(c, 1128, 462, 0.8f, 0xFF3E7D3A);
-            // Kelopak sakura beterbangan (desa) / kunang-kunang (arena)
-            for (int i = 0; i < 22; i++) {
+            // Kelopak sakura beterbangan (desa) / kunang-kunang (arena);
+            // Low mematikan, Medium mengurangi (v2.5.0).
+            for (int i = 0; i < GraphicsQuality.particleCount(22, graphicsQuality); i++) {
                 float px = (i * 173 + t / 14) % 1300 - 10;
                 float py = 180 + (i * 61 + t / 30) % 430;
                 if (arena) {
@@ -4541,21 +4601,8 @@ public class MainActivity extends Activity {
                     ev.open ? 0xFFFFF8E1 : 0xFFFFCC80, true);
             buttons.add(new Btn(VillageLayout.EVENT_PILL_X, VillageLayout.EVENT_PILL_Y,
                     VillageLayout.EVENT_PILL_W, VillageLayout.EVENT_PILL_H, "building:event"));
-            // Atur Jurus Pertarungan: 6 jurus yang dibawa bertarung.
-            // Label dua baris di dalam lingkaran agar tidak meluber.
-            circle(c, VillageLayout.LOADOUT_CX, VillageLayout.LOADOUT_CY,
-                    VillageLayout.LOADOUT_R, 0xE66A1B9A);
-            strokeCircle(c, VillageLayout.LOADOUT_CX, VillageLayout.LOADOUT_CY,
-                    VillageLayout.LOADOUT_R, 0xFFFFD54F, 3);
-            drawSkillIcon(c, VillageLayout.LOADOUT_CX, VillageLayout.LOADOUT_CY - 20, 19,
-                    GameData.skill(profile.loadout[0] >= 0
-                            ? profile.loadout[0] : profile.element * 4));
-            textFitCenter(c, "Atur", VillageLayout.LOADOUT_CX,
-                    VillageLayout.LOADOUT_CY + 22, 78, 19, 0xFFFFFFFF, true);
-            textFitCenter(c, "Jurus", VillageLayout.LOADOUT_CX,
-                    VillageLayout.LOADOUT_CY + 42, 78, 19, 0xFFFFFFFF, true);
-            buttons.add(new Btn(VillageLayout.LOADOUT_CX - 54, VillageLayout.LOADOUT_CY - 54,
-                    108, 108, "openLoadout"));
+            // Atur Jurus melayang sisi layar DIHAPUS v2.5.0 (permintaan
+            // pengguna): cukup tombol Jurus di bar bawah + pintas pra-bertarung.
             // PvP sisi kanan tetap (tombol Sembuh di atasnya dihapus v2.4.1:
             // HP/CP kini pulih otomatis setelah pertempuran).
             circle(c, VillageLayout.PVP_CX, VillageLayout.PVP_CY, VillageLayout.PVP_R, 0xE66A1B9A);
@@ -4591,7 +4638,9 @@ public class MainActivity extends Activity {
                 textFit(c, bottom[i][1], bx + 46, 674, VillageLayout.BOTTOM_W - 54, 22,
                         0xFFFFD54F, true);
                 buttons.add(new Btn(bx, VillageLayout.BOTTOM_Y, VillageLayout.BOTTOM_W,
-                        VillageLayout.BOTTOM_H, "building:" + bottom[i][0]));
+                        VillageLayout.BOTTOM_H, bottom[i][0].equals("akademi")
+                                ? VillageLayout.BOTTOM_JURUS_ACTION
+                                : "building:" + bottom[i][0]));
             }
             // Pengaturan: ikon gerigi tanpa teks, pojok kanan bawah saja.
             circle(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, VillageLayout.GEAR_R,
@@ -4845,12 +4894,34 @@ public class MainActivity extends Activity {
                     128, 48, 392, 30, 0xFFFFF8E1, true);
             drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, "HP " + profile.hp + "/" + profile.maxHp());
             drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, "CP " + profile.cp + "/" + profile.maxCp());
-            roundRect(c, 880, 14, 384, 64, 0xD92B1A0E);
-            strokeRound(c, 880, 14, 384, 64, 0xFFFFD54F, 3);
-            circle(c, 922, 46, 17, 0xFFFFC107);
-            textFit(c, DevCheat.fmt(profile.gold), 948, 57, 126, 30, 0xFFFFECB3, true);
-            circle(c, 1092, 46, 17, 0xFFBA68C8);
-            textFit(c, DevCheat.fmt(profile.token), 1118, 57, 134, 30, 0xFFE1BEE7, true);
+            // Pil ikon emas & token (v2.5.0): ikon + angka, tanpa tulisan
+            // panjang; ketuk pil untuk keterangan.
+            roundRect(c, VillageLayout.GOLD_PILL_X, VillageLayout.GOLD_PILL_Y,
+                    VillageLayout.GOLD_PILL_W, VillageLayout.GOLD_PILL_H, 0xD92B1A0E);
+            strokeRound(c, VillageLayout.GOLD_PILL_X, VillageLayout.GOLD_PILL_Y,
+                    VillageLayout.GOLD_PILL_W, VillageLayout.GOLD_PILL_H, 0xFFFFC107, 3);
+            circle(c, VillageLayout.GOLD_PILL_X + 34, 46, 19, 0xFFFFC107);
+            circle(c, VillageLayout.GOLD_PILL_X + 34, 46, 13, 0xFFFFE082);
+            textFitCenter(c, "G", VillageLayout.GOLD_PILL_X + 34, 54, 24, 20,
+                    0xFF8D5A00, true);
+            textFit(c, DevCheat.fmt(profile.gold), VillageLayout.GOLD_PILL_X + 62, 57,
+                    VillageLayout.GOLD_PILL_W - 74, 30, 0xFFFFECB3, true);
+            buttons.add(new Btn(VillageLayout.GOLD_PILL_X, VillageLayout.GOLD_PILL_Y,
+                    VillageLayout.GOLD_PILL_W, VillageLayout.GOLD_PILL_H, "goldPill"));
+            roundRect(c, VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
+                    VillageLayout.TOKEN_PILL_W, VillageLayout.TOKEN_PILL_H, 0xD92B1A0E);
+            strokeRound(c, VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
+                    VillageLayout.TOKEN_PILL_W, VillageLayout.TOKEN_PILL_H, 0xFFBA68C8, 3);
+            poly(c, 0xFFBA68C8, VillageLayout.TOKEN_PILL_X + 34, 24,
+                    VillageLayout.TOKEN_PILL_X + 54, 46, VillageLayout.TOKEN_PILL_X + 34, 68,
+                    VillageLayout.TOKEN_PILL_X + 14, 46);
+            poly(c, 0xFFE1BEE7, VillageLayout.TOKEN_PILL_X + 34, 32,
+                    VillageLayout.TOKEN_PILL_X + 46, 46, VillageLayout.TOKEN_PILL_X + 34, 60,
+                    VillageLayout.TOKEN_PILL_X + 22, 46);
+            textFit(c, DevCheat.fmt(profile.token), VillageLayout.TOKEN_PILL_X + 62, 57,
+                    VillageLayout.TOKEN_PILL_W - 74, 30, 0xFFE1BEE7, true);
+            buttons.add(new Btn(VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
+                    VillageLayout.TOKEN_PILL_W, VillageLayout.TOKEN_PILL_H, "tokenPill"));
         }
 
         void drawBar(Canvas c, float x, float y, float w, float h, int val, int max, int color, String label) {
@@ -4969,7 +5040,7 @@ public class MainActivity extends Activity {
                                         " • CP " + s.cpCost + " • Tunggu " + s.cooldown +
                                         " • Syarat Lv." + s.unlockLevel,
                                 s.exclusive ? (lv > 0 ? "Eksklusif ✓" : "Eksklusif ★")
-                                        : lv >= 5 ? "Maks" : lv > 0 ? "Tingkatkan" : "Pelajari",
+                                        : lv >= 10 ? "Maks" : lv > 0 ? "Tingkatkan" : "Pelajari",
                                 "skillDetail:" + s.id);
                         r.iconElement = s.element;
                         r.iconSkill = s.id;
@@ -5142,13 +5213,13 @@ public class MainActivity extends Activity {
                     break;
                 }
                 case "pandai": {
-                    int costW = 200 + profile.forgeWeapon * 180;
-                    int costA = 200 + profile.forgeArmor * 180;
+                    int costW = 200 + profile.forgeWeapon * 180 + profile.forgeWeapon * profile.forgeWeapon * 40;
+                    int costA = 200 + profile.forgeArmor * 180 + profile.forgeArmor * profile.forgeArmor * 40;
                     rows.add(new Row("Tingkatkan Senjata +" + profile.forgeWeapon + "/" + DevCheat.FORGE_MAX,
-                            "Serang permanen +" + (profile.forgeWeapon * 2) + ". Berikutnya " + costW + " emas.",
+                            "Serang permanen +" + (profile.forgeWeapon * 2) + ". Berikutnya " + costW + " emas (maks +" + DevCheat.FORGE_MAX + ").",
                             profile.forgeWeapon >= DevCheat.FORGE_MAX ? "Maks" : "Tingkatkan", "forge:weapon"));
                     rows.add(new Row("Tingkatkan Pelindung +" + profile.forgeArmor + "/" + DevCheat.FORGE_MAX,
-                            "Pertahanan permanen +" + (profile.forgeArmor * 2) + ". Berikutnya " + costA + " emas.",
+                            "Pertahanan permanen +" + (profile.forgeArmor * 2) + ". Berikutnya " + costA + " emas (maks +" + DevCheat.FORGE_MAX + ").",
                             profile.forgeArmor >= DevCheat.FORGE_MAX ? "Maks" : "Tingkatkan", "forge:armor"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
@@ -5228,6 +5299,12 @@ public class MainActivity extends Activity {
                     break;
                 }
                 case "pengaturan":
+                    for (int q = 0; q <= 2; q++)
+                        rows.add(new Row("Grafik " + GraphicsQuality.NAMES[q]
+                                        + (graphicsQuality == q ? "  ✓ AKTIF" : ""),
+                                GraphicsQuality.DESCS[q],
+                                graphicsQuality == q ? "Aktif" : "Pakai",
+                                "graphics:" + q));
                     rows.add(new Row("Musik: " + (Sound.musicOn ? "Nyala" : "Mati"),
                             "Musik orisinal yang dibuat di dalam game.", "Ubah", "toggleMusic"));
                     rows.add(new Row("Efek suara: " + (Sound.sfxOn ? "Nyala" : "Mati"),
@@ -5338,10 +5415,10 @@ public class MainActivity extends Activity {
         }
 
         void drawCatalogTabs(Canvas c) {
-            String[] tabs = {"Semua", "Senjata", "Pakaian", "Aksesori", "Ramuan"};
+            String[] tabs = {"Semua", "Senjata", "Pakaian", "Aksesori", "Ramuan", "Hewan"};
             for (int i = 0; i < tabs.length; i++) {
-                float bx = 84 + i * 142;
-                button(c, bx, 140, 132, 48, tabs[i], "tab:" + i,
+                float bx = 84 + i * 118;
+                button(c, bx, 140, 110, 48, tabs[i], "tab:" + i,
                         shopTab == i ? 0xFFC62828 : 0xFF6D4C41);
             }
         }
@@ -5349,6 +5426,7 @@ public class MainActivity extends Activity {
         /** Toko & Tas: grid kartu bergambar + panel detail kanan. */
         void drawItemCatalog(Canvas c) {
             drawCatalogTabs(c);
+            if (panel.equals("toko") && shopTab == 5) { drawPetShop(c); return; }
             java.util.List<GameData.Item> items = catalogItems();
             if (GameData.item(selItemId) == null && !items.isEmpty()) selItemId = items.get(0).id;
             float top = 200, cardW = 164, cardH = 162, gap = 10;
@@ -5435,7 +5513,11 @@ public class MainActivity extends Activity {
             boolean equipped = !it.consumable() && profile.equipped[it.slot] == it.id;
             int owned = profile.itemCount(it.id);
             textCenter(c, equipped ? "Sedang terpasang ✓"
-                            : owned > 0 ? "Dimiliki x" + owned : "Harga: " + priceText(it),
+                            : owned > 0 ? "Dimiliki x" + owned
+                                    + (it.reqLevel > 0 && profile.level < it.reqLevel
+                                            ? " • Butuh Lv." + it.reqLevel : "")
+                            : "Harga: " + priceText(it)
+                                    + (it.reqLevel > 0 ? " • Syarat Lv." + it.reqLevel : ""),
                     x + w / 2, ty, 24, 0xFF2E7D32, true);
             float by = y + h - 64;
             if (panel.equals("toko")) {
@@ -5506,9 +5588,9 @@ public class MainActivity extends Activity {
                 textCenter(c, trimTo(s.name, 19, cardW - 12), x + cardW / 2, y + 124,
                         19, 0xFF3E2723, true);
                 String status = s.event
-                        ? "Lv." + lv + "/5 • " + (lv >= 5 ? "Maks"
+                        ? "Lv." + lv + "/10 • " + (lv >= 10 ? "Maks"
                                 : DevCheat.fmt(Event.upgradeCostToken(s.id, lv)) + " token")
-                        : (lv > 0 ? "Lv." + lv + "/5" : "Syarat Lv." + s.unlockLevel)
+                        : (lv > 0 ? "Lv." + lv + "/10" : "Syarat Lv." + s.unlockLevel)
                                 + " • " + s.cpCost + " CP";
                 textCenter(c, status, x + cardW / 2, y + 148, 17,
                         lv > 0 ? 0xFF2E7D32 : 0xFF6D4C41, lv > 0);
@@ -5545,7 +5627,7 @@ public class MainActivity extends Activity {
                 drawSkillArt(c, x + cardW / 2, y + 54, 0.72f, s.id);
                 textCenter(c, trimTo(s.name, 18, cardW - 12), x + cardW / 2, y + 112,
                         18, 0xFF3E2723, true);
-                textCenter(c, lv > 0 ? "Dimiliki Lv." + lv + "/5 ✓"
+                textCenter(c, lv > 0 ? "Dimiliki Lv." + lv + "/10 ✓"
                                 : DevCheat.fmt(d.buyToken) + " token",
                         x + cardW / 2, y + 136, 18,
                         lv > 0 ? 0xFF2E7D32 : 0xFF6A1B9A, true);
@@ -5581,7 +5663,7 @@ public class MainActivity extends Activity {
             ty += 32;
             String kind = s.event ? Event.def(s.id).focus
                     : s.element >= 0 ? "Elemen " + GameData.ELEMENTS[s.element] : "Jurus umum";
-            textCenter(c, trimTo(kind + " • Level " + lv + "/5", 22, w - 30),
+            textCenter(c, trimTo(kind + " • Level " + lv + "/10", 22, w - 30),
                     x + w / 2, ty, 22, s.event ? 0xFF6A1B9A : 0xFF6D4C41, s.event);
             ty += 34;
             int shownPower = s.event ? Event.scaledPower(s.id, Math.max(1, lv)) : s.power;
@@ -5591,27 +5673,29 @@ public class MainActivity extends Activity {
                     x + w / 2, ty, 21, 0xFF4E2A12, true);
             String detail = s.event
                     ? Event.effectText(s.id, Math.max(1, lv))
-                            + (lv > 0 && lv < 5
+                            + (lv > 0 && lv < 10
                                     ? " Berikutnya Lv." + (lv + 1) + ": "
                                             + Event.effectText(s.id, lv + 1)
-                                    : lv == 0 ? " Lv.5: " + Event.effectText(s.id, 5) : "")
+                                    : lv == 0 ? " Lv.10: " + Event.effectText(s.id, 10) : "")
                     : s.desc;
             wrapText(c, detail, x + 24, ty + 28, w - 48, 20, 0xFF5D4037, 5);
             String cost;
             if (s.event) {
                 Event.Def d = Event.def(s.id);
                 cost = lv == 0 ? "Harga: " + DevCheat.fmt(d.buyToken) + " token (hanya event)"
-                        : lv >= 5 ? "Dimiliki Lv.5 — level maksimum"
+                        : lv >= 10 ? "Dimiliki Lv.10 — level maksimum"
                         : "Dimiliki Lv." + lv + " • Upgrade: "
                                 + DevCheat.fmt(Event.upgradeCostToken(s.id, lv)) + " token";
             } else {
-                cost = s.exclusive
-                        ? (lv > 0 ? "Jurus eksklusif hadiah ujian/misi Hard"
-                                : "Eksklusif: menangkan ujian/misi Hard")
-                        : lv >= 5 ? "Sudah level maksimum"
-                        : lv == 0 ? "Belajar: " + profile.learnCostGold(s) + " emas (syarat Lv."
-                                + s.unlockLevel + ")"
-                        : "Tingkatkan: " + profile.upgradeCostGold(s) + " emas";
+                int reqNext = Profile.skillReqLevel(s, lv + 1);
+                cost = s.exclusive && lv == 0
+                        ? "Eksklusif: menangkan ujian/misi Hard"
+                        : lv >= Profile.MAX_SKILL_LEVEL ? "Sudah level maksimum Lv.10"
+                        : lv == 0 ? "Belajar: " + DevCheat.fmt(profile.learnCostGold(s))
+                                + " emas (syarat Lv." + s.unlockLevel + ")"
+                        : "Tingkatkan ke Lv." + (lv + 1) + ": "
+                                + DevCheat.fmt(profile.upgradeCostGold(s))
+                                + " emas (syarat Lv." + reqNext + ")";
             }
             textCenter(c, trimTo(cost, 22, w - 30), x + w / 2, y + h - 82,
                     22, s.event ? 0xFF6A1B9A : 0xFF2E7D32, true);
@@ -5627,7 +5711,7 @@ public class MainActivity extends Activity {
                 button(c, x + 14, by, 112, 52, "Ke Event", "building:event", 0xFF6A1B9A);
             } else {
                 button(c, x + 14, by, 112, 52,
-                        s.exclusive ? "Eksklusif ★" : lv == 0 ? "Pelajari" : "Tingkatkan",
+                        s.exclusive && lv == 0 ? "Eksklusif ★" : lv == 0 ? "Pelajari" : "Tingkatkan",
                         "learnSkill", s.exclusive ? 0xFF6A1B9A : 0xFF2E7D32);
             }
             button(c, x + 138, by, 112, 52, "▶ Pratinjau",
@@ -5757,7 +5841,7 @@ public class MainActivity extends Activity {
                 textCenter(c, trimTo(s.name, 27, dw - 26), dx + dw / 2, dy + 168,
                         27, 0xFF3E2723, true);
                 textCenter(c, trimTo(skillFocusText(s) + " • Lv."
-                                + profile.skillLevel(s.id) + "/5 • " + s.cpCost + " CP"
+                                + profile.skillLevel(s.id) + "/10 • " + s.cpCost + " CP"
                                 + (s.natureCost > 0 ? " • Alam " + s.natureCost : "")
                                 + " • Tunggu " + s.cooldown, 20, dw - 26),
                         dx + dw / 2, dy + 196, 20,
@@ -5782,47 +5866,110 @@ public class MainActivity extends Activity {
             button(c, 804, 616, 386, 54, "✓ Selesai — Kembali", "loadoutBack", 0xFF1565C0);
         }
 
-        /** Hewan: grid kartu bergambar + detail. */
+        String petPriceText(GameData.Pet pet) {
+            String s = pet.priceGold > 0
+                    ? DevCheat.fmt(Clan.discountedPrice(profile, pet.priceGold)) + " emas" : "";
+            if (pet.priceToken > 0)
+                s += (s.isEmpty() ? "" : " + ") + DevCheat.fmt(pet.priceToken) + " token";
+            return s;
+        }
+
+        /** Toko tab Hewan (v2.5.0): beli + jadikan pendamping langsung. */
+        void drawPetShop(Canvas c) {
+            float top = 200, cardW = 222, cardH = 196, gap = 12;
+            for (int i = 0; i < GameData.PETS.length; i++) {
+                GameData.Pet pet = GameData.PETS[i];
+                float x = 84 + (i % 3) * (cardW + gap);
+                float y = top + (i / 3) * (cardH + gap);
+                boolean owned = profile.petOwned(pet.id);
+                boolean active = profile.petId == pet.id;
+                catalogFrame(c, x, y, cardW, cardH, pet.id >= 4 ? 3 : pet.id >= 2 ? 2 : 1,
+                        pet.id == selPetId);
+                drawPet(c, x + cardW / 2, y + 74, 1.0f, pet.id, System.currentTimeMillis());
+                textCenter(c, pet.name, x + cardW / 2, y + 142, 24, 0xFF3E2723, true);
+                textFitCenter(c, active ? "Pendamping Lv." + profile.petLevel + " ✓"
+                                : owned ? "Dimiliki ✓"
+                                : petPriceText(pet),
+                        x + cardW / 2, y + 172, cardW - 16, 20,
+                        owned ? 0xFF2E7D32 : 0xFFB7791F, true);
+                buttons.add(new Btn(x, y, cardW, cardH, "cardPet:" + pet.id));
+            }
+            float x = 804, y = 140, w = 386, h = 504;
+            roundRect(c, x, y, w, h, 0xFFFFFBEB);
+            strokeRound(c, x, y, w, h, 0xFFC89B5A, 3);
+            GameData.Pet shown = GameData.PETS[Math.max(0, Math.min(5, selPetId))];
+            boolean owned = profile.petOwned(shown.id);
+            boolean active = profile.petId == shown.id;
+            catalogFrame(c, x + 14, y + 14, w - 28, 210, shown.id >= 4 ? 3 : 2, false);
+            drawPet(c, x + w / 2, y + 112, 1.5f, shown.id, System.currentTimeMillis());
+            textCenter(c, shown.name, x + w / 2, y + 262, 32, 0xFF3E2723, true);
+            wrapText(c, shown.desc, x + 28, y + 296, w - 56, 23, 0xFF5D4037, 3);
+            textCenter(c, "Serang +" + shown.atkBonus + " • HP +" + shown.hpBonus
+                            + " • Kekuatan " + shown.power,
+                    x + w / 2, y + 386, 24, 0xFF4E2A12, true);
+            textFitCenter(c, active ? "Pendamping aktif Lv." + profile.petLevel + "/100 ✓"
+                            : owned ? "Dimiliki — siap dibawa bertarung"
+                            : "Harga: " + petPriceText(shown),
+                    x + w / 2, y + 422, w - 32, 23, 0xFF2E7D32, true);
+            if (!owned)
+                button(c, x + 58, y + h - 64, w - 116, 52, "Beli Hewan",
+                        "petBuy:" + shown.id, 0xFF2E7D32);
+            else if (!active)
+                button(c, x + 58, y + h - 64, w - 116, 52, "Jadikan Pendamping",
+                        "petSet:" + shown.id, 0xFF1565C0);
+            else
+                button(c, x + 58, y + h - 64, w - 116, 52, "Pendamping ✓",
+                        "petShopHint", 0xFF8D6E63);
+        }
+
+        /** Hewan: grid kartu bergambar + detail; beli di Toko / tangkap di misi. */
         void drawPetCatalog(Canvas c) {
             float top = 140, cardW = 222, cardH = 196, gap = 12;
             for (int i = 0; i < GameData.PETS.length; i++) {
                 GameData.Pet pet = GameData.PETS[i];
                 float x = 84 + (i % 3) * (cardW + gap);
                 float y = top + (i / 3) * (cardH + gap);
-                boolean owned = (profile.petsOwned & (1 << pet.id)) != 0;
+                boolean owned = profile.petOwned(pet.id);
                 boolean active = profile.petId == pet.id;
-                catalogFrame(c, x, y, cardW, cardH, pet.id >= 4 ? 3 : pet.id >= 2 ? 2 : 1, active);
-                if (owned) {
-                    drawPet(c, x + cardW / 2, y + 78, 1.05f, pet.id, System.currentTimeMillis());
-                } else {
-                    oval(c, x + cardW / 2, y + 84, 46, 36, 0xFFBCAAA4);
-                    textCenter(c, "?", x + cardW / 2, y + 100, 52, 0xFF6D4C41, true);
-                }
+                catalogFrame(c, x, y, cardW, cardH, pet.id >= 4 ? 3 : pet.id >= 2 ? 2 : 1,
+                        pet.id == selPetId);
+                drawPet(c, x + cardW / 2, y + 78, 1.05f, pet.id, System.currentTimeMillis());
                 textCenter(c, pet.name, x + cardW / 2, y + 152, 24, 0xFF3E2723, true);
-                textCenter(c, active ? "Pendamping Lv." + profile.petLevel + " ✓"
-                                : owned ? "Ketuk untuk jadikan pendamping"
-                                : "Tangkap di misi " + (pet.id + 1) + "-3",
-                        x + cardW / 2, y + 180, 19, active ? 0xFF2E7D32 : 0xFF6D4C41, active);
-                if (owned && !active)
-                    buttons.add(new Btn(x, y, cardW, cardH, "petSet:" + pet.id));
+                textFitCenter(c, active ? "Pendamping Lv." + profile.petLevel + " ✓"
+                                : owned ? "Dimiliki — ketuk untuk pendamping"
+                                : petPriceText(pet) + " di Toko",
+                        x + cardW / 2, y + 180, cardW - 16, 19,
+                        owned ? 0xFF2E7D32 : 0xFF6D4C41, active);
+                buttons.add(new Btn(x, y, cardW, cardH, "cardPet:" + pet.id));
             }
             float x = 804, y = 140, w = 386, h = 504;
             roundRect(c, x, y, w, h, 0xFFFFFBEB);
             strokeRound(c, x, y, w, h, 0xFFC89B5A, 3);
-            int shownId = profile.petId >= 0 ? profile.petId : 0;
-            GameData.Pet shown = GameData.PETS[shownId];
-            catalogFrame(c, x + 14, y + 14, w - 28, 220, shownId >= 4 ? 3 : 2, false);
-            drawPet(c, x + w / 2, y + 118, 1.55f, shownId, System.currentTimeMillis());
+            GameData.Pet shown = GameData.PETS[Math.max(0, Math.min(5, selPetId))];
+            boolean owned = profile.petOwned(shown.id);
+            boolean active = profile.petId == shown.id;
+            catalogFrame(c, x + 14, y + 14, w - 28, 220, shown.id >= 4 ? 3 : 2, false);
+            drawPet(c, x + w / 2, y + 118, 1.55f, shown.id, System.currentTimeMillis());
             textCenter(c, shown.name, x + w / 2, y + 278, 32, 0xFF3E2723, true);
             wrapText(c, shown.desc, x + 28, y + 314, w - 56, 23, 0xFF5D4037, 3);
             textCenter(c, "Serang +" + shown.atkBonus + " • HP +" + shown.hpBonus
                             + " • Kekuatan " + shown.power,
                     x + w / 2, y + 404, 24, 0xFF4E2A12, true);
-            textCenter(c, profile.petId >= 0
-                            ? "Level hewan " + profile.petLevel + " • XP " + profile.petXp
-                            : "Belum ada pendamping",
-                    x + w / 2, y + 440, 23, 0xFF2E7D32, true);
-            button(c, x + 58, y + h - 64, w - 116, 52, "Sembuh Gratis", "healFree", 0xFF2E7D32);
+            textFitCenter(c, active ? "Pendamping Lv." + profile.petLevel + "/100 • XP "
+                                    + profile.petXp
+                            : owned ? "Dimiliki — bawa bertarung sebagai pendamping"
+                            : "Beli di Toko tab Hewan: " + petPriceText(shown)
+                                    + " (atau tangkap di misi)",
+                    x + w / 2, y + 440, w - 32, 21, 0xFF2E7D32, true);
+            if (owned && !active)
+                button(c, x + 58, y + h - 64, w - 116, 52, "Jadikan Pendamping",
+                        "petSet:" + shown.id, 0xFF1565C0);
+            else if (!owned)
+                button(c, x + 58, y + h - 64, w - 116, 52, "Beli di Toko (Tab Hewan)",
+                        "petShopGo", 0xFF2E7D32);
+            else
+                button(c, x + 58, y + h - 64, w - 116, 52, "Pendamping ✓",
+                        "petShopHint", 0xFF8D6E63);
         }
 
         /** Markas = profil detail: karakter besar berperlengkapan + statistik. */
@@ -6197,7 +6344,7 @@ public class MainActivity extends Activity {
             text(c, (s.event ? Event.def(s.id).focus
                             : s.element >= 0 ? "Elemen " + GameData.ELEMENTS[s.element]
                             : "Jurus umum")
-                    + " • Level " + lv + "/5"
+                    + " • Level " + lv + "/10"
                     + (s.event ? " • Hanya token" : " • Syarat Lv." + s.unlockLevel),
                     x, 238, 27, 0xFF6D4C41, false);
             String type = s.type == GameData.SKILL_DAMAGE ? "Serangan"
@@ -6220,19 +6367,19 @@ public class MainActivity extends Activity {
                 ry += 42;
             }
             wrapText(c, s.event ? Event.effectText(s.id, Math.max(1, lv))
-                            + (lv > 0 && lv < 5 ? " Berikutnya: "
+                            + (lv > 0 && lv < 10 ? " Berikutnya: "
                                     + Event.effectText(s.id, lv + 1) : "")
                             : s.desc,
                     x, ry + 12, 500, s.event ? 22 : 26, 0xFF5D4037, s.event ? 5 : 3);
             String cost = s.event
                     ? lv == 0 ? "Beli di event: "
                             + DevCheat.fmt(Event.def(s.id).buyToken) + " token"
-                    : lv >= 5 ? "Dimiliki Lv.5 — maksimum"
+                    : lv >= 5 ? "Dimiliki Lv.10 — maksimum"
                     : "Upgrade Akademi: "
                             + DevCheat.fmt(Event.upgradeCostToken(s.id, lv)) + " token"
                     : s.exclusive
                     ? "Jurus eksklusif: hanya dari hadiah ujian/misi Hard"
-                    : lv >= 5 ? "Sudah level maksimum"
+                    : lv >= 10 ? "Sudah level maksimum"
                     : lv == 0 ? "Belajar: " + profile.learnCostGold(s) + " emas"
                     : "Tingkatkan: " + profile.upgradeCostGold(s) + " emas";
             text(c, cost, x, 596, 28, 0xFF2E7D32, true);
@@ -6390,7 +6537,7 @@ public class MainActivity extends Activity {
                     }
             }
             // Partikel daerah: daun / salju / abu / bara / kelopak
-            for (int i = 0; i < 26; i++) {
+            for (int i = 0; i < GraphicsQuality.particleCount(26, graphicsQuality); i++) {
                 float px = (i * 149 + t / (area == 5 ? 26 : 15)) % 1300 - 10;
                 float py = 200 + (i * 53 + t / (area == 5 ? 34 : 22)) % 400;
                 switch (area) {
@@ -6680,6 +6827,24 @@ public class MainActivity extends Activity {
             textCenter(c, trimTo(tip, 25, 650), 640, 157, 25, 0xFF3E2723, true);
             if (!battleNote.isEmpty())
                 textCenter(c, trimTo(battleNote, 24, 900), 640, 208, 24, 0xFFFF5252, true);
+            // Tombol hewan pendamping (v2.5.0): terlihat aktif / petunjuk beli.
+            float petBy = battleMode == 3 ? 398 : 470;
+            roundRect(c, 1050, petBy, 190, 62,
+                    me.petId >= 0 ? 0xE62E7D32 : 0xE66D4C41);
+            strokeRound(c, 1050, petBy, 190, 62, 0xFFFFD54F, 3);
+            if (me.petId >= 0) {
+                drawPet(c, 1086, petBy + 38, 0.52f, me.petId, System.currentTimeMillis());
+                textFit(c, GameData.PETS[me.petId].name, 1116, petBy + 28, 116, 19,
+                        0xFFFFFFFF, true);
+                textFit(c, "Lv." + me.petLevel + " ikut serang", 1116, petBy + 50, 116, 17,
+                        0xFFFFECB3, false);
+            } else {
+                textFitCenter(c, "Hewan: belum ada", 1145, petBy + 27, 176, 19,
+                        0xFFFFFFFF, true);
+                textFitCenter(c, "Beli hewan di Toko", 1145, petBy + 50, 176, 17,
+                        0xFFFFECB3, false);
+            }
+            buttons.add(new Btn(1050, petBy, 190, 62, "petBattleInfo"));
             button(c, 1050, 540, 190, 72, "AKSI!", "doAction", 0xFF2E7D32);
             if (battleMode == 3)
                 button(c, 1050, 470, 190, 56, "Menyerah", "selAction:" + Battle.ACT_SURRENDER, 0xFF8E2424);

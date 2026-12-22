@@ -467,6 +467,7 @@ public final class Battle {
     /** Terapkan satu dari delapan jurus mematikan event. */
     private String applyEventSkill(Fighter me, Fighter foe, GameData.Skill s, int lv) {
         int power = Event.scaledPower(s.id, lv);
+        int plv = Math.min(lv, 6); // persen dibatasi di tingkat tinggi
         int base = (int) ((s.power + me.atk * 0.55) * Event.scale(lv));
         switch (s.id) {
             case 38: { // Serangan sangat besar satu target
@@ -482,9 +483,9 @@ public final class Battle {
                 me.eventShield += power;
                 me.shieldTurns = Math.max(me.shieldTurns, duration);
                 me.reflectTurns = Math.max(me.reflectTurns, duration);
-                me.reflectPercent = Math.max(me.reflectPercent, 15 + lv * 5);
+                me.reflectPercent = Math.max(me.reflectPercent, 15 + plv * 5);
                 me.guardTurns = Math.max(me.guardTurns, duration);
-                me.guardPercent = Math.max(me.guardPercent, 10 + lv * 5);
+                me.guardPercent = Math.max(me.guardPercent, 10 + plv * 5);
                 lastEventKind = -4;
                 return me.name + " memakai " + s.name + ", perisai +" + power
                         + " selama " + duration + " giliran, damage masuk -"
@@ -492,8 +493,8 @@ public final class Battle {
             }
             case 40: { // Kritikal mematikan + eksekusi HP rendah
                 int dmg = strikeEx(me, foe, base, s.element, 1.0,
-                        50 + lv * 5, 2.0 + lv * 0.2,
-                        (15 + lv * 3) / 100.0, (40 + lv * 10) / 100.0);
+                        50 + plv * 5, 2.0 + plv * 0.2,
+                        (15 + plv * 3) / 100.0, (40 + plv * 10) / 100.0);
                 return dmg < 0
                         ? me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!"
                         : me.name + " memakai " + s.name + "! " + foe.name
@@ -509,7 +510,7 @@ public final class Battle {
                     log += " " + foe.name + " sedang kebal Segel Kendali.";
                 } else if (foe.alive()) {
                     foe.controlTurns = 1;
-                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 1 + lv);
+                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 1 + plv);
                     log += " Segel Kendali aktif: " + foe.name
                             + " akan kehilangan giliran dan jurus mahal terkunci "
                             + foe.chakraSealTurns + " giliran.";
@@ -520,8 +521,8 @@ public final class Battle {
                 int dmg = strike(me, foe, base, s.element, 1.0);
                 if (dmg < 0)
                     return me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!";
-                int healed = Math.min(me.maxHp - me.hp, dmg * (30 + lv * 5) / 100);
-                int cpGain = Math.min(me.maxCp - me.cp, dmg * (15 + lv * 5) / 100);
+                int healed = Math.min(me.maxHp - me.hp, dmg * (30 + plv * 5) / 100);
+                int cpGain = Math.min(me.maxCp - me.cp, dmg * (15 + plv * 5) / 100);
                 me.hp += healed;
                 me.cp += cpGain;
                 return me.name + " memakai " + s.name + "! " + foe.name + " terkena "
@@ -534,7 +535,7 @@ public final class Battle {
                 if (foe.alive()) {
                     foe.eventDotStacks = Math.min(2, foe.eventDotStacks + 1);
                     foe.eventDotTurns = 3;
-                    foe.eventDotPower = Math.max(8, foe.maxHp * (3 + lv) / 100);
+                    foe.eventDotPower = Math.max(8, foe.maxHp * (3 + plv) / 100);
                 }
                 return me.name + " memakai " + s.name + "! " + foe.name + " terkena "
                         + dmg + " dan Bara Racun x" + foe.eventDotStacks
@@ -544,10 +545,10 @@ public final class Battle {
                 int dmg = strike(me, foe, base, s.element, 1.0);
                 if (dmg < 0)
                     return me.name + " memakai " + s.name + ", tetapi " + foe.name + " menghindar!";
-                int drained = Math.min(foe.cp, 35 + lv * 10);
+                int drained = Math.min(foe.cp, 35 + plv * 10);
                 foe.cp -= drained;
                 if (foe.alive())
-                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 1 + lv);
+                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 1 + plv);
                 return me.name + " memakai " + s.name + "! " + foe.name + " terkena "
                         + dmg + ", CP terkuras " + drained
                         + ", jurus di atas 35 CP terkunci " + foe.chakraSealTurns
@@ -556,8 +557,8 @@ public final class Battle {
             case 45: { // Serangan balik / hindar
                 int duration = lv >= 4 ? 3 : 2;
                 me.counterTurns = Math.max(me.counterTurns, duration);
-                me.counterPercent = Math.max(me.counterPercent, 60 + lv * 14);
-                me.counterDodgeBonus = Math.max(me.counterDodgeBonus, 40 + lv * 5);
+                me.counterPercent = Math.max(me.counterPercent, 60 + plv * 14);
+                me.counterDodgeBonus = Math.max(me.counterDodgeBonus, 40 + plv * 5);
                 me.dodging = true;
                 lastEventKind = -4;
                 return me.name + " memakai " + s.name + ": postur cermin " + duration

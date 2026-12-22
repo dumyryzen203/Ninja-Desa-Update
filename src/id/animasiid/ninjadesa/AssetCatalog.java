@@ -56,7 +56,7 @@ public final class AssetCatalog {
         for (int pose = 0; pose < 4; pose++)
             for (String layer : new String[]{"gloves", "shoes", "amulet"})
                 out.add(charLayer(layer, 0, pose, 4));
-        for (int v = 0; v < 28; v++) out.add(weapon(v));
+        for (int v = 0; v < 33; v++) out.add(weapon(v));
         for (int i = 0; i < 6; i++) out.add(pet(i));
         for (int a = 0; a < 8; a++) {
             out.add(enemy(a, false));

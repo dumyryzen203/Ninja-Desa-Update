@@ -251,6 +251,7 @@ public final class Profile {
     public boolean equipItem(int id) {
         GameData.Item it = GameData.item(id);
         if (it == null || it.consumable() || itemCount(id) <= 0) return false;
+        if (level < it.reqLevel) return false; // syarat level v2.5.0
         equipped[it.slot] = id;
         clampVitals();
         return true;
@@ -259,17 +260,35 @@ public final class Profile {
     public int skillLevel(int id) { Integer v = skills.get(id); return v == null ? 0 : v; }
 
     public int learnCostGold(GameData.Skill s) { return 120 + s.unlockLevel * 35; }
-    public int upgradeCostGold(GameData.Skill s) { return 100 + skillLevel(s.id) * 90 + s.unlockLevel * 20; }
+    public int upgradeCostGold(GameData.Skill s) {
+        int cur = Math.max(1, skillLevel(s.id));
+        // Biaya naik tajam di tingkat tinggi (v2.5.0 sampai Lv.10).
+        return 100 + cur * 90 + s.unlockLevel * 20 + Math.max(0, cur - 4) * 900;
+    }
 
-    /** Belajar (level 0->1) atau tingkatkan jurus. Maks level jurus 5. */
+    /** Level jurus maksimum Akademi (v2.5.0: 5 -> 10). */
+    public static final int MAX_SKILL_LEVEL = 10;
+
+    /** Syarat level karakter untuk menaikkan jurus ke nextLv (sampai 100). */
+    public static int skillReqLevel(GameData.Skill s, int nextLv) {
+        if (nextLv <= 1) return s.unlockLevel;
+        int[] req = {0, 0, 0, 0, 0, 0, 30, 45, 60, 80, 100};
+        return Math.max(s.unlockLevel, req[Math.min(10, nextLv)]);
+    }
+
+    /**
+     * Belajar (0->1) atau tingkatkan jurus sampai Lv.10. Jurus eksklusif
+     * yang sudah dimiliki boleh di-upgrade emas di Akademi (tidak bisa
+     * dipelajari dari nol); jurus event tetap token lewat Event.
+     */
     public boolean learnOrUpgrade(int skillId) {
         GameData.Skill s = GameData.skill(skillId);
-        // Jurus event hanya dibeli di Acara Terbatas dan di-upgrade di
-        // Akademi memakai token (Event.buy/upgrade), tidak pernah emas.
-        if (s == null || s.exclusive || s.event || level < s.unlockLevel) return false;
-        if (s.element >= 0 && s.element != element) return false;
+        if (s == null || s.event) return false;
         int cur = skillLevel(skillId);
-        if (cur >= 5) return false;
+        if (s.exclusive && cur <= 0) return false;
+        if (level < skillReqLevel(s, cur + 1)) return false;
+        if (s.element >= 0 && s.element != element) return false;
+        if (cur >= MAX_SKILL_LEVEL) return false;
         int cost = cur == 0 ? learnCostGold(s) : upgradeCostGold(s);
         if (gold < cost) return false;
         gold -= cost;
@@ -289,6 +308,30 @@ public final class Profile {
         }
         if (petLevel >= MAX_LEVEL) petXp = 0;
         return ups;
+    }
+
+    // ---------- Hewan di Toko (v2.5.0) ----------
+    public boolean petOwned(int id) {
+        return id >= 0 && id < GameData.PETS.length && (petsOwned & (1 << id)) != 0;
+    }
+
+    /** Beli hewan di Toko tab Hewan (emas dan/atau token). */
+    public boolean buyPet(int id) {
+        if (id < 0 || id >= GameData.PETS.length || petOwned(id)) return false;
+        GameData.Pet pet = GameData.PETS[id];
+        int price = Clan.discountedPrice(this, pet.priceGold);
+        if (gold < price || token < pet.priceToken) return false;
+        gold -= price; token -= pet.priceToken;
+        petsOwned |= (1 << id);
+        return true;
+    }
+
+    /** Jadikan hewan dimiliki sebagai pendamping pertarungan. */
+    public boolean setCompanion(int id) {
+        if (!petOwned(id)) return false;
+        petId = id;
+        clampVitals();
+        return true;
     }
 
     /** Gelar pangkat resmi berdasarkan ujian yang sudah diluluskan. */

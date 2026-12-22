@@ -132,6 +132,7 @@ public final class CatalogArt {
 
     /** Level saran tampil di kartu (bukan syarat pakai). */
     public static int itemLevel(GameData.Item it) {
+        if (it.reqLevel > 0) return it.reqLevel; // syarat resmi v2.5.0
         if (it.id >= 70) {
             // v2.1.0: hadiah ujian/misi + perlengkapan Lv.55-100.
             int[] lv = {20, 40, 80, 100, 20, 40, 80, 100, 20, 40, 80, 100,
@@ -175,6 +176,9 @@ public final class CatalogArt {
         "Hantaman Segel Lima Warna", "Tebasan Kilat Puncak", "Panah Bulan Purnama",
         "Belahan Gerbang Terakhir", "Tarian Lima Warna", "Lempar Kunai Daun",
         "Shuriken Arus Kembali", "Kibasan Lentera Misi", "Tusukan Bintang Jatuh",
+        // v2.5.0 senjata Lv.60-100
+        "Tebasan Kabut Gerbang", "Sabitan Gerhana Perak", "Tusukan Bintang Jatuh Agung",
+        "Kibasan Segel Langit", "Semburan Naga Langit Desa",
     };
     /** Cara gerak animasi senjata: 0 lempar-kembali, 1 ayun, 2 tusuk,
      *  3 hantam, 4 panah, 5 sabit, 6 cakar, 7 rantai, 8 kibas,
@@ -182,6 +186,7 @@ public final class CatalogArt {
     public static final int[] WEAPON_ANIM_MOTION = {
         0, 1, 1, 1, 0, 2, 3, 4, 5, 6, 7, 8, 2, 9, 10, 11,
         0, 1, 5, 3, 1, 4, 9, 10, 0, 0, 8, 2,
+        1, 5, 2, 8, 11,
     };
 
     public static boolean isWeapon(int itemId) {

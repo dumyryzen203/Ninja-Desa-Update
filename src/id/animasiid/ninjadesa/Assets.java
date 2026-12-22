@@ -23,7 +23,16 @@ import java.util.Set;
 public final class Assets {
     private Assets() {}
 
-    private static final long MAX_CACHE_BYTES = 56L * 1024 * 1024;
+    private static int quality = GraphicsQuality.DEFAULT;
+
+    /** Tingkat grafik aktif; ganti tingkat membersihkan cache agar ukuran baru berlaku. */
+    public static synchronized void setQuality(int q) {
+        q = GraphicsQuality.sanitize(q);
+        if (q == quality && !CACHE.isEmpty()) return;
+        quality = q;
+        clear();
+    }
+    public static synchronized int quality() { return quality; }
     private static final LinkedHashMap<String, Bitmap> CACHE =
             new LinkedHashMap<>(64, 0.75f, true);
     private static final Set<String> FAILED = new HashSet<>();
@@ -31,6 +40,7 @@ public final class Assets {
 
     /** Ambil bitmap aset; maxDim = sisi terpanjang yang dibutuhkan (px desain x skala). */
     public static synchronized Bitmap get(Context ctx, String name, int maxDim) {
+        maxDim = GraphicsQuality.scaledMaxDim(maxDim, quality);
         int bucket = maxDim <= 192 ? 192 : maxDim <= 384 ? 384
                 : maxDim <= 768 ? 768 : maxDim <= 1280 ? 1280 : 2048;
         String key = name + "@" + bucket;
@@ -66,7 +76,7 @@ public final class Assets {
 
     private static void evict(String keepKey) {
         Iterator<Map.Entry<String, Bitmap>> it = CACHE.entrySet().iterator();
-        while (cacheBytes > MAX_CACHE_BYTES && it.hasNext()) {
+        while (cacheBytes > GraphicsQuality.cacheBytes(quality) && it.hasNext()) {
             Map.Entry<String, Bitmap> e = it.next();
             if (e.getKey().equals(keepKey)) continue;
             cacheBytes -= e.getValue().getByteCount();

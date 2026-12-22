@@ -521,8 +521,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.4.1/code 11", UpdaterCore.CURRENT_VERSION_CODE == 11
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.4.1"));
+        check("Versi updater 2.5.0/code 12", UpdaterCore.CURRENT_VERSION_CODE == 12
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.5.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -594,9 +594,9 @@ public class TestMain {
                 && itemDev.missionUnlocked(39));
         DevCheat.apply(itemDev, DevCheat.FORGE_MAX_CHEAT);
         DevCheat.apply(itemDev, DevCheat.BEST_GEAR);
-        boolean gearOk = itemDev.forgeWeapon == 20 && itemDev.forgeArmor == 20;
+        boolean gearOk = itemDev.forgeWeapon == 30 && itemDev.forgeArmor == 30;
         for (int slot = 0; slot < 6; slot++)
-            gearOk &= itemDev.equipped[slot] == new int[]{73, 77, 93, 94, 91, 81}[slot]
+            gearOk &= itemDev.equipped[slot] == new int[]{109, 114, 119, 124, 129, 134}[slot]
                     && itemDev.itemCount(itemDev.equipped[slot]) >= 1;
         check("Pandai besi maks + perlengkapan terbaik dipakai", gearOk);
         DevCheat.apply(itemDev, DevCheat.ARENA_1000);
@@ -635,13 +635,13 @@ public class TestMain {
                     && it.desc != null && !it.desc.isEmpty()
                     && CatalogArt.rarity(it) >= 0 && CatalogArt.rarity(it) <= 3
                     && CatalogArt.itemLevel(it) >= 1 && CatalogArt.itemLevel(it) <= 100
-                    && it.id <= 104;
+                    && it.id <= 134;
         }
-        check("Katalog 99 item (28 senjata, 23 pakaian, aksesori, 6 ramuan)",
-                GameData.ITEMS.size() == 99 && slotCounts[0] == 28 && slotCounts[1] == 23
-                        && slotCounts[2] == 10 && slotCounts[3] == 10 && slotCounts[4] == 9
-                        && slotCounts[5] == 13 && consumables == 6);
-        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 99 && itemDescOk);
+        check("Katalog 129 item (33 senjata, 28 pakaian, aksesori, 6 ramuan)",
+                GameData.ITEMS.size() == 129 && slotCounts[0] == 33 && slotCounts[1] == 28
+                        && slotCounts[2] == 15 && slotCounts[3] == 15 && slotCounts[4] == 14
+                        && slotCounts[5] == 18 && consumables == 6);
+        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 129 && itemDescOk);
         java.util.Set<Integer> skillAnimIds = new java.util.HashSet<>();
         java.util.Set<String> skillAnimNames = new java.util.HashSet<>();
         boolean skillAnimOk = true;
@@ -663,8 +663,8 @@ public class TestMain {
             weaponAnimIds.add(CatalogArt.weaponAnimId(it.id));
             weaponAnimNames.add(CatalogArt.weaponAnimName(it.id));
         }
-        check("28 senjata punya animasi serang sendiri-sendiri",
-                weaponTotal == 28 && weaponAnimIds.size() == 28 && weaponAnimNames.size() == 28);
+        check("33 senjata punya animasi serang sendiri-sendiri",
+                weaponTotal == 33 && weaponAnimIds.size() == 33 && weaponAnimNames.size() == 33);
         java.util.Set<String> petKeys = new java.util.HashSet<>();
         for (GameData.Pet pet : GameData.PETS) petKeys.add(CatalogArt.petKey(pet.id));
         java.util.Set<String> enemyKeys = new java.util.HashSet<>();
@@ -1341,6 +1341,100 @@ public class TestMain {
         check("Fit-text teks pendek tidak berubah",
                 TextFit.fit("PvP", 72, 26, 13, fake).text.equals("PvP")
                         && TextFit.ellipsize(null, 72, 26, fake).equals(""));
+
+
+        System.out.println("== v2.5.0 grafik, hewan toko, pil ikon, Lv.100 ==");
+        check("Atur Jurus samping dihapus, tombol bawah membuka Atur Jurus",
+                VillageLayout.isRemovedVillageButton("loadoutSide")
+                        && VillageLayout.BOTTOM_JURUS_ACTION.equals("openLoadout"));
+        check("Grafik bawaan Medium, Low lebih kecil dari Medium dari High",
+                GraphicsQuality.DEFAULT == GraphicsQuality.MEDIUM
+                        && GraphicsQuality.scaledMaxDim(1280, GraphicsQuality.LOW) == 640
+                        && GraphicsQuality.scaledMaxDim(1280, GraphicsQuality.MEDIUM) == 960
+                        && GraphicsQuality.scaledMaxDim(1280, GraphicsQuality.HIGH) == 1280);
+        check("Partikel Low mati, Medium sedikit, High penuh; cache & jeda beda",
+                GraphicsQuality.particleCount(26, GraphicsQuality.LOW) == 0
+                        && GraphicsQuality.particleCount(26, GraphicsQuality.MEDIUM) == 8
+                        && GraphicsQuality.particleCount(26, GraphicsQuality.HIGH) == 26
+                        && !GraphicsQuality.animatedBackground(GraphicsQuality.LOW)
+                        && GraphicsQuality.cacheBytes(GraphicsQuality.LOW)
+                                < GraphicsQuality.cacheBytes(GraphicsQuality.HIGH)
+                        && GraphicsQuality.frameIntervalMs(GraphicsQuality.LOW)
+                                > GraphicsQuality.frameIntervalMs(GraphicsQuality.HIGH)
+                        && GraphicsQuality.sanitize(99) == GraphicsQuality.HIGH);
+        check("Pil ikon emas/token terpisah, muat, tidak menabrak profil",
+                VillageLayout.GOLD_PILL_X > VillageLayout.PROFILE_X + VillageLayout.PROFILE_W
+                        && VillageLayout.GOLD_PILL_X + VillageLayout.GOLD_PILL_W
+                                < VillageLayout.TOKEN_PILL_X
+                        && VillageLayout.TOKEN_PILL_X + VillageLayout.TOKEN_PILL_W
+                                <= VillageLayout.DW - 12);
+        // Hewan: beli di toko -> pendamping -> menyerang -> naik level.
+        Profile petShopP = Profile.newCharacter("Hewan", 0, 1, 2, 3, 0);
+        petShopP.level = 50; petShopP.gold = 100000; petShopP.token = 1000;
+        petShopP.hp = petShopP.maxHp(); petShopP.cp = petShopP.maxCp();
+        check("Semua hewan punya harga toko (biasa emas, langka token)",
+                GameData.PETS[0].priceGold > 0 && GameData.PETS[5].priceToken > 0);
+        check("Beli hewan di toko lalu jadikan pendamping",
+                petShopP.buyPet(3) && petShopP.petOwned(3) && petShopP.setCompanion(3)
+                        && petShopP.petId == 3 && !petShopP.buyPet(3));
+        boolean petStruck = false;
+        for (int seed = 1; seed <= 30 && !petStruck; seed++) {
+            Battle.Fighter meF = Battle.fromProfile(petShopP, true);
+            Battle.Fighter foePet = Battle.arenaOpponent(50, 0, new Random(seed));
+            foePet.hp = foePet.maxHp = 100000; foePet.dodge = 0;
+            Battle pb = new Battle(meF, foePet, seed, true);
+            pb.apply(0, new Battle.Action(Battle.ACT_ATTACK, -1));
+            String log = pb.lastLog;
+            petStruck = log.contains(GameData.PETS[3].name);
+        }
+        check("Pendamping ikut menyerang di pertarungan", petStruck);
+        int petLvBefore = petShopP.petLevel;
+        petShopP.addPetXp(1000000);
+        check("Hewan pendamping naik sampai Lv.100", petShopP.petLevel == 100
+                && petLvBefore < 100);
+        // Perlengkapan Lv.60-100 semua slot + syarat ditegakkan.
+        boolean endGearOk = GameData.ITEMS.size() == 129;
+        for (int slot = 0; slot < 6; slot++)
+            for (int tier = 0; tier < 5; tier++) {
+                GameData.Item it = GameData.item(105 + slot * 5 + tier);
+                endGearOk &= it != null && it.slot == slot
+                        && it.reqLevel == 60 + tier * 10 && !it.exclusive
+                        && CatalogArt.itemLevel(it) == it.reqLevel;
+            }
+        check("Perlengkapan Lv.60/70/80/90/100 semua slot (129 item)", endGearOk);
+        Profile gearP = Profile.newCharacter("Gear", 0, 1, 2, 3, 0);
+        gearP.gold = 1000000; gearP.token = 10000; gearP.level = 50;
+        check("Beli duluan boleh, pakai Lv.100 ditolak di bawah syarat",
+                gearP.buyItem(109) && !gearP.equipItem(109));
+        gearP.level = 100;
+        check("Lv.100 bisa memakai senjata Lv.100",
+                gearP.equipItem(109) && gearP.equipped[0] == 109);
+        // Jurus sampai Lv.10 dengan syarat bertahap sampai 100.
+        Profile skP = Profile.newCharacter("Jurus", 0, 1, 2, 3, 0);
+        skP.gold = 10000000; skP.level = 100;
+        boolean toTen = true;
+        for (int i = 0; i < 9; i++) toTen &= skP.learnOrUpgrade(0); // awal Lv.1
+        check("Jurus Akademi upgrade sampai Lv.10 di Lv.100",
+                toTen && skP.skillLevel(0) == 10 && !skP.learnOrUpgrade(0));
+        Profile skLow = Profile.newCharacter("Jurus2", 0, 1, 2, 3, 0);
+        skLow.gold = 10000000; skLow.level = 29; skLow.skills.put(0, 5);
+        check("Upgrade jurus Lv.6 butuh karakter Lv.30, Lv.10 butuh 100",
+                !skLow.learnOrUpgrade(0)
+                        && Profile.skillReqLevel(GameData.skill(0), 6) == 30
+                        && Profile.skillReqLevel(GameData.skill(0), 10) == 100);
+        skLow.level = 30;
+        check("Lv.30 bisa upgrade jurus ke Lv.6",
+                skLow.learnOrUpgrade(0) && skLow.skillLevel(0) == 6);
+        check("Jurus event upgrade token sampai Lv.10, skala naik",
+                Event.MAX_SKILL_LEVEL == 10
+                        && Event.upgradeCostToken(38, 9) > Event.upgradeCostToken(38, 4)
+                        && Event.scale(10) > Event.scale(5)
+                        && Event.effectText(38, 10).contains(
+                                "" + Event.scaledPower(38, 10)));
+        check("Pandai besi batas baru +30",
+                DevCheat.FORGE_MAX == 30);
+        check("Save lama: jurus Lv.10 tersimpan & terbaca",
+                SaveCodec.decode(SaveCodec.encode(skP)).skillLevel(0) == 10);
 
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);

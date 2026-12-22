@@ -32,8 +32,16 @@ public final class VillageLayout {
     public static final float BOTTOM_STEP = 116f;
     public static final float BOTTOM_RIGHT_END = BOTTOM_RIGHT_X + 2 * BOTTOM_STEP + BOTTOM_W;
 
-    // Tombol Atur Jurus bundar sisi kiri (label dua baris di dalam).
-    public static final float LOADOUT_CX = 62f, LOADOUT_CY = 398f, LOADOUT_R = 50f;
+    // Atur Jurus TIDAK lagi melayang di sisi layar (v2.5.0): cukup
+    // tombol Jurus di bar bawah + jalan pintas sebelum bertarung.
+    public static final String BOTTOM_JURUS_ACTION = "openLoadout";
+
+    // Pil ikon emas & token kanan atas (v2.5.0): dua pil terpisah,
+    // ikon koin/token + angka, tanpa tulisan panjang.
+    public static final float GOLD_PILL_X = 800f, GOLD_PILL_Y = 14f;
+    public static final float GOLD_PILL_W = 224f, GOLD_PILL_H = 64f;
+    public static final float TOKEN_PILL_X = 1036f, TOKEN_PILL_Y = 14f;
+    public static final float TOKEN_PILL_W = 228f, TOKEN_PILL_H = 64f;
 
     // Tombol PvP sisi kanan tetap; Sembuh di atasnya dihapus v2.4.1.
     public static final float PVP_CX = 1222f, PVP_CY = 294f, PVP_R = 44f;
@@ -41,6 +49,7 @@ public final class VillageLayout {
     /** Id tombol desa yang TIDAK boleh ada lagi sejak v2.4.1. */
     public static boolean isRemovedVillageButton(String id) {
         return "healFree".equals(id) || "building:tas-kiri".equals(id)
-                || "building:pengaturan-kiri".equals(id);
+                || "building:pengaturan-kiri".equals(id)
+                || "loadoutSide".equals(id);
     }
 }

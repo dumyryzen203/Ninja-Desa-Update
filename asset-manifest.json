@@ -804,17 +804,137 @@
    "bytes": 43442,
    "sha256": "36dc85feb8bd1e623a70c8d36264992bc82c1add37ea07bb6b016c2414520d90"
   },
+  "assets/art/icon_item_105.webp": {
+   "bytes": 41544,
+   "sha256": "c21fba2615465174d10469010440b7e581f3b4cd6c3a9c435e5b0a4d7e8c1cc1"
+  },
+  "assets/art/icon_item_106.webp": {
+   "bytes": 42504,
+   "sha256": "62137082a160b6456c8f18df5b26c301392545b285e8891650bdd79a66ef375c"
+  },
+  "assets/art/icon_item_107.webp": {
+   "bytes": 39458,
+   "sha256": "a612789a89564ee1546aed2803eae3b19913443b1d5d6c0d88b236927559f8e0"
+  },
+  "assets/art/icon_item_108.webp": {
+   "bytes": 56294,
+   "sha256": "0e68816cbcf6e671b255d3873edfc9498bbf27809dc6bbe0b401b7a6e678da38"
+  },
+  "assets/art/icon_item_109.webp": {
+   "bytes": 42652,
+   "sha256": "f4cfb8f4257e2283853900e6ee028f950ab52e0d3ca4826b01ecee3d2e1c7b4f"
+  },
   "assets/art/icon_item_11.webp": {
    "bytes": 39830,
    "sha256": "ce82160450da6db031601b38053a954b6f6a45619597e9eba81d5b3f74378eec"
+  },
+  "assets/art/icon_item_110.webp": {
+   "bytes": 38966,
+   "sha256": "44051ba9af2d66337fdd2a3f46f5acf7487bf43aad3b7876307c317d0de9ba51"
+  },
+  "assets/art/icon_item_111.webp": {
+   "bytes": 33460,
+   "sha256": "a2c53c921bdfd4b531a5b2e35c4bf8b96f5386688a0f4150eb6a50cc0d57d6d4"
+  },
+  "assets/art/icon_item_112.webp": {
+   "bytes": 40268,
+   "sha256": "3f75767df64722f48959e102342dd68c58f9833872a8abef3513c853ebb5c064"
+  },
+  "assets/art/icon_item_113.webp": {
+   "bytes": 45226,
+   "sha256": "f2c1382323fb065b5c3ddc88ab3d00d7a31d806a37cc230d22f78086d443bbf4"
+  },
+  "assets/art/icon_item_114.webp": {
+   "bytes": 39220,
+   "sha256": "1610f8fbcc9e29f676f0446857a73b3548c0c50cbe393f083fc064de239a860a"
+  },
+  "assets/art/icon_item_115.webp": {
+   "bytes": 38214,
+   "sha256": "47d1038f7f9ca97437c6f495111ebfc0b5f6d9c9658a19f4b0fbdf67cfa2d896"
+  },
+  "assets/art/icon_item_116.webp": {
+   "bytes": 39780,
+   "sha256": "21092f270a15eb6565415e1d40fc3581a0d2febafa6893760e62331c6ca05d9e"
+  },
+  "assets/art/icon_item_117.webp": {
+   "bytes": 40050,
+   "sha256": "376294324cce5b0609d29e839d41790516384b89aad345c739461be5b632b3c6"
+  },
+  "assets/art/icon_item_118.webp": {
+   "bytes": 38312,
+   "sha256": "dccae16375448377b87b0140c784dac3a37d5d853ef0dd05fae63f9d2462a618"
+  },
+  "assets/art/icon_item_119.webp": {
+   "bytes": 35918,
+   "sha256": "0917c429a067a24ea2fba909a51f4dcde2b3ff42ee4d84bd5555e049d8140f55"
   },
   "assets/art/icon_item_12.webp": {
    "bytes": 42312,
    "sha256": "9e7c8b9782a7c3c2bed398960438b2e5072278d34eddf0050f555f2eb4a3103f"
   },
+  "assets/art/icon_item_120.webp": {
+   "bytes": 32254,
+   "sha256": "6b24f87cc1b8e9f7246808acf74d50f8d0a944d80555c7901459f04681667dbc"
+  },
+  "assets/art/icon_item_121.webp": {
+   "bytes": 32580,
+   "sha256": "bed27a9949994ca937d519910de62e51889a691615fa649cbd4dc648ee6d2d07"
+  },
+  "assets/art/icon_item_122.webp": {
+   "bytes": 31276,
+   "sha256": "e9793ee8d39be5e85092ca68204ffada82d0ed9a072ba02f86b50966ab099ecf"
+  },
+  "assets/art/icon_item_123.webp": {
+   "bytes": 38188,
+   "sha256": "3dd1089412095e9c5152c50d25fec67075eb1ca4c536dcc82de2e24e7d7479ce"
+  },
+  "assets/art/icon_item_124.webp": {
+   "bytes": 37462,
+   "sha256": "6a981784accbba057ad1265f692a6aef06df1e5b61ea2803a00efcc7e8bdafc3"
+  },
+  "assets/art/icon_item_125.webp": {
+   "bytes": 34202,
+   "sha256": "ce5f3dad936c580622deed4a11f0e604b283995b4bdecef8ed5fab533ee4a2a5"
+  },
+  "assets/art/icon_item_126.webp": {
+   "bytes": 42984,
+   "sha256": "6827526f889a8c644c42ab7e75d3a4e58d30d76477ef80c66c2c5e031b6d06cd"
+  },
+  "assets/art/icon_item_127.webp": {
+   "bytes": 35724,
+   "sha256": "576ff7d32695d4694f6c984bccd926f87f2517107419414c0c4e4c239d174374"
+  },
+  "assets/art/icon_item_128.webp": {
+   "bytes": 39836,
+   "sha256": "06187c990301295861020cd0518219c7fe66d52af0b3238e8620ff7ec95698e9"
+  },
+  "assets/art/icon_item_129.webp": {
+   "bytes": 38126,
+   "sha256": "101867406bb01a9e5d4e6a5c3af0079f92f0b39b3b7a9262273848a669914156"
+  },
   "assets/art/icon_item_13.webp": {
    "bytes": 42082,
    "sha256": "0c2475d7d09e37fd703d89ec7916c088c38b368febbd294f64232c2f6a40253d"
+  },
+  "assets/art/icon_item_130.webp": {
+   "bytes": 45326,
+   "sha256": "8cf7a7508ef2a294b5e308ffaae6ac79e589199f723a954289007587aa59d56c"
+  },
+  "assets/art/icon_item_131.webp": {
+   "bytes": 44252,
+   "sha256": "b03a49dcbb59f532d44530e45dddef3b0a2f9460fac9ef64bcd68ec4a6aa1515"
+  },
+  "assets/art/icon_item_132.webp": {
+   "bytes": 41768,
+   "sha256": "0cb72448b9f2dfedab141e0abe80a5b7b0e0a77bf31ad079212a1f9eff0d1195"
+  },
+  "assets/art/icon_item_133.webp": {
+   "bytes": 44378,
+   "sha256": "3c9edf82d5010d321c30d76ad9c29ca5998a330a6dcf89c38777b86f6aa25c8d"
+  },
+  "assets/art/icon_item_134.webp": {
+   "bytes": 41700,
+   "sha256": "5f3a731e461464f6a291e5c66148086d393e88bf01cd24e48f1d9d481be9c1e0"
   },
   "assets/art/icon_item_14.webp": {
    "bytes": 34958,
@@ -1472,9 +1592,29 @@
    "bytes": 63004,
    "sha256": "d58e61fb896cebc8e5243811bd1cbd131625fc35a64ce426d3cb769a72ab45a3"
   },
+  "assets/art/weapon_28.webp": {
+   "bytes": 69914,
+   "sha256": "516db8761e4ee82dc3b504ec43052db333057dcd4e967531346d648ae50e9d5e"
+  },
+  "assets/art/weapon_29.webp": {
+   "bytes": 73904,
+   "sha256": "4d43385bed501b4880f3c3ac9a3406abd926da8cf494b16c9d6a03b95e1e4254"
+  },
   "assets/art/weapon_3.webp": {
    "bytes": 69428,
    "sha256": "d68ac7496e8b2d5289f2d591d548a8c4e2a191c467632b6b99326524e4e977e7"
+  },
+  "assets/art/weapon_30.webp": {
+   "bytes": 67046,
+   "sha256": "1ae3ce2e73533234b6605ab6b563ce63574f9a235b67cad40d5517e07b76b64f"
+  },
+  "assets/art/weapon_31.webp": {
+   "bytes": 117346,
+   "sha256": "1f0d670ff33207c24b5c9b2fd6902d2af9458e478b56b7f6fbaceb716ae115e4"
+  },
+  "assets/art/weapon_32.webp": {
+   "bytes": 84346,
+   "sha256": "7432d491c2cd44420420037142a3108558e2fd6fd12506904b8a822e6f942daa"
   },
   "assets/art/weapon_4.webp": {
    "bytes": 70726,
@@ -1501,8 +1641,8 @@
    "sha256": "eb16a2fcdd2d67908accc5c93e08ac6452dbf0cde0b044e496688e38dd8cbe0e"
   }
  },
- "count": 375,
+ "count": 410,
  "generator": "tools/generate_assets.py",
- "totalBytes": 20410322,
- "version": "2.4.0"
+ "totalBytes": 22014800,
+ "version": "2.5.0"
 }

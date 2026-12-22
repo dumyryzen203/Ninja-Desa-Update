@@ -112,8 +112,8 @@ public final class SaveCodec {
         p.petLevel = range(num(kv, "petLevel"), 1, Profile.MAX_LEVEL);
         p.petsOwned = kv.containsKey("petsOwned") ? range(num(kv, "petsOwned"), 0, 63) : (p.petId >= 0 ? (1 << p.petId) : 0);
         p.petXp = kv.containsKey("petXp") ? range(num(kv, "petXp"), 0, 1000000) : 0;
-        p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 20) : 0;
-        p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 20) : 0;
+        p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 30) : 0;
+        p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 30) : 0;
         p.createdAt = numL(kv, "created");
         // Kolom klan (v1.1.0) opsional: save 1.0.0/1.0.1 tetap terbaca.
         p.clanId = kv.containsKey("clan") ? range(num(kv, "clan"), -1, Clan.CLANS.length - 1) : -1;
@@ -154,7 +154,7 @@ public final class SaveCodec {
             GameData.Item it = GameData.item(id);
             p.equipped[i] = (it != null && it.slot == i) ? id : -1;
         }
-        decodeMap(req(kv, "skills"), p.skills, 0, 45, 1, 5);
+        decodeMap(req(kv, "skills"), p.skills, 0, 45, 1, 10);
         decodeMap(req(kv, "inventory"), p.inventory, 0, 199, 1, 9999);
         // Migrasi pangkat v2.2.0. Save aturan baru (rankRule>=2) dipercaya
         // apa adanya, termasuk hasil cheat lulus ujian berurutan. Save

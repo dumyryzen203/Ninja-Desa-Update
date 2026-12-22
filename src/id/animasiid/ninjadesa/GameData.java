@@ -155,6 +155,8 @@ public final class GameData {
         public final String name, desc;
         /** Item eksklusif hadiah ujian/misi: tidak dijual di Toko. */
         public final boolean exclusive;
+        /** Syarat level karakter untuk memakai; 0 = tanpa syarat. */
+        public final int reqLevel;
         Item(int id, String name, int slot, int atk, int def, int hp, int price, int tokenPrice,
              int heal, int chakra, String desc) {
             this(id, name, slot, atk, def, hp, price, tokenPrice, heal, chakra, desc, false);
@@ -165,6 +167,22 @@ public final class GameData {
             this.hp = hp; this.price = price; this.tokenPrice = tokenPrice;
             this.heal = heal; this.chakra = chakra; this.desc = desc;
             this.exclusive = exclusive;
+            this.reqLevel = exclusive ? 0 : reqLevelFor(id);
+        }
+        /** Syarat level perlengkapan tingkat tinggi (v2.5.0 ditegakkan). */
+        static int reqLevelFor(int id) {
+            switch (id) {
+                case 82: case 86: return 55;
+                case 83: case 92: return 65;
+                case 84: return 80;
+                case 85: return 100;
+                case 87: return 70;
+                case 88: case 93: case 94: return 90;
+                case 89: case 90: case 91: return 60;
+                default:
+                    if (id >= 105 && id <= 134) return 60 + ((id - 105) % 5) * 10;
+                    return 0;
+            }
         }
         public boolean consumable() { return slot < 0; }
     }
@@ -319,6 +337,43 @@ public final class GameData {
         for (Object[] w : missionExcl)
             ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
                     (int) w[5], 0, 0, 0, 0, (String) w[6], true));
+        // ---- v2.5.0: perlengkapan Lv.60/70/80/90/100 SEMUA slot (105..134) ----
+        // Urutan per slot lima tingkat; syarat level ditegakkan saat memakai.
+        Object[][] endGear = {
+            {105, "Katana Gerbang Kabut", 0, 66, 0, 30, 18000, 50, "Katana biru kabut penjaga gerbang Lv.60."},
+            {106, "Sabit Gerhana Perak", 0, 80, 0, 50, 26000, 70, "Sabit perak gerhana, sabetannya melengkung dua kali. Lv.70."},
+            {107, "Tombak Bintang Jatuh", 0, 96, 2, 70, 38000, 95, "Tombak berbintang yang jatuh dari langit desa. Lv.80."},
+            {108, "Kipas Segel Langit", 0, 112, 4, 90, 54000, 130, "Kipas perang bersegel langit, kibasannya badai. Lv.90."},
+            {109, "Pedang Naga Langit Desa", 0, 132, 6, 140, 78000, 180, "Pedang pusaka naga langit, senjata toko terkuat. Lv.100."},
+            {110, "Armor Ruas Gunung", 1, 0, 48, 110, 17000, 45, "Armor ruas gunung berlapis baja ringan. Lv.60."},
+            {111, "Jubah Arus Purnama", 1, 0, 58, 140, 25000, 65, "Jubah arus purnama berkilau perak. Lv.70."},
+            {112, "Mantel Bara Gerhana", 1, 0, 68, 175, 36000, 90, "Mantel bara gerhana bertepi api ungu. Lv.80."},
+            {113, "Armor Segel Langit", 1, 0, 78, 210, 52000, 125, "Armor bersegel langit, ringan sekuat benteng. Lv.90."},
+            {114, "Jubah Agung Naga Langit", 1, 0, 90, 260, 75000, 175, "Jubah agung naga langit, pakaian toko terkuat. Lv.100."},
+            {115, "Ikat Gerbang Kabut", 2, 0, 8, 150, 15000, 40, "Ikat kepala gerbang kabut berplat baja. Lv.60."},
+            {116, "Mahkota Arus Purnama", 2, 2, 10, 190, 22000, 60, "Mahkota arus purnama berplat perak. Lv.70."},
+            {117, "Ikat Bintang Jatuh", 2, 3, 12, 240, 33000, 85, "Ikat berbintang jatuh berplat emas. Lv.80."},
+            {118, "Mahkota Segel Langit", 2, 4, 15, 290, 48000, 120, "Mahkota segel langit berlambang lima elemen. Lv.90."},
+            {119, "Mahkota Naga Langit Desa", 2, 6, 18, 360, 70000, 170, "Mahkota naga langit, ikat kepala toko terkuat. Lv.100."},
+            {120, "Sarung Gerbang Kabut", 3, 18, 6, 40, 15000, 40, "Sarung tangan gerbang kabut berantai baja. Lv.60."},
+            {121, "Sarung Arus Purnama", 3, 21, 8, 60, 22000, 60, "Sarung tangan arus purnama berkristal es. Lv.70."},
+            {122, "Sarung Bintang Jatuh", 3, 25, 10, 80, 33000, 85, "Sarung tangan bintang jatuh bercakar perak. Lv.80."},
+            {123, "Sarung Segel Langit", 3, 29, 12, 100, 48000, 120, "Sarung tangan segel langit berapi ungu. Lv.90."},
+            {124, "Sarung Naga Langit Desa", 3, 34, 14, 130, 70000, 170, "Sarung tangan naga langit, terkuat di toko. Lv.100."},
+            {125, "Sepatu Gerbang Kabut", 4, 0, 12, 70, 15000, 40, "Sepatu gerbang kabut bersayap kecil. Lv.60."},
+            {126, "Sepatu Arus Purnama", 4, 0, 14, 95, 22000, 60, "Sepatu arus purnama meluncur di air. Lv.70."},
+            {127, "Sepatu Bintang Jatuh", 4, 0, 16, 120, 33000, 85, "Sepatu bintang jatuh meninggalkan jejak cahaya. Lv.80."},
+            {128, "Sepatu Segel Langit", 4, 0, 18, 145, 48000, 120, "Sepatu segel langit berdesir badai. Lv.90."},
+            {129, "Sepatu Naga Langit Desa", 4, 0, 21, 180, 70000, 170, "Sepatu naga langit, langkahnya secepat kilat. Lv.100."},
+            {130, "Jimat Gerbang Kabut", 5, 8, 3, 200, 16000, 45, "Liontin gerbang kabut berair jernih. Lv.60."},
+            {131, "Jimat Arus Purnama", 5, 11, 4, 260, 24000, 65, "Liontin arus purnama berputar pelan. Lv.70."},
+            {132, "Jimat Bintang Jatuh", 5, 14, 6, 330, 35000, 90, "Liontin bintang jatuh bercahaya emas. Lv.80."},
+            {133, "Jimat Segel Langit", 5, 18, 8, 400, 50000, 125, "Liontin segel langit berlambang lima elemen. Lv.90."},
+            {134, "Jimat Naga Langit Desa", 5, 23, 10, 490, 73000, 175, "Liontin naga langit, jimat toko terkuat. Lv.100."},
+        };
+        for (Object[] w : endGear)
+            ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], (int) w[6], (int) w[7], 0, 0, (String) w[8]));
     }
 
     public static Item item(int id) {
@@ -328,10 +383,15 @@ public final class GameData {
 
     public static final class Pet {
         public final int id, atkBonus, hpBonus, power, color, kind;
+        /** Harga di Toko tab Hewan: yang biasa emas, yang langka token. */
+        public final int priceGold, priceToken;
         public final String name, desc;
         Pet(int id, String name, int atk, int hp, int power, int color, int kind, String desc) {
             this.id = id; this.name = name; this.atkBonus = atk; this.hpBonus = hp;
             this.power = power; this.color = color; this.kind = kind; this.desc = desc;
+            int[][] prices = {{2500, 0}, {3500, 0}, {3000, 0}, {9000, 40}, {12000, 60}, {0, 450}};
+            this.priceGold = prices[id][0];
+            this.priceToken = prices[id][1];
         }
     }
 

@@ -125,6 +125,29 @@ dumyryzen203/Ninja-Desa-Update dengan patch delta hemat kuota
 Semua karakter, jurus, cerita, gambar, dan musik dibuat sendiri di dalam
 proyek ini (grafik digambar prosedural dengan Canvas, audio disintesis).
 
+## v2.5.0 — grafik Low/Medium/High, hewan di toko, progresi Lv.100
+
+- Tombol **Atur Jurus melayang di sisi layar desa dihapus**; tombol
+  **Jurus di bar bawah** kini membuka Atur Jurus Pertarungan (jalan
+  pintas sebelum bertarung tetap ada).
+- **Pengaturan Grafik Low/Medium/High** (gerigi, tersimpan, berlaku
+  langsung): Low memuat aset setengah ukuran, partikel dan animasi
+  latar mati, cache kecil; Medium tiga per empat ukuran dan partikel
+  sedikit — **Medium jadi bawaan** pembaruan ini agar langsung terasa
+  lebih ringan; High tampilan penuh seperti v2.4.1.
+- **Hewan ada di Toko (tab Hewan)**: 6 hewan bergambar dengan statistik
+  dan harga (biasa emas, langka token), tombol Beli dan **Jadikan
+  Pendamping** langsung di toko dan menu Hewan. Pendamping tampil di
+  desa/profil, tombol hewan di pertarungan terlihat aktif, hewan ikut
+  menyerang dan naik level sampai 100. Tangkap di misi tetap ada.
+- Emas & token di atas layar menjadi **dua pil ikon** (koin emas +
+  angka, token ungu + angka), ketuk untuk keterangan.
+- Progresi sampai **Lv.100**: 30 perlengkapan baru Lv.60/70/80/90/100
+  untuk semua slot (total 129 item, ikon raster, syarat level tampil
+  dan ditegakkan), jurus Akademi/eksklusif upgrade sampai **Lv.10**
+  (syarat karakter bertahap sampai Lv.100), jurus event upgrade token
+  sampai Lv.10, Pandai Besi sampai **+30**.
+
 ## v2.4.1 — perbaikan tampilan desa & pulih otomatis
 
 - Tulisan tidak lagi keluar dari objek: helper `TextFit` mengecilkan
@@ -162,14 +185,14 @@ javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java s
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
   src/id/animasiid/ninjadesa/UpdaterCore.java src/id/animasiid/ninjadesa/TokenCrypto.java \
   src/id/animasiid/ninjadesa/AssetCatalog.java src/id/animasiid/ninjadesa/TextFit.java \
-  src/id/animasiid/ninjadesa/VillageLayout.java \
+  src/id/animasiid/ninjadesa/VillageLayout.java src/id/animasiid/ninjadesa/GraphicsQuality.java \
   tests/TestMain.java tests/DeltaFileTest.java
 java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 ```
 
 ## Struktur
 
-- `GameData.java` — elemen, 46 jurus, 99 item, 40 misi, hewan.
+- `GameData.java` — elemen, 46 jurus, 129 item, 40 misi, hewan.
 - `Event.java` — Festival Segel Langit: jadwal 10 hari buka/4 hari tutup, harga & upgrade token, efek per level jurus event.
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.

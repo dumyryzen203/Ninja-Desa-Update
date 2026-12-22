@@ -24,7 +24,7 @@ public final class DevCheat {
     public static final int SKILL_MAX = 5;
     public static final int CLAN_CONTRIB_MAX = 1_000_000;
     public static final int ARENA_MAX = 1_000_000;
-    public static final int FORGE_MAX = 20;
+    public static final int FORGE_MAX = 30;
 
     // ID cheat yang dipakai tombol UI (cheat:<id>).
     public static final int GOLD_10K = 1, GOLD_100K = 2, GOLD_1M = 3;

@@ -24,13 +24,13 @@ public final class Event {
     public static final long EPOCH_DAY = 20807L;
     public static final int FIRST_SKILL_ID = 38;
     public static final int LAST_SKILL_ID = 45;
-    public static final int MAX_SKILL_LEVEL = 5;
+    public static final int MAX_SKILL_LEVEL = 10; // v2.5.0: 5 -> 10, biaya token mahal
 
     public static final class Def {
         public final int skillId;
         public final String focus;
         public final int buyToken;
-        /** Biaya upgrade Lv.1->2, 2->3, 3->4, 4->5 (token). */
+        /** Biaya upgrade Lv.1->2 ... 9->10 (token). */
         public final int[] upgradeToken;
         Def(int skillId, String focus, int buyToken, int[] upgradeToken) {
             this.skillId = skillId;
@@ -46,14 +46,14 @@ public final class Event {
     }
 
     public static final Def[] DEFS = {
-        new Def(38, "Fokus Serangan", 12000, new int[]{6000, 9000, 13000, 18000}),
-        new Def(39, "Fokus Pertahanan", 7000, new int[]{3500, 5500, 8000, 11000}),
-        new Def(40, "Fokus Kritikal Mematikan", 10000, new int[]{5000, 7500, 11000, 15000}),
-        new Def(41, "Fokus Pengendali Alur Pertempuran", 12000, new int[]{6000, 9000, 13000, 18000}),
-        new Def(42, "Fokus Hisap Kehidupan", 8000, new int[]{4000, 6000, 8500, 12000}),
-        new Def(43, "Fokus Racun/Bakar Bertahap", 9000, new int[]{4500, 7000, 10000, 14000}),
-        new Def(44, "Fokus Segel Chakra", 8500, new int[]{4500, 6500, 9500, 13000}),
-        new Def(45, "Fokus Serangan Balik/Hindar", 9500, new int[]{5000, 7500, 10500, 14500}),
+        new Def(38, "Fokus Serangan", 12000, new int[]{6000,9000,13000,18000,27000,37800,52200,70200,93600}),
+        new Def(39, "Fokus Pertahanan", 7000, new int[]{3500,5500,8000,11000,16500,23100,31900,42900,57200}),
+        new Def(40, "Fokus Kritikal Mematikan", 10000, new int[]{5000,7500,11000,15000,22500,31500,43500,58500,78000}),
+        new Def(41, "Fokus Pengendali Alur Pertempuran", 12000, new int[]{6000,9000,13000,18000,27000,37800,52200,70200,93600}),
+        new Def(42, "Fokus Hisap Kehidupan", 8000, new int[]{4000,6000,8500,12000,18000,25200,34800,46800,62400}),
+        new Def(43, "Fokus Racun/Bakar Bertahap", 9000, new int[]{4500,7000,10000,14000,21000,29400,40600,54600,72800}),
+        new Def(44, "Fokus Segel Chakra", 8500, new int[]{4500,6500,9500,13000,19500,27300,37700,50700,67600}),
+        new Def(45, "Fokus Serangan Balik/Hindar", 9500, new int[]{5000,7500,10500,14500,21750,30450,42050,56550,75400}),
     };
 
     public static boolean isEventSkill(int skillId) {
@@ -64,10 +64,10 @@ public final class Event {
         return isEventSkill(skillId) ? DEFS[skillId - FIRST_SKILL_ID] : null;
     }
 
-    /** Skala efek jurus event: Lv.1 = 1,00x sampai Lv.5 = 2,00x. */
+    /** Skala efek jurus event: Lv.1=1,0x, Lv.5=2,0x, Lv.10=3,0x. */
     public static double scale(int level) {
         int lv = Math.max(1, Math.min(MAX_SKILL_LEVEL, level));
-        return 1.0 + (lv - 1) * 0.25;
+        return lv <= 5 ? 1.0 + (lv - 1) * 0.25 : 2.0 + (lv - 5) * 0.20;
     }
 
     public static int scaledPower(int skillId, int level) {
@@ -89,30 +89,31 @@ public final class Event {
     public static String effectText(int skillId, int level) {
         int lv = Math.max(1, Math.min(MAX_SKILL_LEVEL, level));
         int power = scaledPower(skillId, lv);
+        int plv = Math.min(lv, 6); // persen dibatasi agar tidak berlebihan
         switch (skillId) {
             case 38:
                 return "Serangan satu target berkekuatan " + power
                         + ". Damage terbesar di antara jurus event.";
             case 39:
                 return "Perisai " + power + " selama " + (lv >= 5 ? 4 : 3)
-                        + " giliran, damage masuk dikurangi " + (10 + lv * 5)
-                        + "%, dan " + (15 + lv * 5) + "% serangan dipantulkan.";
+                        + " giliran, damage masuk dikurangi " + (10 + plv * 5)
+                        + "%, dan " + (15 + plv * 5) + "% serangan dipantulkan.";
             case 40:
-                return "Kekuatan " + power + ", peluang kritikal " + (50 + lv * 5)
+                return "Kekuatan " + power + ", peluang kritikal " + (50 + plv * 5)
                         + "% dengan damage kritikal x" + critMulText(lv)
-                        + ". Bila HP musuh " + (15 + lv * 3)
-                        + "% atau kurang, bonus eksekusi +" + (40 + lv * 10) + "%.";
+                        + ". Bila HP musuh " + (15 + plv * 3)
+                        + "% atau kurang, bonus eksekusi +" + (40 + plv * 10) + "%.";
             case 41:
                 return "Kekuatan " + power
                         + ". Musuh terkena Segel Kendali: kehilangan 1 giliran berikutnya"
                         + " dan jurus di atas 35 CP terkunci " + (1 + lv)
                         + " giliran. Kamu yang mengendalikan tempo.";
             case 42:
-                return "Kekuatan " + power + ". Memulihkan HP sebesar " + (30 + lv * 5)
-                        + "% damage dan CP sebesar " + (15 + lv * 5) + "% damage.";
+                return "Kekuatan " + power + ". Memulihkan HP sebesar " + (30 + plv * 5)
+                        + "% damage dan CP sebesar " + (15 + plv * 5) + "% damage.";
             case 43:
                 return "Serangan awal berkekuatan " + power
-                        + ", lalu Bara Racun membakar " + (3 + lv)
+                        + ", lalu Bara Racun membakar " + (3 + plv)
                         + "% HP maks musuh per giliran selama 3 giliran"
                         + " (maks 2 tumpukan).";
             case 44:
@@ -121,9 +122,9 @@ public final class Event {
                         + (1 + lv) + " giliran.";
             case 45:
                 return "Postur Cermin " + (lv >= 4 ? 3 : 2)
-                        + " giliran: peluang hindar +" + (40 + lv * 5)
+                        + " giliran: peluang hindar +" + (40 + plv * 5)
                         + " poin dan serangan balik otomatis sebesar "
-                        + (60 + lv * 14) + "% Serang bila diserang.";
+                        + (60 + plv * 14) + "% Serang bila diserang.";
             default:
                 return "";
         }
