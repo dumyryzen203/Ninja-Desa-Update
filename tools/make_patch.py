@@ -21,9 +21,11 @@ import hashlib
 import json
 import sys
 
-WINDOW = 64
-INDEX_STEP = 4
-MIN_MATCH = 64
+# Jendela kecil: patch antarversi lebih hemat (format NDP1 tidak berubah,
+# aplikasi versi lama tetap bisa menerapkan patch hasil generator ini).
+WINDOW = 16
+INDEX_STEP = 1
+MIN_MATCH = 16
 CHUNK_CHARS = 200_000  # kelipatan 4
 
 

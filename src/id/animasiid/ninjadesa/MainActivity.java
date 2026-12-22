@@ -173,6 +173,10 @@ public class MainActivity extends Activity {
         String pvpStatus = "", pvpCode = "", foeName = "";
         boolean hostReady = false, guestReady = false, iAmHost = false;
         boolean rematchAsked = false;
+        // Chat PvP WiFi (riwayat sesi saja, tidak disimpan)
+        final List<String> chatLog = new ArrayList<>();
+        boolean chatOpen = false;
+        int chatUnread = 0;
         List<Lan.Room> rooms = new ArrayList<>();
         boolean searching = false;
         WifiManager.MulticastLock multicastLock;
@@ -643,6 +647,80 @@ public class MainActivity extends Activity {
             }
             if (id.equals("exportSave")) { act.exportBackup(); return; }
             if (id.equals("importSave")) { act.importBackup(); return; }
+            if (id.startsWith("clanJoin:")) {
+                int cid = Integer.parseInt(id.substring(9));
+                Clan.Info ci = Clan.info(cid);
+                if (ci == null) return;
+                if (profile.clanId < 0) {
+                    if (Clan.join(profile, cid)) {
+                        saveCurrent(); Sound.sfx(4);
+                        toast("Selamat bergabung dengan " + ci.name + "!");
+                    }
+                } else if (profile.clanId != cid) {
+                    new AlertDialog.Builder(act)
+                            .setTitle("Pindah ke " + ci.name + "?")
+                            .setMessage("Kontribusi dan tugas di klan lama akan hangus. "
+                                    + "Kamu mulai dari nol di klan baru.")
+                            .setPositiveButton("Pindah", (d, w) -> {
+                                if (Clan.join(profile, cid)) {
+                                    saveCurrent(); Sound.sfx(4);
+                                    toast("Kamu kini anggota " + ci.name + ".");
+                                }
+                                invalidate();
+                            })
+                            .setNegativeButton("Batal", null)
+                            .show();
+                }
+                return;
+            }
+            if (id.equals("clanLeave")) {
+                Clan.Info ci = Clan.info(profile.clanId);
+                new AlertDialog.Builder(act)
+                        .setTitle("Keluar dari " + (ci == null ? "klan" : ci.name) + "?")
+                        .setMessage("Kontribusi dan tugas klan akan hangus.")
+                        .setPositiveButton("Keluar", (d, w) -> {
+                            Clan.leave(profile);
+                            saveCurrent();
+                            toast("Kamu keluar dari klan.");
+                            invalidate();
+                        })
+                        .setNegativeButton("Batal", null)
+                        .show();
+                return;
+            }
+            if (id.startsWith("clanClaim:")) {
+                int tid = Integer.parseInt(id.substring(10));
+                Clan.Task t = Clan.task(tid);
+                if (t != null && Clan.claim(profile, tid)) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Hadiah tugas diterima: +" + t.points + " poin kontribusi"
+                            + (t.gold > 0 ? ", +" + t.gold + " emas" : "")
+                            + (t.token > 0 ? ", +" + t.token + " token" : "") + ".");
+                } else toast("Tugas belum bisa diklaim.");
+                return;
+            }
+            if (id.equals("clanDonate")) {
+                if (Clan.donate(profile, 100)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast("Terima kasih! 100 emas masuk kas klan (+5 kontribusi).");
+                } else toast("Emas tidak cukup untuk sumbangan 100.");
+                return;
+            }
+            if (id.equals("chatToggle")) {
+                chatOpen = !chatOpen;
+                if (chatOpen) chatUnread = 0;
+                return;
+            }
+            if (id.equals("chatClose")) { chatOpen = false; return; }
+            if (id.startsWith("chatQuick:")) {
+                int qi = Integer.parseInt(id.substring(10));
+                if (qi >= 0 && qi < Lan.QUICK_CHAT.length) sendChatUi(Lan.QUICK_CHAT[qi]);
+                return;
+            }
+            if (id.equals("chatWrite")) {
+                askText("Pesan untuk lawan (maks 120 huruf)", "", txt -> sendChatUi(txt));
+                return;
+            }
             if (id.equals("pvpOpen")) { openPvpLobby(); return; }
             if (id.equals("pvpHost")) { startHost(); return; }
             if (id.equals("pvpSearch")) { searchRooms(); return; }
@@ -690,6 +768,13 @@ public class MainActivity extends Activity {
                 }
                 return;
             }
+        }
+
+        void sendChatUi(String text) {
+            if (session == null) { toast("Belum tersambung ke lawan."); return; }
+            String err = session.sendChat(text);
+            if (err != null) toast(err);
+            invalidate();
         }
 
         interface TextCb { void onText(String s); }
@@ -882,6 +967,10 @@ public class MainActivity extends Activity {
                     profile.missionsDone |= (1L << curMission.id);
                     int xp = curMission.xpReward() * (first ? 1 : 1) / (first ? 1 : 2);
                     int gold = curMission.goldReward() / (first ? 1 : 2);
+                    int clanBonus = gold * Clan.missionGoldBonusPercent(profile) / 100;
+                    gold += clanBonus;
+                    Clan.record(profile, Clan.TASK_MISSION, 1);
+                    if (capturedPet) Clan.record(profile, Clan.TASK_PET, 1);
                     int token = first ? curMission.tokenReward() : 0;
                     int ups = profile.addXp(xp);
                     profile.gold += gold;
@@ -899,6 +988,7 @@ public class MainActivity extends Activity {
                     int petUps = profile.addPetXp(30 + curMission.level * 4);
                     if (petUps > 0 && profile.petId >= 0)
                         r.append(GameData.PETS[profile.petId].name).append(" naik level hewan! ");
+                    if (clanBonus > 0) r.append("Bonus klan +").append(clanBonus).append(" emas. ");
                     r.append("Menang! XP +").append(xp).append(", emas +").append(gold);
                     if (token > 0) r.append(", token +").append(token);
                     if (ups > 0) r.append(". Naik level ke ").append(profile.level).append("!");
@@ -912,6 +1002,7 @@ public class MainActivity extends Activity {
                 }
             } else if (battleMode == 1) {
                 if (battle.winner == 0) {
+                    Clan.record(profile, Clan.TASK_ARENA, 1);
                     int pts = 25 + rng.nextInt(16);
                     profile.arenaPoints += pts;
                     profile.gold += 120;
@@ -984,6 +1075,7 @@ public class MainActivity extends Activity {
 
         void openPvpLobby() {
             closeSession();
+            chatLog.clear(); chatOpen = false; chatUnread = 0;
             pvpStatus = "Buat ruangan, atau cari ruangan teman di WiFi yang sama.\n" +
                     "Bisa juga satu HP menyalakan hotspot, HP lain bergabung ke hotspot itu (tanpa internet).";
             foeName = "";
@@ -1045,6 +1137,15 @@ public class MainActivity extends Activity {
                             finishBattle();
                         }
                         toast(msg);
+                        invalidate();
+                    });
+                }
+                @Override public void onChat(String sender, String text) {
+                    handler.post(() -> {
+                        chatLog.add(sender + ": " + text);
+                        while (chatLog.size() > 30) chatLog.remove(0);
+                        if (!chatOpen) chatUnread++;
+                        Sound.sfx(0);
                         invalidate();
                     });
                 }
@@ -1666,6 +1767,7 @@ public class MainActivity extends Activity {
                 case "hewan": return "Hewan Pendamping";
                 case "latihan": return "Tempat Latihan";
                 case "markas": return "Markas & Profil";
+                case "klan": return "Klan Desa (Offline)";
                 case "perjalanan": return "Perjalanan Antar Daerah";
                 case "pengaturan": return "Pengaturan";
                 case "pandai": return "Pandai Besi";
@@ -1707,7 +1809,9 @@ public class MainActivity extends Activity {
                     break;
                 case "toko":
                     for (GameData.Item it : GameData.ITEMS) {
-                        String price = it.price > 0 ? it.price + " emas" : "";
+                        int shownPrice = Clan.discountedPrice(profile, it.price);
+                        String price = it.price > 0 ? shownPrice + " emas"
+                                + (shownPrice < it.price ? " (diskon klan)" : "") : "";
                         if (it.tokenPrice > 0) price += (price.isEmpty() ? "" : " + ") + it.tokenPrice + " token";
                         Row r = new Row(it.name + "  (punya " + profile.itemCount(it.id) + ")",
                                 it.desc, price, "buy:" + it.id);
@@ -1762,16 +1866,85 @@ public class MainActivity extends Activity {
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
                 case "markas": {
-                    int clanLevel = 1 + profile.missionsCompletedCount() / 8;
                     rows.add(new Row(profile.name + " — Lv." + profile.level + " • " + profile.rankTitle() + " • Elemen " + GameData.ELEMENTS[profile.element],
                             "Serang " + profile.attack() + " • Tahan " + profile.defense() +
                                     " • HP " + profile.maxHp() + " • CP " + profile.maxCp() +
                                     " • Hindar " + profile.dodgeChance() + "%", "", ""));
-                    rows.add(new Row("Klan Desa (AI)", "Level klan " + clanLevel +
-                            ". Anggota klan berlatih bersamamu; selesaikan misi untuk menaikkan level klan.", "", ""));
+                    Clan.Info myClan = Clan.info(profile.clanId);
+                    rows.add(new Row(myClan == null ? "Klan Desa (Offline)" :
+                                    myClan.name + " — peringkat " + Clan.rank(profile, myClan.id),
+                            myClan == null
+                                    ? "Bergabung dengan klan berisi anggota AI, kerjakan tugas, raih hadiah."
+                                    : "Kontribusimu " + profile.clanContribution + " poin • "
+                                            + Clan.tierName(Clan.memberTier(profile)) + ". " + Clan.benefitText(profile),
+                            "Buka ▶", "building:klan"));
                     rows.add(new Row("Rumah Sakit Desa", "Sembuh HP & chakra, selalu gratis.", "Sembuh", "healFree"));
                     rows.add(new Row("Pengaturan & Cadangan", "Musik, suara, getaran, ekspor/impor save.", "Buka", "building:pengaturan"));
                     rows.add(new Row("Keluar ke Slot Karakter", "Progres tersimpan otomatis.", "Keluar", "backSlots"));
+                    break;
+                }
+                case "klan": {
+                    Clan.Info mine = Clan.info(profile.clanId);
+                    if (mine == null) {
+                        rows.add(new Row("Pilih klan untuk bergabung",
+                                "Anggota AI, tugas berhadiah, peringkat antar klan. Tanpa internet.", "", ""));
+                        for (Clan.Info ci : Clan.standings(profile)) {
+                            Row r = new Row(ci.name + " — peringkat " + Clan.rank(profile, ci.id),
+                                    "Pemimpin " + ci.leader + " • " + ci.members.length + " anggota • "
+                                            + Clan.points(profile, ci.id) + " poin • \u201c" + ci.motto + "\u201d",
+                                    "Gabung", "clanJoin:" + ci.id);
+                            r.iconElement = ci.emblemElement;
+                            rows.add(r);
+                        }
+                    } else {
+                        rows.add(new Row(mine.name + " — peringkat " + Clan.rank(profile, mine.id)
+                                        + " dari " + Clan.CLANS.length + " klan",
+                                "Poin klan " + Clan.points(profile, mine.id) + " • Pemimpin " + mine.leader
+                                        + " • \u201c" + mine.motto + "\u201d", "", ""));
+                        rows.add(new Row("Kontribusimu: " + profile.clanContribution + " poin — "
+                                        + Clan.tierName(Clan.memberTier(profile)),
+                                Clan.benefitText(profile), "", ""));
+                        rows.add(new Row("Sumbang 100 emas ke kas klan",
+                                "Dapat +5 poin kontribusi dan memajukan tugas sumbangan.",
+                                "Sumbang", "clanDonate"));
+                        for (Clan.Task t : Clan.TASKS) {
+                            boolean done = Clan.claimed(profile, t);
+                            boolean ready = Clan.claimable(profile, t);
+                            int prog = Math.min(Clan.progress(profile, t), t.target);
+                            Row r = new Row("Tugas: " + t.title + " (" + prog + "/" + t.target + ")",
+                                    "Hadiah +" + t.points + " kontribusi"
+                                            + (t.gold > 0 ? ", +" + t.gold + " emas" : "")
+                                            + (t.token > 0 ? ", +" + t.token + " token" : "")
+                                            + (t.itemId >= 0 ? ", +" + GameData.item(t.itemId).name : ""),
+                                    done ? "Selesai ✓" : ready ? "Klaim ▶" : "Berjalan",
+                                    ready ? "clanClaim:" + t.id : "");
+                            r.dim = done;
+                            rows.add(r);
+                        }
+                        rows.add(new Row("Anggota klan", "Mereka berlatih dan naik level bersamamu.", "", ""));
+                        for (Clan.Member mem : mine.members) {
+                            Row r = new Row(mem.name + " — Lv." + Clan.memberLevel(profile, mine, mem),
+                                    "Elemen " + GameData.ELEMENTS[mem.element]
+                                            + (mem.name.equals(mine.leader.replace("Tetua ", "")) ? " • Pemimpin klan" : " • Anggota"),
+                                    "", "");
+                            r.iconElement = mem.element;
+                            rows.add(r);
+                        }
+                        rows.add(new Row(profile.name + " — Lv." + profile.level + " (kamu)",
+                                "Elemen " + GameData.ELEMENTS[profile.element] + " • "
+                                        + Clan.tierName(Clan.memberTier(profile)), "", ""));
+                        rows.add(new Row("Peringkat antar klan", "Poin berubah seiring progres dan kontribusimu.", "", ""));
+                        for (Clan.Info ci : Clan.standings(profile)) {
+                            Row r = new Row(Clan.rank(profile, ci.id) + ". " + ci.name
+                                            + (ci.id == mine.id ? " (klanmu)" : ""),
+                                    Clan.points(profile, ci.id) + " poin • Pemimpin " + ci.leader,
+                                    ci.id == mine.id ? "" : "Pindah", ci.id == mine.id ? "" : "clanJoin:" + ci.id);
+                            r.iconElement = ci.emblemElement;
+                            rows.add(r);
+                        }
+                        rows.add(new Row("Keluar dari klan", "Kontribusi dan tugas klan akan hangus.",
+                                "Keluar", "clanLeave"));
+                    }
                     break;
                 }
                 case "perjalanan": {
@@ -1959,6 +2132,10 @@ public class MainActivity extends Activity {
                         myReady ? 0xFF8D6E63 : 0xFF2E7D32);
             }
             button(c, 190, 580, 220, 62, "Batal", "pvpCancel", 0xFF8E2424);
+            if (session != null)
+                button(c, 440, 580, 220, 62,
+                        "Chat" + (chatUnread > 0 ? " (" + chatUnread + ")" : ""), "chatToggle", 0xFF1565C0);
+            drawChatOverlay(c);
             text(c, "Tanpa internet: cukup WiFi/hotspot yang sama.", 720, 620, 24, 0xFF6D4C41, false);
         }
 
@@ -2049,6 +2226,7 @@ public class MainActivity extends Activity {
                 } else {
                     button(c, 500, 396, 280, 56, "Ke Desa", "battleLeave", 0xFF2E7D32);
                 }
+                drawChatOverlay(c);
                 return;
             }
 
@@ -2057,6 +2235,7 @@ public class MainActivity extends Activity {
                         640, 150, 30, 0xFFFFF8E1, true);
                 if (!battleNote.isEmpty())
                     textCenter(c, trimTo(battleNote, 25, 900), 640, 190, 25, 0xFFFFD54F, true);
+                drawChatOverlay(c);
                 return;
             }
 
@@ -2115,6 +2294,40 @@ public class MainActivity extends Activity {
             button(c, 1050, 540, 190, 72, "AKSI!", "doAction", 0xFF2E7D32);
             if (battleMode == 3)
                 button(c, 1050, 470, 190, 56, "Menyerah", "selAction:" + Battle.ACT_SURRENDER, 0xFF8E2424);
+            drawChatOverlay(c);
+        }
+
+        /** Tombol + panel chat PvP. Hanya tampil saat sesi WiFi aktif. */
+        void drawChatOverlay(Canvas c) {
+            if (session == null || (battleMode != 3 && screen != S_PVP)) return;
+            if (!chatOpen) {
+                if (screen == S_BATTLE)
+                    button(c, 1050, 398, 190, 56,
+                            "Chat" + (chatUnread > 0 ? " (" + chatUnread + ")" : ""), "chatToggle", 0xFF1565C0);
+                return;
+            }
+            roundRect(c, 290, 70, 700, 580, 0xF2FFF3D6);
+            strokeRound(c, 290, 70, 700, 580, 0xFF6D3B12, 5);
+            textCenter(c, "Chat dengan " + (foeName.isEmpty() ? "lawan" : foeName), 640, 118, 32, 0xFF4E2A12, true);
+            button(c, 884, 86, 86, 44, "Tutup", "chatClose", 0xFF8E2424);
+            float y = 168;
+            if (!session.peerSupportsChat() && !foeName.isEmpty()) {
+                textCenter(c, "Lawan memakai versi lama tanpa chat.", 640, y, 24, 0xFFB71C1C, true);
+                y += 34;
+            }
+            int from = Math.max(0, chatLog.size() - 6);
+            if (chatLog.isEmpty())
+                textCenter(c, "Belum ada pesan. Sapa lawanmu!", 640, y + 20, 26, 0xFF6D4C41, false);
+            for (int i = from; i < chatLog.size(); i++) {
+                text(c, trimTo(chatLog.get(i), 26, 640), 322, y + 20, 26, 0xFF3E2723, false);
+                y += 38;
+            }
+            for (int i = 0; i < Lan.QUICK_CHAT.length; i++) {
+                float bx = 322 + (i % 3) * 218;
+                float by = 428 + (i / 3) * 56;
+                button(c, bx, by, 206, 48, Lan.QUICK_CHAT[i], "chatQuick:" + i, 0xFFEF6C00);
+            }
+            button(c, 440, 548, 400, 62, "Tulis Pesan…", "chatWrite", 0xFF2E7D32);
         }
 
         String selectedTip(Battle.Fighter me) {

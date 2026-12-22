@@ -24,6 +24,10 @@ public final class SaveCodec {
         put(b, "pet", p.petId); put(b, "petLevel", p.petLevel); put(b, "petsOwned", p.petsOwned); put(b, "petXp", p.petXp);
         put(b, "forgeW", p.forgeWeapon); put(b, "forgeA", p.forgeArmor);
         put(b, "created", p.createdAt);
+        put(b, "clan", p.clanId); put(b, "clanContrib", p.clanContribution);
+        put(b, "clanMissions", p.clanMissionWins); put(b, "clanArena", p.clanArenaWins);
+        put(b, "clanPets", p.clanPetsCaught); put(b, "clanDonated", p.clanGoldDonated);
+        put(b, "clanClaimed", p.clanClaimedTasks);
         StringBuilder eq = new StringBuilder();
         for (int i = 0; i < 6; i++) { if (i > 0) eq.append(','); eq.append(p.equipped[i]); }
         put(b, "equipped", eq.toString());
@@ -95,6 +99,18 @@ public final class SaveCodec {
         p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 10) : 0;
         p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 10) : 0;
         p.createdAt = numL(kv, "created");
+        // Kolom klan (v1.1.0) opsional: save 1.0.0/1.0.1 tetap terbaca.
+        p.clanId = kv.containsKey("clan") ? range(num(kv, "clan"), -1, Clan.CLANS.length - 1) : -1;
+        p.clanContribution = optRange(kv, "clanContrib", 0, 1000000);
+        p.clanMissionWins = optRange(kv, "clanMissions", 0, 1000000);
+        p.clanArenaWins = optRange(kv, "clanArena", 0, 1000000);
+        p.clanPetsCaught = optRange(kv, "clanPets", 0, 100000);
+        p.clanGoldDonated = optRange(kv, "clanDonated", 0, 100000000);
+        p.clanClaimedTasks = optRange(kv, "clanClaimed", 0, (1 << Clan.TASKS.length) - 1);
+        if (p.clanId < 0) {
+            p.clanContribution = 0; p.clanMissionWins = 0; p.clanArenaWins = 0;
+            p.clanPetsCaught = 0; p.clanGoldDonated = 0; p.clanClaimedTasks = 0;
+        }
         String[] eq = req(kv, "equipped").split(",");
         if (eq.length != 6) throw new IllegalArgumentException("Perlengkapan rusak");
         for (int i = 0; i < 6; i++) {
@@ -123,6 +139,9 @@ public final class SaveCodec {
     private static long numL(Map<String, String> kv, String k) {
         try { return Long.parseLong(req(kv, k).trim()); }
         catch (Exception e) { throw new IllegalArgumentException("Angka rusak: " + k); }
+    }
+    private static int optRange(Map<String, String> kv, String k, int lo, int hi) {
+        return kv.containsKey(k) ? range(num(kv, k), lo, hi) : 0;
     }
     private static int range(int v, int lo, int hi) {
         if (v < lo || v > hi) throw new IllegalArgumentException("Nilai di luar batas: " + v);

@@ -32,6 +32,7 @@ public class TestMain {
         final List<Lan.State> states = new CopyOnWriteArrayList<>();
         final List<String> errors = new CopyOnWriteArrayList<>();
         final List<String> statuses = new CopyOnWriteArrayList<>();
+        final List<String> chats = new CopyOnWriteArrayList<>();
         volatile int startIndex = -1, starts = 0;
         volatile String guestName = "";
         volatile boolean disconnected = false, discWin = false, rematchReq = false;
@@ -42,6 +43,7 @@ public class TestMain {
         public void onError(String m) { errors.add(m); }
         public void onDisconnected(String m, boolean w) { disconnected = true; discWin = w; }
         public void onRematchRequest() { rematchReq = true; }
+        public void onChat(String sender, String text) { chats.add(sender + ": " + text); }
         Lan.State last() { return states.isEmpty() ? null : states.get(states.size() - 1); }
     }
 
@@ -158,6 +160,64 @@ public class TestMain {
         check("Aksi rusak ditolak", Battle.Action.decode("99:1") == null
                 && Battle.Action.decode("abc") == null);
 
+        System.out.println("== Klan offline ==");
+        Profile cp = Profile.newCharacter("Klaner", 0, 1, 2, 3, 4);
+        cp.gold = 5000;
+        check("Awalnya belum bergabung klan", cp.clanId == -1 && Clan.memberTier(cp) == 0);
+        Clan.record(cp, Clan.TASK_MISSION, 5);
+        check("Kejadian tanpa klan tidak tercatat", cp.clanMissionWins == 0);
+        check("Gabung klan", Clan.join(cp, 0) && cp.clanId == 0);
+        check("Gabung klan yang sama ditolak", !Clan.join(cp, 0));
+        check("Gabung klan tidak ada ditolak", !Clan.join(cp, 99));
+        Clan.record(cp, Clan.TASK_MISSION, 3);
+        Clan.record(cp, Clan.TASK_ARENA, 1);
+        check("Tugas misi 1 siap diklaim", Clan.claimable(cp, Clan.task(0)));
+        int goldBeforeClaim = cp.gold;
+        check("Klaim tugas memberi hadiah", Clan.claim(cp, 0)
+                && cp.clanContribution == 20 && cp.gold == goldBeforeClaim + 60);
+        check("Klaim ganda ditolak", !Clan.claim(cp, 0) && cp.clanContribution == 20);
+        check("Klaim tugas belum selesai ditolak", !Clan.claim(cp, 3));
+        check("Sumbang emas ke kas klan", Clan.donate(cp, 200)
+                && cp.clanGoldDonated == 200 && cp.clanContribution == 30);
+        check("Sumbang melebihi emas ditolak", !Clan.donate(cp, 999999));
+        check("Klaim tugas sumbangan", Clan.claim(cp, 9) && cp.clanContribution == 60);
+        int ptsBefore = Clan.points(cp, 0);
+        cp.clanContribution += 500;
+        check("Kontribusi menaikkan poin & peringkat klan",
+                Clan.points(cp, 0) == ptsBefore + 500 && Clan.rank(cp, 0) == 1);
+        check("Tingkat teladan memberi diskon toko 10%",
+                Clan.memberTier(cp) == 3 && Clan.shopDiscountPercent(cp) == 10
+                        && Clan.discountedPrice(cp, 1000) == 900
+                        && Clan.missionGoldBonusPercent(cp) == 10);
+        int priceItem0 = GameData.item(0).price;
+        int goldBeforeBuy = cp.gold;
+        check("Beli item memakai harga diskon klan", cp.buyItem(0)
+                && cp.gold == goldBeforeBuy - Clan.discountedPrice(cp, priceItem0));
+        Clan.Info clan0 = Clan.info(0);
+        check("Anggota AI naik level mengikuti kontribusi",
+                Clan.memberLevel(cp, clan0, clan0.members[0]) > clan0.members[0].baseLevel);
+        check("Klasemen klan terurut poin", Clan.standings(cp).get(0).id == 0);
+        // Save/load klan + migrasi save lama tanpa kolom klan.
+        Profile cpBack = SaveCodec.decode(SaveCodec.encode(cp));
+        check("Save bolak-balik klan", cpBack.clanId == 0
+                && cpBack.clanContribution == cp.clanContribution
+                && cpBack.clanClaimedTasks == cp.clanClaimedTasks
+                && cpBack.clanMissionWins == 3);
+        String oldSaveBody = SaveCodec.encode(cp);
+        StringBuilder stripped = new StringBuilder();
+        for (String line : oldSaveBody.split("\n")) {
+            if (line.startsWith("clan") || line.startsWith("checksum=")) continue;
+            stripped.append(line).append("\n");
+        }
+        String oldStyle = stripped + "checksum=" + SaveCodec.checksum(stripped.toString()) + "\n";
+        Profile migrated = SaveCodec.decode(oldStyle);
+        check("Save lama tanpa kolom klan termigrasi aman",
+                migrated.clanId == -1 && migrated.clanContribution == 0
+                        && migrated.name.equals(cp.name) && migrated.gold == cp.gold);
+        check("Pindah klan mereset kontribusi", Clan.join(cp, 4)
+                && cp.clanId == 4 && cp.clanContribution == 0 && cp.clanClaimedTasks == 0);
+        check("Keluar klan", Clan.leave(cp) && cp.clanId == -1 && !Clan.leave(cp));
+
         System.out.println("== Protokol PvP lewat aliran pipa (sandbox memblokir socket) ==");
         Profile hostP = Profile.newCharacter("TuanRumah", 0, 0xFF263238, 0xFF1565C0, 0xFFC62828, 0);
         hostP.level = 12; hostP.skills.put(1, 2); hostP.hp = hostP.maxHp(); hostP.cp = hostP.maxCp();
@@ -198,6 +258,33 @@ public class TestMain {
                 && hs.hp[0] == gs.hp[0] && hs.hp[1] == gs.hp[1]
                 && hs.cp[0] == gs.cp[0] && hs.cp[1] == gs.cp[1]);
 
+        System.out.println("== Chat PvP WiFi ==");
+        check("Kedua sisi mendukung chat", host.peerSupportsChat() && guest.peerSupportsChat());
+        Lan.State beforeChat = hostRec.last();
+        check("Host kirim chat", host.sendChat("Halo, siap bertarung!") == null);
+        check("Tamu menerima chat host", waitFor(() -> guestRec.chats.contains("TuanRumah: Halo, siap bertarung!"), 5000));
+        check("Host melihat chat sendiri", hostRec.chats.contains("TuanRumah: Halo, siap bertarung!"));
+        check("Spam chat host ditolak jeda minimum", host.sendChat("cepat sekali") != null);
+        Lan.CHAT_MIN_INTERVAL_MS = 50;
+        Thread.sleep(80);
+        check("Tamu kirim frasa cepat", guest.sendChat(Lan.QUICK_CHAT[2]) == null);
+        check("Host menerima chat tamu", waitFor(() -> hostRec.chats.contains("Tamu: Jurus bagus!"), 5000));
+        check("Tamu menerima gema chatnya", waitFor(() -> guestRec.chats.contains("Tamu: Jurus bagus!"), 5000));
+        check("Spam chat tamu ditolak", guest.sendChat("spam") != null);
+        Thread.sleep(80);
+        StringBuilder longMsg = new StringBuilder();
+        for (int i = 0; i < Lan.CHAT_MAX + 1; i++) longMsg.append('a');
+        check("Chat kepanjangan ditolak", guest.sendChat(longMsg.toString()) != null
+                && Lan.sanitizeChat(longMsg.toString()) == null);
+        check("Karakter kontrol dibuang dari chat",
+                "Halo dunia".equals(Lan.sanitizeChat("Halo\u0001\u001f dunia\n")));
+        check("Chat kosong ditolak", Lan.sanitizeChat("   ") == null && guest.sendChat("  ") != null);
+        Lan.State afterChat = hostRec.last();
+        check("Chat tidak mengubah state/giliran duel", beforeChat != null && afterChat != null
+                && beforeChat.turn == afterChat.turn && beforeChat.hp[0] == afterChat.hp[0]
+                && beforeChat.hp[1] == afterChat.hp[1] && afterChat.winner == -1);
+        Lan.CHAT_MIN_INTERVAL_MS = 700;
+
         System.out.println("== Menyerah & tanding ulang ==");
         host.submitAction(new Battle.Action(Battle.ACT_CHARGE, -1));
         waitFor(() -> guestRec.last() != null && guestRec.last().turn == 1, 5000);
@@ -236,6 +323,33 @@ public class TestMain {
                 () -> { try { gOut2.close(); } catch (Exception ignored) {} });
         check("Kode ruangan salah ditolak", waitFor(() -> !g3.errors.isEmpty(), 5000));
         guest3.close(); host3.close();
+
+        System.out.println("== Chat lawan versi lama ==");
+        // Tamu lama: HELLO tanpa tanda chat1, seperti versi 1.0.x.
+        java.io.PipedInputStream hIn3 = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream rawOut = new java.io.PipedOutputStream(hIn3);
+        java.io.PipedInputStream rawIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream hOut3 = new java.io.PipedOutputStream(rawIn);
+        Rec h4 = new Rec();
+        Lan.Session host4 = Lan.Session.hostOverStreams(h4, hostP, "7777", hIn3, hOut3,
+                () -> { try { hOut3.close(); } catch (Exception ignored) {} });
+        OutputStreamWriter rawWriter = new OutputStreamWriter(rawOut, StandardCharsets.UTF_8);
+        Battle.Fighter oldGuest = Battle.fromProfile(guestP, true);
+        rawWriter.write("HELLO|7777|" + Lan.encodeFighter(oldGuest) + "\n");
+        rawWriter.flush();
+        check("Tamu versi lama tetap bisa masuk ruangan",
+                waitFor(() -> !h4.guestName.isEmpty(), 5000));
+        check("Host tahu tamu lama tanpa chat", !host4.peerSupportsChat());
+        check("Kirim chat ke lawan lama ditolak aman (duel tetap jalan)",
+                host4.sendChat("Halo") != null);
+        host4.setReady();
+        rawWriter.write("READY\n"); rawWriter.flush();
+        check("Duel lawan versi lama tetap mulai", waitFor(() -> h4.starts >= 1, 5000));
+        rawWriter.write("CHAT|halo dari versi lama\n"); rawWriter.flush();
+        Thread.sleep(300);
+        check("Pesan chat tak dikenal tidak memutus duel",
+                h4.last() != null && h4.last().winner == -1);
+        host4.close();
 
         System.out.println("== Pembaruan delta & manifest ==");
         byte[] oldApk = new byte[5000];

@@ -4,6 +4,10 @@ Repo **publik** ini berisi kode sumber game Android orisinal
 **Ninja Desa: Jalan Elemen** sekaligus berkas pembaruan di dalam
 aplikasinya. Game-nya full offline (tanpa login, iklan, pembelian,
 server) + PvP 1 lawan 1 lewat WiFi/hotspot lokal yang sama.
+Sejak 1.1.0 ada **Klan offline** di Markas (gabung klan berisi anggota AI,
+tugas berhadiah, peringkat antar klan, diskon toko, bonus emas misi) dan
+**chat saat PvP WiFi** (frasa cepat + pesan bebas maks 120 huruf, hanya
+antar dua HP di jaringan lokal, anti-spam; lawan versi lama tetap bisa duel).
 
 ## Pembaruan di dalam aplikasi
 

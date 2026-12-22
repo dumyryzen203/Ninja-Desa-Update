@@ -34,6 +34,29 @@ public final class Lan {
     public static final int MAX_LINE = 8192;
     public static volatile long TURN_MS = 30_000;
     public static volatile long RECONNECT_MS = 30_000;
+    // Chat PvP: batas panjang dan jeda minimum anti-spam (ms).
+    public static final int CHAT_MAX = 120;
+    public static volatile long CHAT_MIN_INTERVAL_MS = 700;
+    public static final String[] QUICK_CHAT = {
+        "Halo!", "Semangat!", "Jurus bagus!", "Ayo tanding ulang", "Hampir saja!", ":-)"
+    };
+
+    /**
+     * Bersihkan pesan chat: buang karakter kontrol, rapikan spasi tepi.
+     * @return teks bersih, atau null bila kosong / lebih dari CHAT_MAX karakter.
+     */
+    public static String sanitizeChat(String raw) {
+        if (raw == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (ch < 0x20 || ch == 0x7f) continue; // karakter kontrol dibuang
+            b.append(ch);
+        }
+        String t = b.toString().trim();
+        if (t.isEmpty() || t.length() > CHAT_MAX) return null;
+        return t;
+    }
 
     // ---------- Snapshot petarung ----------
     public static String encodeFighter(Battle.Fighter f) {
@@ -274,6 +297,7 @@ public final class Lan {
         void onError(String msg);
         void onDisconnected(String msg, boolean iWinByDisconnect);
         void onRematchRequest();
+        void onChat(String sender, String text);
     }
 
     public static final class Session {
@@ -300,6 +324,8 @@ public final class Lan {
         private volatile long turnDeadline = 0;
         private volatile long guestGoneSince = 0;
         private boolean rematchMine = false, rematchFoe = false;
+        private volatile boolean peerChat = false; // lawan mendukung chat (versi >= 1.1.0)
+        private volatile long lastMyChatAt = 0, lastGuestChatAt = 0;
         private boolean resultReported = false;
         private DiscoveryResponder responder;
         private Thread timerThread;
@@ -390,10 +416,11 @@ public final class Lan {
                         return;
                     }
                     Battle.Fighter guestFighter = decodeFighter(p[2]);
+                    s.peerChat = p.length > 3 && "chat1".equals(p[3]);
                     synchronized (s.battleLock) {
                         s.foeFighter = guestFighter;
                         s.foeName = guestFighter.name;
-                        s.send("WELCOME|" + s.token + "|" + enc(profile.name));
+                        s.send("WELCOME|" + s.token + "|" + enc(profile.name) + "|chat1");
                         s.lobbyUpdate();
                     }
                     s.readGuestLoop();
@@ -410,7 +437,7 @@ public final class Lan {
             Session s = new Session(cb, false, profile, code, TCP_PORT);
             s.attachStreams(input, output, closer);
             Battle.Fighter me = Battle.fromProfile(profile, true);
-            s.send("HELLO|" + code + "|" + encodeFighter(me));
+            s.send("HELLO|" + code + "|" + encodeFighter(me) + "|chat1");
             Thread t = new Thread(s::readHostLoop, "nd-guest-pipe");
             t.setDaemon(true); t.start();
             return s;
@@ -478,6 +505,7 @@ public final class Lan {
                     s.close();
                     return;
                 }
+                peerChat = p.length > 3 && "chat1".equals(p[3]);
                 synchronized (battleLock) {
                     if (foeFighter != null && battle == null) {
                         writeRaw(s, "ERROR|Ruangan sudah penuh.");
@@ -489,7 +517,7 @@ public final class Lan {
                     foeReady = false;
                     attach(s);
                     s.setSoTimeout(0);
-                    send("WELCOME|" + token + "|" + enc(myProfile.name));
+                    send("WELCOME|" + token + "|" + enc(myProfile.name) + "|chat1");
                     status(foeName + " masuk ruangan.");
                     lobbyUpdate();
                 }
@@ -572,6 +600,21 @@ public final class Lan {
                             if (err != null) send("ERROR|" + enc(err));
                             else afterAction();
                         }
+                        break;
+                    }
+                    case "CHAT": {
+                        // Host memvalidasi lalu meneruskan; chat tidak menyentuh state duel.
+                        String text = p.length > 1 ? sanitizeChat(dec(p[1])) : null;
+                        long now = System.currentTimeMillis();
+                        if (text == null) { send("ERROR|" + enc("Pesan chat tidak sah.")); break; }
+                        if (now - lastGuestChatAt < CHAT_MIN_INTERVAL_MS) {
+                            send("ERROR|" + enc("Chat terlalu cepat, tunggu sebentar."));
+                            break;
+                        }
+                        lastGuestChatAt = now;
+                        String sender = foeName.isEmpty() ? "Lawan" : foeName;
+                        send("CHAT|" + enc(sender) + "|" + enc(text));
+                        try { cb.onChat(sender, text); } catch (Exception ignored) {}
                         break;
                     }
                     case "REMATCH":
@@ -684,7 +727,7 @@ public final class Lan {
                 s.connect(new java.net.InetSocketAddress(hostIp, port), 8000);
                 attach(s);
                 Battle.Fighter me = Battle.fromProfile(myProfile, true);
-                send("HELLO|" + code + "|" + encodeFighter(me));
+                send("HELLO|" + code + "|" + encodeFighter(me) + "|chat1");
                 status("Menghubungi ruangan…");
                 readHostLoop();
             } catch (Exception e) {
@@ -703,6 +746,7 @@ public final class Lan {
                             case "WELCOME":
                                 token = p.length > 1 ? p[1] : "";
                                 foeName = p.length > 2 ? dec(p[2]) : "";
+                                peerChat = p.length > 3 && "chat1".equals(p[3]);
                                 status("Masuk ruangan " + foeName + ". Tekan Siap.");
                                 break;
                             case "LOBBY": {
@@ -731,6 +775,14 @@ public final class Lan {
                                 error(p.length > 1 ? dec(p[1]) : "Kesalahan ruangan.");
                                 if (!battleActive && token.isEmpty()) return;
                                 break;
+                            case "CHAT": {
+                                String sender = p.length > 1 ? Profile.sanitizeName(dec(p[1])) : "Lawan";
+                                String text = p.length > 2 ? sanitizeChat(dec(p[2])) : null;
+                                if (text != null) {
+                                    try { cb.onChat(sender, text); } catch (Exception ignored) {}
+                                }
+                                break;
+                            }
                             case "REMATCH_REQ":
                                 try { cb.onRematchRequest(); } catch (Exception ignored) {}
                                 break;
@@ -807,6 +859,33 @@ public final class Lan {
             }
         }
 
+        public boolean peerSupportsChat() { return peerChat; }
+
+        /**
+         * Kirim pesan chat ke lawan. Hanya antar dua HP sesi ini.
+         * @return pesan kesalahan Bahasa Indonesia, atau null bila terkirim.
+         */
+        public String sendChat(String raw) {
+            String text = sanitizeChat(raw);
+            if (text == null)
+                return "Pesan kosong atau lebih dari " + CHAT_MAX + " karakter.";
+            if (closed || out == null) return "Belum tersambung ke lawan.";
+            if (!peerChat)
+                return "Lawan memakai versi lama tanpa chat. Duel tetap bisa jalan.";
+            long now = System.currentTimeMillis();
+            if (now - lastMyChatAt < CHAT_MIN_INTERVAL_MS)
+                return "Chat terlalu cepat, tunggu sebentar.";
+            lastMyChatAt = now;
+            if (host) {
+                send("CHAT|" + enc(myProfile.name) + "|" + enc(text));
+                try { cb.onChat(myProfile.name, text); } catch (Exception ignored) {}
+            } else {
+                // Tamu menunggu gema dari host setelah divalidasi.
+                send("CHAT|" + enc(text));
+            }
+            return null;
+        }
+
         public void requestRematch() {
             rematchMine = true;
             if (host) {
@@ -835,5 +914,5 @@ public final class Lan {
     }
 
     public static final List<String> KNOWN_TYPES = new CopyOnWriteArrayList<>(
-            java.util.Arrays.asList("HELLO", "REJOIN", "READY", "ACTION", "REMATCH", "BYE", "PING"));
+            java.util.Arrays.asList("HELLO", "REJOIN", "READY", "ACTION", "REMATCH", "BYE", "PING", "CHAT"));
 }

@@ -22,6 +22,10 @@ public final class Profile {
     public int petXp = 0;
     public int forgeWeapon = 0, forgeArmor = 0; // peningkatan Pandai Besi 0..10
     public long createdAt = System.currentTimeMillis();
+    // Klan offline (v1.1.0); save lama tanpa kolom ini memakai nilai bawaan.
+    public int clanId = -1, clanContribution = 0;
+    public int clanMissionWins = 0, clanArenaWins = 0, clanPetsCaught = 0;
+    public int clanGoldDonated = 0, clanClaimedTasks = 0;
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
@@ -111,8 +115,9 @@ public final class Profile {
 
     public boolean buyItem(int id) {
         GameData.Item it = GameData.item(id);
-        if (it == null || gold < it.price || token < it.tokenPrice) return false;
-        gold -= it.price; token -= it.tokenPrice;
+        int price = Clan.discountedPrice(this, it == null ? 0 : it.price);
+        if (it == null || gold < price || token < it.tokenPrice) return false;
+        gold -= price; token -= it.tokenPrice;
         addItem(id, 1);
         return true;
     }
