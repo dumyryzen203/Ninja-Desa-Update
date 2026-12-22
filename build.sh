@@ -28,6 +28,6 @@ fi
 "$BT/apksigner" sign --ks ninjadesa.keystore --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out NinjaDesa.apk build/app-aligned.apk
 "$BT/apksigner" verify --verbose NinjaDesa.apk
-"$BT/aapt2" dump badging NinjaDesa.apk | head -5
+"$BT/aapt2" dump badging NinjaDesa.apk | sed -n '1,5p'
 ls -lh NinjaDesa.apk
 echo "Selesai: NinjaDesa.apk"

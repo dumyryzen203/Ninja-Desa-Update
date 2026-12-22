@@ -10,6 +10,13 @@ bangunan desa beratap genteng berpapan lambang, latar berlapis
 berlambang khas per elemen/jurus umum, efek jurus per elemen, panel
 perkamen gulungan, dan ikon launcher baru. Gameplay, save, klan,
 chat PvP, dan updater tidak berubah dari 1.1.0.
+Sejak 1.3.0 ada **Mode Developer (Cheat Tes)** di Pengaturan: emas,
+token, XP, naik level/level maksimum, HP & CP penuh, ramuan, semua
+jurus elemen sendiri + umum level 5, semua hewan + pendamping Lv.50,
+kontribusi klan, semua misi selesai, pandai besi maksimum,
+perlengkapan terbaik, dan poin arena. Cheat hanya mengubah karakter
+aktif di HP sendiri, langsung tersimpan, dibatasi cap aman, dan
+karakter ditandai DEV di menu itu saja (tidak dikirim ke lawan PvP).
 Sejak 1.1.0 ada **Klan offline** di Markas (gabung klan berisi anggota AI,
 tugas berhadiah, peringkat antar klan, diskon toko, bonus emas misi) dan
 **chat saat PvP WiFi** (frasa cepat + pesan bebas maks 120 huruf, hanya
@@ -38,7 +45,8 @@ baik-baik agar pembaruan berikutnya bisa dipasang menimpa tanpa menghapus save.
 javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java src/id/animasiid/ninjadesa/Art.java \
   src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Clan.java \
   src/id/animasiid/ninjadesa/Battle.java \
-  src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/Lan.java \
+  src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/DevCheat.java \
+  src/id/animasiid/ninjadesa/Lan.java \
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
   src/id/animasiid/ninjadesa/UpdaterCore.java src/id/animasiid/ninjadesa/TokenCrypto.java \
   tests/TestMain.java tests/DeltaFileTest.java
@@ -53,6 +61,7 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 - `Clan.java` — klan offline: anggota AI, tugas, kontribusi, peringkat, manfaat.
 - `Battle.java` — mesin pertarungan bergiliran (PvE + PvP host otoritatif).
 - `SaveCodec.java` — save lokal + checksum + cadangan ekspor/impor.
+- `DevCheat.java` — logika menu developer/cheat tes v1.3.0 (cap aman, murni Java, teruji desktop).
 - `Lan.java` — discovery UDP, protokol TCP PvP, chat antar pemain, validasi pesan, reconnect.
 - `MainActivity.java` — UI Canvas (slot, buat karakter, desa isometrik, panel, battle radial, lobi PvP).
 - `Sound.java` — musik/SFX sintesis orisinal.

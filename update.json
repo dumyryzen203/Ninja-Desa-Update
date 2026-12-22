@@ -1,24 +1,24 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.0",
-  "notes": "Aset grafis orisinal baru: karakter chibi bersyal elemen dengan pose serang/kena, hewan per jenis yang berbeda, bangunan desa beratap genteng berpapan lambang, latar berlapis, ikon jurus berlambang khas, efek jurus per elemen, panel perkamen, dan ikon launcher baru. Gameplay, save, klan, dan chat PvP tidak berubah.",
-  "apkSha256": "1f7ac8eb9deb9a1504dce5a226b45997b43057a461a0fc176b2cfbd127415d79",
-  "apkSize": 238401,
+  "versionCode": 5,
+  "versionName": "1.3.0",
+  "notes": "Mode Developer (Cheat Tes) di Pengaturan: emas, token, XP, naik level/level maksimum, HP & CP penuh, ramuan, semua jurus level 5, semua hewan + pendamping Lv.50, kontribusi klan, semua misi selesai, pandai besi maksimum, perlengkapan terbaik, poin arena. Hanya karakter aktif, langsung tersimpan, save lama tetap kompatibel.",
+  "apkSha256": "e024e2ec09b08bf62d7896077503fbb494a50f6574b098ade5b7d58d6e63abdd",
+  "apkSize": 250689,
   "patches": [
     {
-      "fromVersionCode": 3,
+      "fromVersionCode": 4,
       "files": [
-        "patch-3-ke-4.gz.b64"
+        "patch-4-ke-5.gz.b64"
       ],
-      "sha256": "79acb1a2ad82eb578a106ced21371fbad123d7f41e57a0101f8f98671272f568",
-      "downloadBytes": 123564
+      "sha256": "5c0ab1a2aec672a9c0a5f649bdff77ed29ae19d29c3b0f31a89dfe3ad1e69d30",
+      "downloadBytes": 93044
     }
   ],
   "full": {
     "files": [
       "NinjaDesa.apk.gz.b64"
     ],
-    "sha256": "30a4c7418a8c776b90dc068ac336805febb2344ac96bc0d006b84eba716908d8",
-    "downloadBytes": 167228
+    "sha256": "ea263e2aa64d87569a935adbc4af77665e811d4b35cf403414860d2ff5c700e1",
+    "downloadBytes": 172184
   }
 }

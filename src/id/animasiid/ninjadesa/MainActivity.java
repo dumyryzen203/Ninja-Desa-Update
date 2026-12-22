@@ -645,6 +645,13 @@ public class MainActivity extends Activity {
                 updateStatus = "Token opsional dihapus. Pembaruan tetap jalan tanpa token.";
                 return;
             }
+            if (id.startsWith("cheat:")) {
+                int cheatId = Integer.parseInt(id.substring(6));
+                String hasil = DevCheat.apply(profile, cheatId);
+                saveCurrent(); Sound.sfx(6); buzz(30);
+                toast(hasil);
+                return;
+            }
             if (id.equals("exportSave")) { act.exportBackup(); return; }
             if (id.equals("importSave")) { act.importBackup(); return; }
             if (id.startsWith("clanJoin:")) {
@@ -2464,6 +2471,7 @@ public class MainActivity extends Activity {
                 case "klan": return "Klan Desa (Offline)";
                 case "perjalanan": return "Perjalanan Antar Daerah";
                 case "pengaturan": return "Pengaturan";
+                case "developer": return "Mode Developer (Cheat Tes)";
                 case "pandai": return "Pandai Besi";
                 case "berburu": return "Rumah Berburu Bos";
                 default: return "Desa";
@@ -2679,6 +2687,50 @@ public class MainActivity extends Activity {
                         rows.add(r);
                     }
                     break;
+                case "developer": {
+                    profile.clampVitals();
+                    String xpText = profile.level >= DevCheat.LEVEL_MAX
+                            ? "XP maksimum"
+                            : "XP " + DevCheat.fmt(profile.xp) + "/" + DevCheat.fmt(profile.xpForNext());
+                    rows.add(new Row(profile.name + " — Lv." + profile.level
+                                    + " • " + GameData.ELEMENTS[profile.element]
+                                    + (profile.devUsed ? " • DEV" : ""),
+                            xpText + " • HP " + profile.hp + "/" + profile.maxHp()
+                                    + " • CP " + profile.cp + "/" + profile.maxCp()
+                                    + " • Emas " + DevCheat.fmt(profile.gold)
+                                    + " • Token " + DevCheat.fmt(profile.token),
+                            "", ""));
+                    rows.add(new Row("Cheat hanya untuk tes developer",
+                            "Mengubah karakter aktif ini saja dan langsung tersimpan. "
+                                    + "Slot lain dan protokol PvP tidak diubah.",
+                            "", ""));
+                    rows.add(new Row("+10.000 Emas", "Emas sekarang " + DevCheat.fmt(profile.gold) + ".", "Cheat ▶", "cheat:" + DevCheat.GOLD_10K));
+                    rows.add(new Row("+100.000 Emas", "Untuk tes toko dan pandai besi.", "Cheat ▶", "cheat:" + DevCheat.GOLD_100K));
+                    rows.add(new Row("+1.000.000 Emas", "Batas aman emas " + DevCheat.fmt(DevCheat.GOLD_MAX) + ".", "Cheat ▶", "cheat:" + DevCheat.GOLD_1M));
+                    rows.add(new Row("+1.000 Token", "Token sekarang " + DevCheat.fmt(profile.token) + ".", "Cheat ▶", "cheat:" + DevCheat.TOKEN_1K));
+                    rows.add(new Row("+10.000 Token", "Batas aman token " + DevCheat.fmt(DevCheat.TOKEN_MAX) + ".", "Cheat ▶", "cheat:" + DevCheat.TOKEN_10K));
+                    rows.add(new Row("+1.000 XP", "Level naik lewat jalur normal. " + xpText + ".", "Cheat ▶", "cheat:" + DevCheat.XP_1000));
+                    rows.add(new Row("Naik 1 Level", "Sekarang Lv." + profile.level + " dari maks " + DevCheat.LEVEL_MAX + ".", "Cheat ▶", "cheat:" + DevCheat.LEVEL_UP));
+                    rows.add(new Row("Level Maksimum (" + DevCheat.LEVEL_MAX + ")", "HP & CP ikut pulih penuh.", "Cheat ▶", "cheat:" + DevCheat.LEVEL_MAX_CHEAT));
+                    rows.add(new Row("Pulihkan HP & CP Penuh", "HP " + profile.hp + "/" + profile.maxHp() + " • CP " + profile.cp + "/" + profile.maxCp() + ".", "Cheat ▶", "cheat:" + DevCheat.RESTORE));
+                    rows.add(new Row("Ramuan +10 Semua Jenis", "HP Kecil x" + profile.itemCount(0) + " • HP Besar x" + profile.itemCount(1) + " • Pil Chakra x" + profile.itemCount(2) + " • Bekal x" + profile.itemCount(3) + ".", "Cheat ▶", "cheat:" + DevCheat.POTIONS));
+                    rows.add(new Row("Buka Semua Jurus Level 5", "Jurus elemen " + GameData.ELEMENTS[profile.element] + " + jurus umum. Elemen lain tetap terkunci.", "Cheat ▶", "cheat:" + DevCheat.ALL_SKILLS));
+                    rows.add(new Row("Semua Hewan + Pendamping Lv.50",
+                            profile.petId >= 0
+                                    ? "Pendamping " + GameData.PETS[profile.petId].name + " Lv." + profile.petLevel + "."
+                                    : "Belum ada pendamping; hewan pertama jadi pendamping.",
+                            "Cheat ▶", "cheat:" + DevCheat.PETS_MAX));
+                    rows.add(new Row("Kontribusi Klan +500",
+                            profile.clanId >= 0
+                                    ? "Kontribusi sekarang " + DevCheat.fmt(profile.clanContribution) + " poin."
+                                    : "Belum bergabung klan; gabung dulu di Markas > Klan.",
+                            "Cheat ▶", "cheat:" + DevCheat.CLAN_CONTRIB));
+                    rows.add(new Row("Selesaikan Semua Misi (40)", "Selesai " + profile.missionsCompletedCount() + "/40 • Gelar " + profile.rankTitle() + ". Misi tetap bisa dimainkan ulang.", "Cheat ▶", "cheat:" + DevCheat.ALL_MISSIONS));
+                    rows.add(new Row("Pandai Besi Maksimum +10", "Senjata +" + profile.forgeWeapon + " • Pelindung +" + profile.forgeArmor + ".", "Cheat ▶", "cheat:" + DevCheat.FORGE_MAX_CHEAT));
+                    rows.add(new Row("Perlengkapan Terbaik + Dipakai", "Tingkat tertinggi tiap slot. Serang " + profile.attack() + " • Tahan " + profile.defense() + ".", "Cheat ▶", "cheat:" + DevCheat.BEST_GEAR));
+                    rows.add(new Row("Poin Arena +1.000", "Sekarang " + DevCheat.fmt(profile.arenaPoints) + " poin (" + GameData.arenaRank(profile.arenaPoints) + ").", "Cheat ▶", "cheat:" + DevCheat.ARENA_1000));
+                    break;
+                }
                 case "pengaturan":
                     rows.add(new Row("Musik: " + (Sound.musicOn ? "Nyala" : "Mati"),
                             "Musik orisinal yang dibuat di dalam game.", "Ubah", "toggleMusic"));
@@ -2711,6 +2763,9 @@ public class MainActivity extends Activity {
                     if (Updater.hasToken(act))
                         rows.add(new Row("Hapus Token GitHub",
                                 "Pembaruan tetap jalan tanpa token.", "Hapus", "tokenDelete"));
+                    rows.add(new Row("Mode Developer (Cheat Tes)",
+                            "Emas, token, XP, level, jurus, hewan untuk tes. Hanya karakter ini.",
+                            "Buka ▶", "building:developer"));
                     rows.add(new Row("Tentang Izin", "Game offline. Jaringan hanya untuk PvP WiFi lokal "
                             + "dan pembaruan dari GitHub; tanpa iklan/pelacak.", "", ""));
                     break;
@@ -2721,9 +2776,13 @@ public class MainActivity extends Activity {
         void drawPanel(Canvas c) {
             drawSkyFestival(c, false);
             parchment(c, 50, 36, 1180, 648);
-            text(c, panelTitle(), 92, 104, 42, 0xFF4E2A12, true);
-            text(c, "Emas " + profile.gold + " • Token " + profile.token + " • Lv." + profile.level,
-                    700, 100, 28, 0xFF6D4C41, true);
+            text(c, trimTo(panelTitle(), 42, 540), 92, 104, 42, 0xFF4E2A12, true);
+            String headerGold = "Emas " + DevCheat.fmt(profile.gold);
+            String headerToken = "Token " + DevCheat.fmt(profile.token) + " • Lv." + profile.level;
+            text(c, headerGold, 1044 - textWidth(headerGold, 24) - 8, 84,
+                    24, 0xFF6D4C41, true);
+            text(c, headerToken, 1044 - textWidth(headerToken, 24) - 8, 114,
+                    24, 0xFF6D4C41, true);
             button(c, 1060, 58, 140, 58, "✕ Tutup", "toVillage", 0xFF8E2424);
 
             if (panel.equals("jurus")) { drawSkillDetail(c); return; }

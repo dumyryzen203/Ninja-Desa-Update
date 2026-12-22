@@ -270,7 +270,9 @@ public class TestMain {
         check("Tamu kirim frasa cepat", guest.sendChat(Lan.QUICK_CHAT[2]) == null);
         check("Host menerima chat tamu", waitFor(() -> hostRec.chats.contains("Tamu: Jurus bagus!"), 5000));
         check("Tamu menerima gema chatnya", waitFor(() -> guestRec.chats.contains("Tamu: Jurus bagus!"), 5000));
+        Lan.CHAT_MIN_INTERVAL_MS = 5000; // deterministik: polling di atas bisa >50ms
         check("Spam chat tamu ditolak", guest.sendChat("spam") != null);
+        Lan.CHAT_MIN_INTERVAL_MS = 50;
         Thread.sleep(80);
         StringBuilder longMsg = new StringBuilder();
         for (int i = 0; i < Lan.CHAT_MAX + 1; i++) longMsg.append('a');
@@ -514,8 +516,100 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 1.2.0/code 4", UpdaterCore.CURRENT_VERSION_CODE == 4
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("1.2.0"));
+        check("Versi updater 1.3.0/code 5", UpdaterCore.CURRENT_VERSION_CODE == 5
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("1.3.0"));
+
+        System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
+        Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
+        Profile devOther = Profile.newCharacter("SlotLain", 1, 1, 2, 3, 1);
+        int otherGold = devOther.gold, otherLevel = devOther.level;
+        check("Format angka Indonesia", DevCheat.fmt(100000).equals("100.000")
+                && DevCheat.fmt(1000).equals("1.000") && DevCheat.fmt(999).equals("999"));
+        DevCheat.apply(dev, DevCheat.GOLD_10K);
+        check("Cheat +10.000 emas", dev.gold == 10300);
+        DevCheat.apply(dev, DevCheat.GOLD_100K);
+        DevCheat.apply(dev, DevCheat.GOLD_1M);
+        check("Cheat emas bertambah benar", dev.gold == 1110300);
+        dev.gold = DevCheat.GOLD_MAX - 5;
+        DevCheat.apply(dev, DevCheat.GOLD_1M);
+        check("Cap emas dihormati", dev.gold == DevCheat.GOLD_MAX);
+        DevCheat.apply(dev, DevCheat.TOKEN_1K);
+        DevCheat.apply(dev, DevCheat.TOKEN_10K);
+        check("Cheat token bertambah benar", dev.token == 11010);
+        dev.token = DevCheat.TOKEN_MAX - 1;
+        DevCheat.apply(dev, DevCheat.TOKEN_10K);
+        check("Cap token dihormati", dev.token == DevCheat.TOKEN_MAX);
+        Profile xpDev = Profile.newCharacter("XpDev", 0, 1, 2, 3, 2);
+        DevCheat.apply(xpDev, DevCheat.XP_1000);
+        check("Cheat +1.000 XP naik level benar", xpDev.level == 5 && xpDev.xp == 230);
+        DevCheat.apply(xpDev, DevCheat.LEVEL_UP);
+        check("Cheat naik 1 level", xpDev.level == 6 && xpDev.xp == 0);
+        DevCheat.apply(xpDev, DevCheat.LEVEL_MAX_CHEAT);
+        check("Cheat level maksimum berhenti di cap", xpDev.level == 50 && xpDev.xp == 0
+                && xpDev.hp == xpDev.maxHp() && xpDev.cp == xpDev.maxCp());
+        String maxMsg = DevCheat.apply(xpDev, DevCheat.LEVEL_UP);
+        check("Naik level di cap ditolak aman", xpDev.level == 50 && maxMsg.contains("maksimum"));
+        xpDev.hp = 1; xpDev.cp = 0;
+        DevCheat.apply(xpDev, DevCheat.RESTORE);
+        check("Pulihkan HP/CP penuh tidak melebihi maks",
+                xpDev.hp == xpDev.maxHp() && xpDev.cp == xpDev.maxCp());
+        Profile itemDev = Profile.newCharacter("ItemDev", 0, 1, 2, 3, 3);
+        int pot0 = itemDev.itemCount(0), pot2 = itemDev.itemCount(2);
+        DevCheat.apply(itemDev, DevCheat.POTIONS);
+        check("Ramuan +10 tiap jenis", itemDev.itemCount(0) == pot0 + 10
+                && itemDev.itemCount(1) == 10 && itemDev.itemCount(2) == pot2 + 10
+                && itemDev.itemCount(3) == 10);
+        itemDev.inventory.put(0, DevCheat.ITEM_MAX);
+        DevCheat.apply(itemDev, DevCheat.POTIONS);
+        check("Cap jumlah item dihormati", itemDev.itemCount(0) == DevCheat.ITEM_MAX);
+        DevCheat.apply(itemDev, DevCheat.ALL_SKILLS);
+        boolean skillsOk = true;
+        for (int i = 0; i < 4; i++) skillsOk &= itemDev.skillLevel(itemDev.element * 4 + i) == 5;
+        for (int id = 20; id < 32; id++) skillsOk &= itemDev.skillLevel(id) == 5;
+        check("Semua jurus elemen sendiri+umum Lv.5, elemen lain tertutup",
+                skillsOk && itemDev.skillLevel(0) == 0 && itemDev.battleSkills().length == 8);
+        DevCheat.apply(itemDev, DevCheat.PETS_MAX);
+        check("Semua hewan terbuka, pendamping Lv.50",
+                itemDev.petsOwned == 63 && itemDev.petId >= 0 && itemDev.petLevel == 50);
+        String clanMsg = DevCheat.apply(itemDev, DevCheat.CLAN_CONTRIB);
+        check("Kontribusi klan tanpa klan ditolak", itemDev.clanContribution == 0
+                && clanMsg.contains("Belum bergabung"));
+        itemDev.clanId = 0;
+        DevCheat.apply(itemDev, DevCheat.CLAN_CONTRIB);
+        check("Kontribusi klan +500", itemDev.clanContribution == 500);
+        DevCheat.apply(itemDev, DevCheat.ALL_MISSIONS);
+        check("Semua misi selesai 40/40", itemDev.missionsCompletedCount() == 40
+                && itemDev.missionUnlocked(39));
+        DevCheat.apply(itemDev, DevCheat.FORGE_MAX_CHEAT);
+        DevCheat.apply(itemDev, DevCheat.BEST_GEAR);
+        boolean gearOk = itemDev.forgeWeapon == 10 && itemDev.forgeArmor == 10;
+        for (int slot = 0; slot < 6; slot++)
+            gearOk &= itemDev.equipped[slot] == 13 + slot * 4
+                    && itemDev.itemCount(itemDev.equipped[slot]) >= 1;
+        check("Pandai besi maks + perlengkapan terbaik dipakai", gearOk);
+        DevCheat.apply(itemDev, DevCheat.ARENA_1000);
+        check("Poin arena +1.000", itemDev.arenaPoints == 1000
+                && GameData.arenaRank(itemDev.arenaPoints).equals("Legenda Desa"));
+        check("Penanda DEV terpasang setelah cheat", dev.devUsed && itemDev.devUsed);
+        check("Cheat tidak mengubah slot lain",
+                devOther.gold == otherGold && devOther.level == otherLevel && !devOther.devUsed);
+        Profile unknownDev = Profile.newCharacter("Aman", 0, 1, 2, 3, 4);
+        String unknownMsg = DevCheat.apply(unknownDev, 999);
+        check("Cheat tidak dikenal tidak mengubah apa pun",
+                unknownDev.gold == 300 && !unknownDev.devUsed && unknownMsg.contains("tidak dikenal"));
+        // Save: penanda DEV bolak-balik, save lama tanpa kolom dev tetap termuat.
+        Profile devRound = SaveCodec.decode(SaveCodec.encode(itemDev));
+        check("Penanda DEV tersimpan di save", devRound.devUsed && devRound.gold == itemDev.gold);
+        String oldSave = SaveCodec.encode(devOther);
+        int devLine = oldSave.indexOf("dev=");
+        String bodyOld = oldSave.substring(0, devLine)
+                + oldSave.substring(oldSave.indexOf('\n', devLine) + 1);
+        bodyOld = bodyOld.substring(0, bodyOld.lastIndexOf("checksum="));
+        String oldFormat = bodyOld + "checksum=" + SaveCodec.checksum(bodyOld) + "\n";
+        Profile oldLoaded = SaveCodec.decode(oldFormat);
+        check("Save format lama (tanpa kolom dev) tetap termuat",
+                !oldLoaded.devUsed && oldLoaded.name.equals(devOther.name)
+                        && oldLoaded.gold == devOther.gold);
 
         System.out.println();
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");

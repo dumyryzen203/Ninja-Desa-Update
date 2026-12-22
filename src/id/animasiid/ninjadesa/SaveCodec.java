@@ -28,6 +28,7 @@ public final class SaveCodec {
         put(b, "clanMissions", p.clanMissionWins); put(b, "clanArena", p.clanArenaWins);
         put(b, "clanPets", p.clanPetsCaught); put(b, "clanDonated", p.clanGoldDonated);
         put(b, "clanClaimed", p.clanClaimedTasks);
+        put(b, "dev", p.devUsed ? 1 : 0);
         StringBuilder eq = new StringBuilder();
         for (int i = 0; i < 6; i++) { if (i > 0) eq.append(','); eq.append(p.equipped[i]); }
         put(b, "equipped", eq.toString());
@@ -107,6 +108,8 @@ public final class SaveCodec {
         p.clanPetsCaught = optRange(kv, "clanPets", 0, 100000);
         p.clanGoldDonated = optRange(kv, "clanDonated", 0, 100000000);
         p.clanClaimedTasks = optRange(kv, "clanClaimed", 0, (1 << Clan.TASKS.length) - 1);
+        // Penanda cheat developer (v1.3.0) opsional: save lama tetap terbaca.
+        p.devUsed = kv.containsKey("dev") && range(num(kv, "dev"), 0, 1) == 1;
         if (p.clanId < 0) {
             p.clanContribution = 0; p.clanMissionWins = 0; p.clanArenaWins = 0;
             p.clanPetsCaught = 0; p.clanGoldDonated = 0; p.clanClaimedTasks = 0;

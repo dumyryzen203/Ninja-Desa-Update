@@ -26,6 +26,9 @@ public final class Profile {
     public int clanId = -1, clanContribution = 0;
     public int clanMissionWins = 0, clanArenaWins = 0, clanPetsCaught = 0;
     public int clanGoldDonated = 0, clanClaimedTasks = 0;
+    // Penanda karakter pernah memakai menu developer/cheat (v1.3.0).
+    // Hanya ditampilkan di menu developer, tidak dikirim ke lawan PvP.
+    public boolean devUsed = false;
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
