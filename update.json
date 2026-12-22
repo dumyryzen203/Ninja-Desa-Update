@@ -1,17 +1,20 @@
 {
-  "versionCode": 11,
-  "versionName": "2.4.1",
-  "notes": "Perbaikan tampilan desa: tulisan tidak keluar objek, tanpa tombol Sembuh/Tas kiri, gerigi Pengaturan kanan bawah, pil event pendek kiri atas, HP & CP otomatis pulih penuh setelah pertempuran.",
-  "apkSha256": "689875a2e1611f029b91a6be200574aa8c99fe9c99cf6d4962c44d1510281616",
-  "apkSize": 20910968,
+  "versionCode": 12,
+  "versionName": "2.5.0",
+  "notes": "Grafik Low/Medium/High (Medium bawaan, lebih ringan), hewan bisa dibeli di Toko tab Hewan dan dibawa bertarung, emas/token jadi pil ikon, Atur Jurus samping dihapus (tombol Jurus bawah), perlengkapan & jurus sampai Lv.100 (jurus Lv.10, pandai besi +30).",
+  "apkSha256": "e66553be1c1727e0d9e5348b71698f983d1de67c6010fc26ebc4dd9380386077",
+  "apkSize": 22535589,
   "patches": [
     {
-      "fromVersionCode": 10,
+      "fromVersionCode": 11,
       "files": [
-        "patch-10-ke-11.gz.b64"
+        "patch-11-ke-12.gz.b64.000",
+        "patch-11-ke-12.gz.b64.001",
+        "patch-11-ke-12.gz.b64.002",
+        "patch-11-ke-12.gz.b64.003"
       ],
-      "sha256": "a772b7c0c214f7b96e16f6ca04c57f347124bba189fc5036b3bf2073952e6481",
-      "downloadBytes": 176656
+      "sha256": "f6ab070d0fc6aecf87798567cdf62c0e1808ff9c36fa6085cdb70e7cafc70184",
+      "downloadBytes": 2339152
     }
   ],
   "full": {
@@ -54,9 +57,12 @@
       "NinjaDesa.apk.gz.b64.035",
       "NinjaDesa.apk.gz.b64.036",
       "NinjaDesa.apk.gz.b64.037",
-      "NinjaDesa.apk.gz.b64.038"
+      "NinjaDesa.apk.gz.b64.038",
+      "NinjaDesa.apk.gz.b64.039",
+      "NinjaDesa.apk.gz.b64.040",
+      "NinjaDesa.apk.gz.b64.041"
     ],
-    "sha256": "a10630cddeae8e16263f01c39287dd2e3ff4bac66c1799a2ce93ef9105e49a46",
-    "downloadBytes": 27079568
+    "sha256": "6fcf3cf684c302c092c474a860b430e3467e9a1e907f93b0856002535cca28d3",
+    "downloadBytes": 29233328
   }
 }
