@@ -39,44 +39,71 @@ public final class CatalogArt {
         {0xFFCFD8DC, 0xFFD7B98A, 0xFF81D4FA, 0xFFFFD54F,
          0xFFAED581, 0xFF4FC3F7, 0xFF8D5A2B, 0xFF6D4C41,
          0xFFECEFF1, 0xFFB0BEC5, 0xFF78909C, 0xFF66BB6A,
-         0xFF9CCC65, 0xFFBCAAA4, 0xFF43A047, 0xFF8E6BC8},
+         0xFF9CCC65, 0xFFBCAAA4, 0xFF43A047, 0xFF8E6BC8,
+         // v2.1.0: kunai chunin, katana jounin, sabit anbu, tongkat kage,
+         // pedang petir, busur bulan, kapak gerbang, pedang lima warna,
+         // kunai daun misi, shuriken sungai, kipas lentera, tombak bintang.
+         0xFF2E7D32, 0xFF1565C0, 0xFF263238, 0xFFFFF8E1,
+         0xFFFFD54F, 0xFFECEFF1, 0xFF6D4C41, 0xFFAD1457,
+         0xFF66BB6A, 0xFF29B6F6, 0xFFFFB74D, 0xFF7E57C2},
         // Pakaian: latihan, rompi hijau, jubah festival, jubah kepala,
         // sakura, sungai, lentera, kabut, armor bambu, bara, petir, lima warna.
         {0xFF90A4AE, 0xFF2E7D32, 0xFFAD1457, 0xFF6A1B9A,
          0xFFF48FB1, 0xFF1565C0, 0xFFEF6C00, 0xFF7E7AA8,
-         0xFF558B2F, 0xFF263238, 0xFFF9A825, 0xFF37474F},
+         0xFF558B2F, 0xFF263238, 0xFFF9A825, 0xFF37474F,
+         // v2.1.0: rompi chunin, jubah jounin, jubah anbu, jubah kage,
+         // armor kabut, jubah badai, mantel terakhir, rompi jalan,
+         // jubah arus, mantel kabut, jubah bintang.
+         0xFF43A047, 0xFF0D47A1, 0xFF212121, 0xFFFFF3D6,
+         0xFF78909C, 0xFF00695C, 0xFF4A148C, 0xFF8D5A2B,
+         0xFF0277BD, 0xFF5E35B1, 0xFF283593},
         // Ikat kepala
         {0xFFBCAAA4, 0xFF1565C0, 0xFFC62828, 0xFFFFD54F,
-         0xFFF48FB1, 0xFF29B6F6, 0xFFFB8C00, 0xFF66BB6A},
+         0xFFF48FB1, 0xFF29B6F6, 0xFFFB8C00, 0xFF66BB6A,
+         0xFF8E6BC8, 0xFFFFC107},
         // Sarung tangan
         {0xFFD7CCC8, 0xFF8D5A2B, 0xFF78909C, 0xFFF9A825,
-         0xFFE65100, 0xFFB3E5FC, 0xFF546E7A, 0xFF6A1B9A},
+         0xFFE65100, 0xFFB3E5FC, 0xFF546E7A, 0xFF6A1B9A,
+         0xFF795548, 0xFFFFD54F},
         // Sepatu
         {0xFFA1887F, 0xFF42A5F5, 0xFF37474F, 0xFF66BB6A,
-         0xFFF48FB1, 0xFF1E88E5, 0xFFFB8C00, 0xFF00ACC1},
+         0xFFF48FB1, 0xFF1E88E5, 0xFFFB8C00, 0xFF00ACC1,
+         0xFF5E35B1},
         // Jimat
         {0xFF66BB6A, 0xFF29B6F6, 0xFF8D6E63, 0xFFAB47BC,
-         0xFFF48FB1, 0xFFFFB74D, 0xFF4FC3F7, 0xFF8E6BC8},
+         0xFFF48FB1, 0xFFFFB74D, 0xFF4FC3F7, 0xFF8E6BC8,
+         // v2.1.0: jimat chunin/jounin/anbu/kage + naga danau
+         0xFF43A047, 0xFFCFD8DC, 0xFF263238, 0xFFFFD54F, 0xFF00838F},
         // Ramuan (slot -1 -> indeks 6)
-        {0xFFE53935, 0xFFB71C1C, 0xFF1E88E5, 0xFFFFA726},
+        {0xFFE53935, 0xFFB71C1C, 0xFF1E88E5, 0xFFFFA726, 0xFFAD1457, 0xFF4527A0},
     };
     private static final int[][] SECONDARY = {
         {0xFF5D4037, 0xFF2E7D32, 0xFF01579B, 0xFF6A1B9A,
          0xFF558B2F, 0xFF01579B, 0xFFFFB74D, 0xFF43A047,
          0xFF6A1B9A, 0xFF37474F, 0xFF263238, 0xFFFFD54F,
-         0xFF33691E, 0xFF5D4037, 0xFFFFD54F, 0xFFFFD54F},
+         0xFF33691E, 0xFF5D4037, 0xFFFFD54F, 0xFFFFD54F,
+         0xFFFFD54F, 0xFFCFD8DC, 0xFFCE93D8, 0xFFFFC107,
+         0xFF263238, 0xFF7E57C2, 0xFFFFD54F, 0xFF29B6F6,
+         0xFFFFFFFF, 0xFFFFECB3, 0xFFC62828, 0xFFFFD54F},
         {0xFFECEFF1, 0xFFA5D6A7, 0xFFFFD54F, 0xFFFFD54F,
          0xFFFFFFFF, 0xFFB3E5FC, 0xFFFFECB3, 0xFFD1C4E9,
-         0xFFDCE775, 0xFFE65100, 0xFF263238, 0xFFFFD54F},
+         0xFFDCE775, 0xFFE65100, 0xFF263238, 0xFFFFD54F,
+         0xFFFFD54F, 0xFFCFD8DC, 0xFFCE93D8, 0xFFFFC107,
+         0xFFECEFF1, 0xFF80CBC4, 0xFFFFD54F, 0xFFD7CCC8,
+         0xFFB3E5FC, 0xFFD1C4E9, 0xFFFFD54F},
         {0xFF8D6E63, 0xFFBBDEFB, 0xFFFFCDD2, 0xFF8D6E00,
-         0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFECB3, 0xFFFFD54F},
+         0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFECB3, 0xFFFFD54F,
+         0xFFFFD54F, 0xFF6A1B9A},
         {0xFF8D6E63, 0xFF5D4037, 0xFF37474F, 0xFF263238,
-         0xFFFFD54F, 0xFFFFFFFF, 0xFFCFD8DC, 0xFFFFD54F},
+         0xFFFFD54F, 0xFFFFFFFF, 0xFFCFD8DC, 0xFFFFD54F,
+         0xFFBCAAA4, 0xFF263238},
         {0xFF6D4C41, 0xFFFFFFFF, 0xFF263238, 0xFFFFFFFF,
-         0xFFFFFFFF, 0xFFB3E5FC, 0xFFFFECB3, 0xFFB2EBF2},
+         0xFFFFFFFF, 0xFFB3E5FC, 0xFFFFECB3, 0xFFB2EBF2,
+         0xFFFFD54F},
         {0xFFC8E6C9, 0xFFB3E5FC, 0xFFD7CCC8, 0xFFF3E5F5,
-         0xFFFFFFFF, 0xFFFFECB3, 0xFFE1F5FE, 0xFFFFD54F},
-        {0xFFFFCDD2, 0xFFFF8A80, 0xFFBBDEFB, 0xFFFFECB3},
+         0xFFFFFFFF, 0xFFFFECB3, 0xFFE1F5FE, 0xFFFFD54F,
+         0xFFFFECB3, 0xFF1565C0, 0xFFCE93D8, 0xFF6A1B9A, 0xFFB2EBF2},
+        {0xFFFFCDD2, 0xFFFF8A80, 0xFFBBDEFB, 0xFFFFECB3, 0xFFF8BBD0, 0xFFD1C4E9},
     };
 
     private static int slotIndex(int slot) { return slot < 0 ? 6 : Math.min(5, slot); }
@@ -96,6 +123,7 @@ public final class CatalogArt {
     public static final String[] RARITY_NAMES = {"Biasa", "Bagus", "Langka", "Legenda"};
 
     public static int rarity(GameData.Item it) {
+        if (it.exclusive) return 3; // hadiah eksklusif selalu Legenda
         if (it.tokenPrice >= 18 || it.price >= 4500) return 3;
         if (it.tokenPrice > 0 || it.price >= 1600) return 2;
         if (it.price >= 650) return 1;
@@ -104,6 +132,14 @@ public final class CatalogArt {
 
     /** Level saran tampil di kartu (bukan syarat pakai). */
     public static int itemLevel(GameData.Item it) {
+        if (it.id >= 70) {
+            // v2.1.0: hadiah ujian/misi + perlengkapan Lv.55-100.
+            int[] lv = {20, 40, 80, 100, 20, 40, 80, 100, 20, 40, 80, 100,
+                    55, 65, 80, 95, 55, 70, 90, 60, 62, 66, 68, 85, 88,
+                    1, 1, 10, 30, 55, 80, 10, 30, 55, 80};
+            int i = it.id - 70;
+            return i < lv.length ? lv[i] : 100;
+        }
         if (it.consumable()) return 1;
         int v = variantOf(it);
         if (it.slot == 0) {
@@ -134,12 +170,18 @@ public final class CatalogArt {
         "Cakaran Tiga Garis", "Ayunan Rantai Jangkar", "Kibasan Pusaran Kipas",
         "Tusukan Tombak Lurus", "Belahan Kapak Mengguncang", "Tarian Pedang Kembar",
         "Semburan Naga Awan",
+        // v2.1.0 senjata eksklusif ujian + tingkat tinggi + misi
+        "Lempar Kunai Lencana", "Tebasan Katana Komandan", "Sabitan Bayangan Sunyi",
+        "Hantaman Segel Lima Warna", "Tebasan Kilat Puncak", "Panah Bulan Purnama",
+        "Belahan Gerbang Terakhir", "Tarian Lima Warna", "Lempar Kunai Daun",
+        "Shuriken Arus Kembali", "Kibasan Lentera Misi", "Tusukan Bintang Jatuh",
     };
     /** Cara gerak animasi senjata: 0 lempar-kembali, 1 ayun, 2 tusuk,
      *  3 hantam, 4 panah, 5 sabit, 6 cakar, 7 rantai, 8 kibas,
      *  9 belah, 10 kembar, 11 semburan. */
     public static final int[] WEAPON_ANIM_MOTION = {
         0, 1, 1, 1, 0, 2, 3, 4, 5, 6, 7, 8, 2, 9, 10, 11,
+        0, 1, 5, 3, 1, 4, 9, 10, 0, 0, 8, 2,
     };
 
     public static boolean isWeapon(int itemId) {
@@ -180,6 +222,10 @@ public final class CatalogArt {
         "Cahaya Napas Pemulihan", "Pukulan Beruntun Cepat", "Ledakan Segel Besar",
         "Jejak Langkah Ringan", "Perisai Tubuh Baja", "Aura Alam Berdaun",
         "Kubah Aura Penjaga", "Penghalang Gulungan Terbuka", "Mata Fokus Alam",
+        // Eksklusif ujian Hard 32..35 + misi Hard 36..37
+        "Cincin Daun Ujian Berputar", "Rantai Bayangan Mengikat",
+        "Sembilan Klon Menyerbu", "Segel Lima Elemen Meledak",
+        "Gulungan Badai Menyapu", "Cakar Gerhana Beracun",
     };
     /** Motif animasi jurus: 0 semburan, 1 lingkaran, 2 hujan, 3 panggilan,
      *  4 bilah, 5 duri, 6 gelombang, 7 rantai, 8 badai, 9 dinding,
@@ -189,6 +235,7 @@ public final class CatalogArt {
     public static final int[] SKILL_MOTIF = {
         0, 1, 2, 3, 4, 5, 6, 3, 14, 7, 8, 3, 18, 9, 10, 3,
         11, 12, 13, 3, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+        26, 27, 28, 29, 30, 31,
     };
 
     /** Id animasi jurus unik (1000+id); -1 bila jurus tidak dikenal. */

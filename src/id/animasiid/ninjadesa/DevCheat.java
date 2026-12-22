@@ -19,12 +19,12 @@ public final class DevCheat {
     public static final int GOLD_MAX = 100_000_000;
     public static final int TOKEN_MAX = 10_000_000;
     public static final int ITEM_MAX = 9_999;
-    public static final int LEVEL_MAX = 50;
-    public static final int PET_LEVEL_MAX = 50;
+    public static final int LEVEL_MAX = Profile.MAX_LEVEL;
+    public static final int PET_LEVEL_MAX = Profile.MAX_LEVEL;
     public static final int SKILL_MAX = 5;
     public static final int CLAN_CONTRIB_MAX = 1_000_000;
     public static final int ARENA_MAX = 1_000_000;
-    public static final int FORGE_MAX = 10;
+    public static final int FORGE_MAX = 20;
 
     // ID cheat yang dipakai tombol UI (cheat:<id>).
     public static final int GOLD_10K = 1, GOLD_100K = 2, GOLD_1M = 3;
@@ -34,6 +34,7 @@ public final class DevCheat {
     public static final int PETS_MAX = 12, CLAN_CONTRIB = 13;
     public static final int ALL_MISSIONS = 14, FORGE_MAX_CHEAT = 15;
     public static final int BEST_GEAR = 16, ARENA_1000 = 17;
+    public static final int PASS_EXAM = 18, RANK_KAGE = 19;
 
     /** Format angka Indonesia: 100000 -> "100.000". */
     public static String fmt(long v) {
@@ -66,14 +67,46 @@ public final class DevCheat {
         return p.addXp(Math.max(0, amount));
     }
 
-    /** Naik tepat 1 level (XP sisa menjadi 0). false bila sudah maksimum. */
+    /**
+     * Naik tepat 1 level. false bila sudah Lv.100 atau tertahan gerbang
+     * ujian (cheat level biasa tetap menghormati gerbang).
+     */
     public static boolean levelUpOne(Profile p) {
-        if (p.level >= LEVEL_MAX) return false;
+        if (p.level >= LEVEL_MAX || p.xpGated()) return false;
+        int before = p.level;
         p.addXp(p.xpForNext() - p.xp);
-        return true;
+        return p.level > before;
     }
 
+    /**
+     * Level maksimum yang diizinkan gerbang saat ini: Lv.100 hanya bila
+     * pangkat sudah Anbu/Kage; sebelum lulus ujian, berhenti tepat di
+     * gerbang (20/40/80) dengan XP penuh.
+     */
     public static void levelMax(Profile p) {
+        p.level = p.xpCapLevel();
+        p.xp = p.level >= LEVEL_MAX ? 0 : p.xpForNext();
+        p.hp = p.maxHp();
+        p.cp = p.maxCp();
+    }
+
+    /**
+     * Cheat khusus tes: lulus ujian berikutnya tanpa bertarung dan tanpa
+     * hadiah eksklusif (hadiah tetap harus diambil lewat ujian sungguhan).
+     * Level dinaikkan ke gerbang bila belum sampai. false bila sudah Kage.
+     */
+    public static boolean passNextExam(Profile p) {
+        if (p.rankTier >= 4) return false;
+        int gate = p.nextExamGate();
+        if (p.level < gate) { p.level = gate; p.xp = p.xpForNext(); }
+        boolean ok = p.passExam(p.rankTier);
+        if (ok) { p.hp = p.maxHp(); p.cp = p.maxCp(); }
+        return ok;
+    }
+
+    /** Cheat khusus tes: langsung pangkat Kage Lv.100 (tanpa hadiah eksklusif). */
+    public static void rankKage(Profile p) {
+        p.rankTier = 4;
         p.level = LEVEL_MAX;
         p.xp = 0;
         p.hp = p.maxHp();
@@ -85,9 +118,9 @@ public final class DevCheat {
         p.cp = p.maxCp();
     }
 
-    /** +10 untuk tiap ramuan habis pakai (item 0..3), dibatasi cap tas. */
+    /** +10 untuk tiap ramuan habis pakai, dibatasi cap tas. */
     public static void addPotions(Profile p, int each) {
-        for (int id = 0; id <= 3; id++) {
+        for (int id : new int[]{0, 1, 2, 3, 95, 96}) {
             int v = cappedAdd(p.itemCount(id), each, ITEM_MAX);
             if (v <= 0) p.inventory.remove(id); else p.inventory.put(id, v);
         }
@@ -107,6 +140,10 @@ public final class DevCheat {
         for (int id = 20; id < 32; id++) {
             p.skills.put(id, SKILL_MAX);
             n++;
+        }
+        // Developer juga boleh menguji jurus eksklusif hadiah ujian/misi.
+        for (GameData.Skill s : GameData.SKILLS) {
+            if (s.exclusive) { p.skills.put(s.id, SKILL_MAX); n++; }
         }
         return n;
     }
@@ -128,9 +165,9 @@ public final class DevCheat {
     }
 
     /**
-     * Tandai semua 40 misi selesai. Aman: misi yang sudah selesai tetap
-     * bisa dimainkan ulang, urutan buka misi hanya bergantung bitmask ini,
-     * dan tugas klan memakai penghitung terpisah.
+     * Tandai semua 40 misi selesai. TIDAK melewati ujian pangkat dan tidak
+     * memberi hadiah eksklusif: gerbang 20/40/80 tetap berlaku sampai
+     * ujian diluluskan (atau cheat Lulus Ujian Berikutnya dipakai).
      */
     public static void completeAllMissions(Profile p) {
         p.missionsDone = (1L << 40) - 1;
@@ -189,17 +226,31 @@ public final class DevCheat {
             case XP_1000: {
                 int ups = addXp(p, 1_000);
                 msg = "XP +" + fmt(1_000) + (ups > 0 ? ", naik " + ups + " level" : "")
-                        + ". Sekarang Lv." + p.level + " (XP " + fmt(p.xp) + ").";
+                        + ". Sekarang Lv." + p.level + " (XP " + fmt(p.xp) + ")."
+                        + (p.xpGated() ? " " + p.gateMessage() + "." : "");
                 break;
             }
             case LEVEL_UP:
+                if (p.xpGated()) return "Tertahan gerbang: " + p.gateMessage()
+                        + ". Pakai cheat Lulus Ujian Berikutnya untuk tes.";
                 if (!levelUpOne(p)) return "Sudah level maksimum (" + LEVEL_MAX + ").";
                 msg = "Naik 1 level. Sekarang Lv." + p.level + ".";
                 break;
             case LEVEL_MAX_CHEAT:
                 levelMax(p);
-                msg = "Level maksimum. Sekarang Lv." + p.level
-                        + ", HP " + fmt(p.hp) + ", CP " + fmt(p.cp) + ".";
+                msg = "Level maksimum gerbang saat ini. Sekarang Lv." + p.level
+                        + " pangkat " + p.rankName()
+                        + ", HP " + fmt(p.hp) + ", CP " + fmt(p.cp) + "."
+                        + (p.xpGated() ? " " + p.gateMessage() + "." : "");
+                break;
+            case PASS_EXAM:
+                if (!passNextExam(p)) return "Sudah pangkat Kage, tidak ada ujian berikutnya.";
+                msg = "Lulus ujian (cheat tes, tanpa hadiah eksklusif). Sekarang pangkat "
+                        + p.rankName() + " Lv." + p.level + ".";
+                break;
+            case RANK_KAGE:
+                rankKage(p);
+                msg = "Pangkat Kage Lv." + p.level + " (cheat tes, tanpa hadiah eksklusif).";
                 break;
             case RESTORE:
                 restore(p);
@@ -231,8 +282,8 @@ public final class DevCheat {
                 break;
             case ALL_MISSIONS:
                 completeAllMissions(p);
-                msg = "Semua misi selesai: " + p.missionsCompletedCount() + "/40. Gelar: "
-                        + p.rankTitle() + ".";
+                msg = "Semua misi selesai: " + p.missionsCompletedCount() + "/40. Pangkat tetap "
+                        + p.rankTitle() + " (ujian tidak dilewati cheat ini).";
                 break;
             case FORGE_MAX_CHEAT:
                 forgeMax(p);

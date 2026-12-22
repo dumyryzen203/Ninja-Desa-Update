@@ -165,8 +165,15 @@ public class MainActivity extends Activity {
 
         // Pertarungan
         Battle battle;
-        int battleMode = 0; // 0 misi, 1 arena, 2 latihan, 3 pvp
+        int battleMode = 0; // 0 misi, 1 arena, 2 latihan, 3 pvp, 4 ujian pangkat
         GameData.Mission curMission;
+        int curDifficulty = Exam.EASY; // mode misi/ujian yang sedang berjalan
+        int curExam = -1, curEffLevel = 1;
+        // Pilihan mode sebelum misi/ujian (panel "mode").
+        int pendingMissionId = -1, pendingExam = -1;
+        // Hadiah hasil pertarungan untuk ditampilkan bergambar.
+        final java.util.List<Integer> resultItemIds = new ArrayList<>();
+        int resultSkillId = -1, resultToken = 0;
         int selActionType = Battle.ACT_ATTACK, selActionArg = -1;
         String battleNote = "";
         boolean resultDone = false, capturedPet = false;
@@ -557,10 +564,26 @@ public class MainActivity extends Activity {
             if (id.equals("scrollUp")) { panelScroll = Math.max(0, panelScroll - 320); return; }
             if (id.equals("scrollDown")) { panelScroll += 320; return; }
             if (id.startsWith("mission:")) {
-                int mid = Integer.parseInt(id.substring(8));
-                startMission(GameData.MISSIONS.get(mid));
+                // Pilih Easy/Hard dulu sebelum misi dimulai.
+                pendingMissionId = Integer.parseInt(id.substring(8));
+                pendingExam = -1;
+                panel = "mode"; panelScroll = 0;
                 return;
             }
+            if (id.startsWith("exam:")) {
+                pendingExam = Integer.parseInt(id.substring(5));
+                pendingMissionId = -1;
+                panel = "mode"; panelScroll = 0;
+                return;
+            }
+            if (id.startsWith("startMode:")) {
+                int diff = Integer.parseInt(id.substring(10));
+                if (pendingExam >= 0) startExam(pendingExam, diff);
+                else if (pendingMissionId >= 0)
+                    startMission(GameData.MISSIONS.get(pendingMissionId), diff);
+                return;
+            }
+            if (id.equals("backMisi")) { openPanel("misi"); return; }
             if (id.startsWith("skillDetail:")) {
                 panel = "jurus"; panelArg = Integer.parseInt(id.substring(12)); panelScroll = 0;
                 return;
@@ -571,7 +594,8 @@ public class MainActivity extends Activity {
                     saveCurrent(); Sound.sfx(6);
                     toast(s.name + " sekarang level " + profile.skillLevel(panelArg) + ".");
                 } else {
-                    toast(profile.level < s.unlockLevel ? "Butuh level " + s.unlockLevel + "." :
+                    toast(s.exclusive ? "Jurus eksklusif: hanya dari hadiah ujian/misi Hard."
+                            : profile.level < s.unlockLevel ? "Butuh level " + s.unlockLevel + "." :
                             profile.skillLevel(panelArg) >= 5 ? "Sudah level maksimum." : "Emas tidak cukup.");
                 }
                 return;
@@ -633,7 +657,7 @@ public class MainActivity extends Activity {
                 boolean weapon = id.endsWith("weapon");
                 int cur = weapon ? profile.forgeWeapon : profile.forgeArmor;
                 int cost = 200 + cur * 180;
-                if (cur >= 10) toast("Sudah tingkat maksimum.");
+                if (cur >= DevCheat.FORGE_MAX) toast("Sudah tingkat maksimum.");
                 else if (profile.gold < cost) toast("Emas tidak cukup (" + cost + ").");
                 else {
                     profile.gold -= cost;
@@ -848,13 +872,37 @@ public class MainActivity extends Activity {
         }
 
         // ---------- Pertarungan PvE ----------
-        void startMission(GameData.Mission m) {
+        void startMission(GameData.Mission m, int difficulty) {
             if (!profile.missionUnlocked(m.id)) { toast("Selesaikan misi sebelumnya dulu."); return; }
             curMission = m;
+            curExam = -1;
+            curDifficulty = difficulty;
+            curEffLevel = Exam.effectiveMissionLevel(profile, m);
             battleMode = 0;
             Battle.Fighter me = Battle.fromProfile(profile, false);
-            battle = new Battle(me, Battle.enemyForMission(m), rng.nextLong(), true);
-            battle.lastLog = m.name + " — kalahkan " + m.enemy + "!";
+            battle = new Battle(me, Battle.enemyForMission(m, curEffLevel, difficulty),
+                    rng.nextLong(), true);
+            battle.lastLog = m.name + " [" + Exam.difficultyName(difficulty) + "] — kalahkan "
+                    + m.enemy + " Lv." + curEffLevel + "!";
+            beginBattleUi();
+        }
+
+        void startExam(int examIndex, int difficulty) {
+            Exam.Def d = Exam.def(examIndex);
+            if (d == null || !Exam.examUnlocked(profile, examIndex)) {
+                toast("Ujian belum terbuka. Capai Lv." + (d == null ? 20 : d.gateLevel) + " dulu.");
+                return;
+            }
+            curMission = null;
+            curExam = examIndex;
+            curDifficulty = difficulty;
+            curEffLevel = d.gateLevel;
+            battleMode = 4;
+            Battle.Fighter me = Battle.fromProfile(profile, false);
+            battle = new Battle(me, Battle.enemyForExam(examIndex, difficulty),
+                    rng.nextLong(), true);
+            battle.lastLog = "Ujian " + d.rank + " [" + Exam.difficultyName(difficulty)
+                    + "] — kalahkan " + d.bossName + "!";
             beginBattleUi();
         }
 
@@ -894,6 +942,9 @@ public class MainActivity extends Activity {
             resultDone = false;
             capturedPet = false;
             resultText = "";
+            resultItemIds.clear();
+            resultSkillId = -1;
+            resultToken = 0;
             battleNote = "";
             selActionType = Battle.ACT_ATTACK;
             selActionArg = -1;
@@ -988,7 +1039,7 @@ public class MainActivity extends Activity {
             Battle.Fighter me = battle.f[0];
             profile.hp = Math.max(0, me.hp);
             profile.cp = me.cp;
-            for (int id = 0; id < 4; id++) {
+            for (int id : new int[]{0, 1, 2, 3, 95, 96}) {
                 int inBattle = me.itemCount(id);
                 int inProfile = profile.itemCount(id);
                 if (inBattle < inProfile) profile.addItem(id, inBattle - inProfile);
@@ -1000,37 +1051,72 @@ public class MainActivity extends Activity {
             if (resultDone || battle == null) return;
             resultDone = true;
             StringBuilder r = new StringBuilder();
-            if (battleMode == 0 && curMission != null) {
+            if (battleMode == 4 && curExam >= 0) {
+                Exam.Def d = Exam.def(curExam);
                 if (battle.winner == 0) {
-                    boolean first = !profile.missionDone(curMission.id);
+                    int levelBefore = profile.level;
+                    Exam.Reward rw = Exam.applyExamReward(profile, curExam, curDifficulty);
+                    resultItemIds.addAll(rw.itemIds);
+                    resultSkillId = rw.skillId;
+                    resultToken = rw.token;
+                    Clan.record(profile, Clan.TASK_MISSION, 1);
+                    int petUps = profile.addPetXp(40 + curEffLevel * 4);
+                    if (rw.promoted)
+                        r.append("LULUS! Pangkatmu sekarang ").append(profile.rankName()).append(". ");
+                    else
+                        r.append("Ujian ").append(d.rank).append(" selesai lagi. ");
+                    r.append("Hadiah ").append(Exam.difficultyName(curDifficulty))
+                            .append(": ").append(rw.summary()).append(". ");
+                    if (profile.level > levelBefore)
+                        r.append("Naik level ke ").append(profile.level).append("! ");
+                    if (petUps > 0 && profile.petId >= 0)
+                        r.append(GameData.PETS[profile.petId].name).append(" naik level hewan! ");
+                    if (profile.xpGated()) r.append(profile.gateMessage()).append(".");
+                    Sound.sfx(4);
+                } else if (battle.winner == 2) {
+                    r.append("Kamu mundur dari ujian. Boleh dicoba lagi kapan saja, tanpa hukuman.");
+                } else {
+                    r.append("Belum lulus ujian ").append(d.rank)
+                            .append(". Sembuh gratis di Markas, perkuat perlengkapan, lalu coba lagi.");
+                    profile.hp = Math.max(1, profile.maxHp() / 4);
+                    Sound.sfx(5);
+                }
+            } else if (battleMode == 0 && curMission != null) {
+                if (battle.winner == 0) {
+                    boolean firstMode = curDifficulty == Exam.HARD
+                            ? (profile.missionHardDone & (1L << curMission.id)) == 0
+                            : (profile.missionEasyDone & (1L << curMission.id)) == 0;
                     profile.missionsDone |= (1L << curMission.id);
-                    int xp = curMission.xpReward() * (first ? 1 : 1) / (first ? 1 : 2);
-                    int gold = curMission.goldReward() / (first ? 1 : 2);
-                    int clanBonus = gold * Clan.missionGoldBonusPercent(profile) / 100;
-                    gold += clanBonus;
+                    int levelBefore = profile.level;
+                    Exam.Reward rw = Exam.applyMissionReward(profile, curMission,
+                            curDifficulty, curEffLevel, firstMode, rng);
+                    resultItemIds.addAll(rw.itemIds);
+                    resultSkillId = rw.skillId;
+                    resultToken = rw.token;
+                    int clanBonus = rw.gold * Clan.missionGoldBonusPercent(profile) / 100;
+                    if (clanBonus > 0) { profile.gold += clanBonus; rw.gold += clanBonus; }
                     Clan.record(profile, Clan.TASK_MISSION, 1);
                     if (capturedPet) Clan.record(profile, Clan.TASK_PET, 1);
-                    int token = first ? curMission.tokenReward() : 0;
-                    int ups = profile.addXp(xp);
-                    profile.gold += gold;
-                    profile.token += token;
-                    if (rng.nextInt(100) < 35) {
+                    // Ramuan acak hanya mode Hard; Easy hanya token+senjata+XP kecil.
+                    if (curDifficulty == Exam.HARD && rng.nextInt(100) < 35) {
                         int drop = rng.nextInt(3);
                         profile.addItem(drop, 1);
-                        r.append("Dapat ").append(GameData.item(drop).name).append(". ");
+                        resultItemIds.add(drop);
                     }
                     if (capturedPet && curMission.petId >= 0) {
                         profile.petsOwned |= (1 << curMission.petId);
                         if (profile.petId < 0) profile.petId = curMission.petId;
                         r.append(GameData.PETS[curMission.petId].name).append(" kini pendampingmu! ");
                     }
-                    int petUps = profile.addPetXp(30 + curMission.level * 4);
+                    int petUps = profile.addPetXp(30 + curEffLevel * 4);
                     if (petUps > 0 && profile.petId >= 0)
                         r.append(GameData.PETS[profile.petId].name).append(" naik level hewan! ");
                     if (clanBonus > 0) r.append("Bonus klan +").append(clanBonus).append(" emas. ");
-                    r.append("Menang! XP +").append(xp).append(", emas +").append(gold);
-                    if (token > 0) r.append(", token +").append(token);
-                    if (ups > 0) r.append(". Naik level ke ").append(profile.level).append("!");
+                    r.append("Menang [").append(Exam.difficultyName(curDifficulty))
+                            .append("]! ").append(rw.summary()).append(".");
+                    if (profile.level > levelBefore)
+                        r.append(" Naik level ke ").append(profile.level).append("!");
+                    if (profile.xpGated()) r.append(" ").append(profile.gateMessage()).append(".");
                     Sound.sfx(4);
                 } else if (battle.winner == 2) {
                     r.append("Kamu kabur. Progres tidak hilang.");
@@ -1043,13 +1129,19 @@ public class MainActivity extends Activity {
                 if (battle.winner == 0) {
                     Clan.record(profile, Clan.TASK_ARENA, 1);
                     int pts = 25 + rng.nextInt(16);
+                    int gold = 120 + profile.level * 6;
+                    int token = 3 + profile.level / 20;
                     profile.arenaPoints += pts;
-                    profile.gold += 120;
-                    profile.token += 3;
-                    profile.addPetXp(40);
-                    int ups = profile.addXp(60 + profile.level * 8);
-                    r.append("Menang arena! Poin +").append(pts).append(", emas +120, token +3.");
+                    profile.gold += gold;
+                    profile.token += token;
+                    resultToken = token;
+                    profile.addPetXp(40 + profile.level * 2);
+                    int ups = profile.addXp(60 + profile.level * 10);
+                    r.append("Menang arena! Poin +").append(pts)
+                            .append(", emas +").append(gold)
+                            .append(", token +").append(token).append(".");
                     if (ups > 0) r.append(" Naik level ke ").append(profile.level).append("!");
+                    if (profile.xpGated()) r.append(" ").append(profile.gateMessage()).append(".");
                     Sound.sfx(4);
                 } else if (battle.winner == 2) {
                     r.append("Kamu meninggalkan arena.");
@@ -2106,6 +2198,48 @@ public class MainActivity extends Activity {
                     line(c, x - r * 0.5f, y, x + r * 0.5f, y, ink, r * 0.16f);
                     line(c, x - r * 0.5f, y + r * 0.35f, x + r * 0.5f, y + r * 0.35f, ink, r * 0.16f);
                     break;
+                case 17: // Tarian Daun Ujian: cincin daun
+                    for (int i = 0; i < 6; i++) {
+                        double a = i * Math.PI / 3;
+                        drawGlyph(c, x + (float) Math.cos(a) * r * 0.62f,
+                                y + (float) Math.sin(a) * r * 0.62f, r * 0.34f, 4, 0xFF2E7D32);
+                    }
+                    textCenter(c, "🏅", x, y + r * 0.3f, r * 0.8f, 0xFF2E7D32, true);
+                    break;
+                case 18: // Rantai Bayangan: mata rantai
+                    for (int i = 0; i < 5; i++)
+                        strokeCircle(c, x + (i - 2) * r * 0.36f, y + (i % 2 == 0 ? -1 : 1) * r * 0.22f,
+                                r * 0.24f, 0xFF263238, r * 0.14f);
+                    break;
+                case 19: // Sembilan Klon: tiga topeng
+                    for (int i = -1; i <= 1; i++) {
+                        oval(c, x + i * r * 0.55f, y, r * 0.30f, r * 0.42f, 0xFFFFF3D6);
+                        oval(c, x + i * r * 0.55f - r * 0.11f, y - r * 0.12f, r * 0.07f, r * 0.11f, 0xFF263238);
+                        oval(c, x + i * r * 0.55f + r * 0.11f, y - r * 0.12f, r * 0.07f, r * 0.11f, 0xFF263238);
+                    }
+                    break;
+                case 20: // Segel Lima Elemen: lima titik elemen
+                    for (int i = 0; i < 5; i++) {
+                        double a = -Math.PI / 2 + i * 2 * Math.PI / 5;
+                        circle(c, x + (float) Math.cos(a) * r * 0.58f,
+                                y + (float) Math.sin(a) * r * 0.58f, r * 0.26f, Art.accent(i));
+                    }
+                    textCenter(c, "✸", x, y + r * 0.32f, r * 0.9f, 0xFF6A1B9A, true);
+                    break;
+                case 21: // Gulungan Badai: gulungan + garis badai
+                    roundRect(c, x - r * 0.85f, y - r * 0.8f, r * 0.55f, r * 1.6f, 0xFFFFF3D6);
+                    strokeRound(c, x - r * 0.85f, y - r * 0.8f, r * 0.55f, r * 1.6f, 0xFF0277BD, r * 0.12f);
+                    for (int i = 0; i < 3; i++)
+                        line(c, x - r * 0.1f, y + (i - 1) * r * 0.45f,
+                                x + r * 0.85f, y + (i - 1) * r * 0.45f - r * 0.18f, 0xFF0277BD, r * 0.18f);
+                    break;
+                case 22: // Cakar Gerhana: bulan + cakaran
+                    circle(c, x - r * 0.3f, y - r * 0.35f, r * 0.42f, 0xFFFFF8E1);
+                    circle(c, x - r * 0.12f, y - r * 0.48f, r * 0.36f, ink);
+                    for (int i = -1; i <= 1; i++)
+                        line(c, x - r * 0.7f, y + i * r * 0.34f, x + r * 0.8f,
+                                y + i * r * 0.34f + r * 0.3f, 0xFF558B2F, r * 0.16f);
+                    break;
                 default: // Fokus alam: mata + daun
                     oval(c, x, y, r * 0.9f, r * 0.55f, 0xFFFFFFFF);
                     circle(c, x, y, r * 0.34f, 0xFF2E7D32);
@@ -2203,6 +2337,19 @@ public class MainActivity extends Activity {
                 if (v == 8) for (int i = 0; i < 4; i++) // ruas bambu
                     line(c, cx - 28 * s, cy - 12 * s + i * 16 * s, cx + 28 * s,
                             cy - 12 * s + i * 16 * s, dark, 5 * s);
+                if (v >= 12) { // emblem pangkat/tingkat baju v2.1.0 di dada
+                    circle(c, cx, cy - 6 * s, 15 * s, 0xFFFFF3D6);
+                    strokeCircle(c, cx, cy - 6 * s, 15 * s, sec, 4 * s);
+                    textCenter(c, v < 16 ? "🏅" : "★", cx, cy + 1 * s, 17 * s, sec, true);
+                    if (v == 14) { // topeng bayangan Anbu
+                        oval(c, cx, cy + 34 * s, 13 * s, 17 * s, 0xFFFFF3D6);
+                        oval(c, cx - 5 * s, cy + 30 * s, 3.5f * s, 6 * s, 0xFF263238);
+                        oval(c, cx + 5 * s, cy + 30 * s, 3.5f * s, 6 * s, 0xFF263238);
+                    }
+                    if (v == 15) for (int i = 0; i < 5; i++) // jubah Kage lima elemen
+                        drawGlyph(c, cx - 40 * s + i * 20 * s, cy + 44 * s, 10 * s, i,
+                                Art.accent(i));
+                }
                 if (v == 11) for (int i = 0; i < 5; i++) // lima warna elemen
                     line(c, cx - 26 * s + i * 13 * s, cy + 46 * s, cx - 20 * s + i * 13 * s,
                             cy + 24 * s, Art.accent(i), 7 * s);
@@ -2303,7 +2450,7 @@ public class MainActivity extends Activity {
                 circle(c, cx + 2 * s, cy - 12 * s, 8 * s, 0xFFE53935);
                 line(c, cx + 8 * s, cy - 44 * s, cx + 44 * s, cy - 8 * s, 0xFF6D4C41, 5 * s);
                 line(c, cx + 20 * s, cy - 48 * s, cx + 50 * s, cy - 16 * s, 0xFF6D4C41, 5 * s);
-            } else if (v == 2) { // Pil chakra: mangkuk pil biru
+            } else if (v == 2 || v == 5) { // Pil chakra / Pil Chakra Agung
                 oval(c, cx, cy + 30 * s, 48 * s, 18 * s, 0xFF37474F);
                 oval(c, cx, cy + 20 * s, 48 * s, 16 * s, 0xFF546E7A);
                 for (int i = 0; i < 7; i++)
@@ -2311,7 +2458,7 @@ public class MainActivity extends Activity {
                             11 * s, i % 2 == 0 ? pri : sec);
                 textCenter(c, "✦", cx, cy - 30 * s, 30 * s, 0xFF29B6F6, true);
             } else { // Botol ramuan HP kecil/besar
-                float bw = v == 0 ? 30 * s : 40 * s, bh = v == 0 ? 62 * s : 80 * s;
+                float bw = v == 0 ? 30 * s : 44 * s, bh = v == 0 ? 62 * s : 92 * s;
                 roundRect(c, cx - 12 * s, cy - bh, 24 * s, 22 * s, 0xFF8D5A2B);
                 oval(c, cx, cy + 44 * s - bh / 2, bw, bh / 2, Art.shade(pri, -0.25f));
                 oval(c, cx, cy + 40 * s - bh / 2, bw * 0.86f, bh * 0.44f, pri);
@@ -2498,6 +2645,46 @@ public class MainActivity extends Activity {
                     }
                     circle(c, cx, cy + 40 * s, 9 * s, sec);
                     break;
+                case 16: case 17: case 18: case 19: case 20: case 21:
+                case 22: case 23: case 24: case 25: case 26: case 27: {
+                    // Senjata v2.1.0: siluet dasar + lencana/emblem khas
+                    // tiap varian (warna katalognya juga berbeda).
+                    int[] baseShape = {0, 1, 8, 6, 3, 7, 13, 14, 0, 4, 11, 12};
+                    drawWeaponArt(c, cx, cy, s, baseShape[v - 16], pri, sec);
+                    // Lencana pangkat/tingkat di pangkal senjata
+                    circle(c, cx - 34 * s, cy + 40 * s, 17 * s, 0xFFFFF3D6);
+                    strokeCircle(c, cx - 34 * s, cy + 40 * s, 17 * s, sec, 4 * s);
+                    textCenter(c, v < 20 ? "🏅" : "★", cx - 34 * s, cy + 47 * s,
+                            20 * s, sec, true);
+                    if (v == 18) { // topeng bayangan Anbu
+                        oval(c, cx + 34 * s, cy - 40 * s, 20 * s, 26 * s, 0xFFFFF3D6);
+                        oval(c, cx + 27 * s, cy - 46 * s, 5 * s, 8 * s, 0xFF263238);
+                        oval(c, cx + 41 * s, cy - 46 * s, 5 * s, 8 * s, 0xFF263238);
+                        line(c, cx + 26 * s, cy - 28 * s, cx + 42 * s, cy - 28 * s, 0xFF263238, 4 * s);
+                    } else if (v == 19 || v == 23) { // lima lambang elemen
+                        for (int i = 0; i < 5; i++)
+                            drawGlyph(c, cx - 40 * s + i * 20 * s, cy - 58 * s, 11 * s, i,
+                                    Art.accent(i));
+                    } else if (v == 20) { // kilat petir
+                        poly(c, 0xFFFFD600, cx + 30 * s, cy - 62 * s, cx + 12 * s, cy - 24 * s,
+                                cx + 28 * s, cy - 24 * s, cx + 16 * s, cy + 6 * s,
+                                cx + 46 * s, cy - 34 * s, cx + 30 * s, cy - 34 * s);
+                    } else if (v == 21) { // bulan purnama
+                        circle(c, cx + 40 * s, cy - 48 * s, 18 * s, 0xFFFFF8E1);
+                        circle(c, cx + 34 * s, cy - 54 * s, 5 * s, 0xFFD7CCC8);
+                        circle(c, cx + 46 * s, cy - 40 * s, 4 * s, 0xFFD7CCC8);
+                    } else if (v == 24) { // daun misi
+                        drawGlyph(c, cx + 36 * s, cy - 40 * s, 20 * s, 4, 0xFF2E7D32);
+                    } else if (v == 26) { // lentera misi
+                        oval(c, cx + 40 * s, cy - 44 * s, 15 * s, 19 * s, 0xFFFFB74D);
+                        oval(c, cx + 40 * s, cy - 44 * s, 8 * s, 13 * s, 0xFFFFD54F);
+                    } else if (v == 27) { // bintang misi
+                        textCenter(c, "★", cx + 42 * s, cy - 38 * s, 36 * s, 0xFFFFD54F, true);
+                    } else {
+                        textCenter(c, "✦", cx + 40 * s, cy - 42 * s, 30 * s, sec, true);
+                    }
+                    break;
+                }
                 default: // Tongkat Naga Awan
                     line(c, cx - 42 * s, cy + 58 * s, cx + 24 * s, cy - 30 * s, 0xFF5E35B1, 14 * s);
                     for (int i = 0; i < 4; i++) {
@@ -2825,6 +3012,73 @@ public class MainActivity extends Activity {
                         line(c, cx - w * 0.7f, cy - 32 * s + i * 22 * s,
                                 cx + w * 0.7f, cy - 32 * s + i * 22 * s, dark, 5 * s);
                     drawGlyph(c, cx, cy, 20 * s, -1, acc);
+                    break;
+                case 26: // Tarian Daun Ujian: cincin daun berputar + lencana
+                    for (int i = 0; i < 12; i++) {
+                        double a = p * 7 + i * Math.PI / 6;
+                        drawGlyph(c, cx + (float) Math.cos(a) * 58 * s,
+                                cy + (float) Math.sin(a) * 46 * s, 15 * s, 4,
+                                i % 2 == 0 ? 0xFF43A047 : 0xFFA5D6A7);
+                    }
+                    circle(c, cx, cy, 22 * s, 0xFFFFF3D6);
+                    strokeCircle(c, cx, cy, 22 * s, 0xFF2E7D32, 5 * s);
+                    textCenter(c, "🏅", cx, cy + 8 * s, 24 * s, 0xFF2E7D32, true);
+                    break;
+                case 27: // Rantai Bayangan Jounin: rantai melingkar mengikat
+                    for (int i = 0; i < 14; i++) {
+                        double a = p * 4 + i * Math.PI / 7;
+                        strokeCircle(c, cx + (float) Math.cos(a) * 56 * s,
+                                cy + (float) Math.sin(a) * 44 * s, 10 * s, 0xFF263238, 6 * s);
+                    }
+                    oval(c, cx, cy + 10 * s, 24 * s, 32 * s, 0x88263238);
+                    circle(c, cx, cy - 30 * s, 18 * s, 0x88263238);
+                    textCenter(c, "⛓", cx, cy + 16 * s, 36 * s, 0xFFCFD8DC, true);
+                    break;
+                case 28: // Sembilan Klon Anbu: sembilan siluet menyerbu
+                    for (int i = 0; i < 9; i++) {
+                        float gx = cx + ((i % 3) - 1) * 52 * s
+                                + facing * (p * 30 - 15) * s * ((i % 3) - 1);
+                        float gy = cy + ((i / 3) - 1) * 44 * s;
+                        int col = i == 4 ? 0xFF263238 : 0x99263238;
+                        circle(c, gx, gy - 16 * s, 13 * s, col);
+                        oval(c, gx, gy + 14 * s, 15 * s, 19 * s, col);
+                        oval(c, gx, gy - 16 * s, 10 * s, 13 * s, 0xFFFFF3D6);
+                        oval(c, gx - 4 * s, gy - 19 * s, 2.5f * s, 4 * s, 0xFF263238);
+                        oval(c, gx + 4 * s, gy - 19 * s, 2.5f * s, 4 * s, 0xFF263238);
+                    }
+                    break;
+                case 29: // Segel Lima Elemen Kage: lima lambang meledak berurutan
+                    for (int i = 0; i < 5; i++) {
+                        double a = -Math.PI / 2 + i * 2 * Math.PI / 5 + p * 2;
+                        float rr = (26 + p * 42) * s;
+                        float gx = cx + (float) Math.cos(a) * rr;
+                        float gy = cy + (float) Math.sin(a) * rr * 0.85f;
+                        circle(c, gx, gy, 21 * s, Art.accent(i));
+                        drawGlyph(c, gx, gy, 14 * s, i, 0xFFFFFFFF);
+                    }
+                    circle(c, cx, cy, (16 + p * 18) * s, 0xFFFFD54F);
+                    textCenter(c, "✸", cx, cy + 12 * s, 36 * s, 0xFF6A1B9A, true);
+                    break;
+                case 30: // Pusaran Gulungan Badai: gulungan + tornado
+                    roundRect(c, cx - 58 * s, cy - 52 * s, 34 * s, 104 * s, 0xFFFFF3D6);
+                    strokeRound(c, cx - 58 * s, cy - 52 * s, 34 * s, 104 * s, 0xFF0277BD, 4 * s);
+                    for (int i = 0; i < 6; i++) {
+                        float yy = cy - 44 * s + i * 17 * s;
+                        float ww = (14 + i * 8 + p * 12) * s;
+                        line(c, cx + 34 * s - ww, yy, cx + 34 * s + ww, yy,
+                                i % 2 == 0 ? 0xFF29B6F6 : 0xFFB3E5FC, 8 * s);
+                    }
+                    drawGlyph(c, cx - 41 * s, cy, 15 * s, 1, 0xFF0277BD);
+                    break;
+                case 31: // Cakar Gerhana: bulan gerhana + tiga cakaran
+                    circle(c, cx - 26 * s, cy - 30 * s, 30 * s, 0xFFFFF8E1);
+                    circle(c, cx - 14 * s, cy - 38 * s, 26 * s, 0xFF263238);
+                    for (int i = -1; i <= 1; i++) {
+                        line(c, cx - 44 * s, cy + (10 + i * 26) * s,
+                                cx + 56 * s, cy + (34 + i * 26) * s, 0xFF7CB342, 11 * s);
+                        line(c, cx - 44 * s, cy + (10 + i * 26) * s,
+                                cx + 56 * s, cy + (34 + i * 26) * s, 0xFFFFFFFF, 4 * s);
+                    }
                     break;
                 default: // Fokus alam: mata + daun
                     oval(c, cx, cy, 58 * s, 34 * s, 0xFFFFFFFF);
@@ -3284,9 +3538,10 @@ public class MainActivity extends Activity {
                 } else {
                     Profile p = slots[i];
                     drawElementIcon(c, 478, y + 45, 30, p.element);
-                    text(c, p.name + "  Lv." + p.level, 526, y + 40, 32, 0xFF3E2723, true);
+                    text(c, p.name + "  Lv." + p.level + " • " + p.rankName(), 526, y + 40, 32, 0xFF3E2723, true);
                     text(c, (p.gender == 1 ? "Perempuan" : "Laki-laki") + " • Elemen " +
-                            GameData.ELEMENTS[p.element] + " • Misi selesai " + p.missionsCompletedCount() + "/40",
+                            GameData.ELEMENTS[p.element] + " • Misi selesai " + p.missionsCompletedCount() + "/40"
+                                    + (p.xpGated() ? " • " + p.gateMessage() : ""),
                             526, y + 72, 24, 0xFF6D4C41, false);
                 }
             }
@@ -3460,10 +3715,17 @@ public class MainActivity extends Activity {
             // Bar XP paling bawah
             paint.setColor(0xFF3E2723);
             c.drawRect(0, DH - 16, DW, DH, paint);
-            float frac = profile.level >= 50 ? 1f :
-                    Math.min(1f, (float) profile.xp / profile.xpForNext());
-            paint.setColor(0xFFFF9800);
+            float frac = profile.level >= Profile.MAX_LEVEL || profile.xpGated() ? 1f :
+                    Math.min(1f, (float) profile.xp / Math.max(1, profile.xpForNext()));
+            paint.setColor(profile.xpGated() ? 0xFFC62828 : 0xFFFF9800);
             c.drawRect(0, DH - 16, DW * frac, DH, paint);
+            if (profile.xpGated()) {
+                roundRect(c, 340, 128, 600, 52, 0xE6B71C1C);
+                strokeRound(c, 340, 128, 600, 52, 0xFFFFD54F, 3);
+                textCenter(c, "🏅 " + profile.gateMessage() + " — ketuk MISI",
+                        640, 162, 26, 0xFFFFFFFF, true);
+                buttons.add(new Btn(340, 128, 600, 52, "building:misi"));
+            }
         }
 
         void drawStall(Canvas c, float x, float y, int roof) {
@@ -3644,7 +3906,8 @@ public class MainActivity extends Activity {
             circle(c, 72, 66, 42, 0xFFFFF3D6);
             drawChibi(c, 72, 92, 0.42f, profile.gender, profile.hairColor, profile.outfitColor,
                     profile.headbandColor, 1, false, 0, profile.element, 0);
-            text(c, profile.name + "  Lv." + profile.level, 128, 48, 30, 0xFFFFF8E1, true);
+            text(c, profile.name + "  Lv." + profile.level + " " + profile.rankName(),
+                    128, 48, 30, 0xFFFFF8E1, true);
             drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, "HP " + profile.hp + "/" + profile.maxHp());
             drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, "CP " + profile.cp + "/" + profile.maxCp());
             roundRect(c, 880, 14, 384, 64, 0xD92B1A0E);
@@ -3681,7 +3944,8 @@ public class MainActivity extends Activity {
 
         String panelTitle() {
             switch (panel) {
-                case "misi": return "Papan Misi";
+                case "misi": return "Papan Misi & Ujian Pangkat";
+                case "mode": return pendingExam >= 0 ? "Pilih Mode Ujian" : "Pilih Mode Misi";
                 case "akademi": return "Akademi Jurus";
                 case "jurus": return "Detail Jurus";
                 case "toko": return "Toko Desa";
@@ -3703,19 +3967,56 @@ public class MainActivity extends Activity {
         List<Row> panelRows() {
             List<Row> rows = new ArrayList<>();
             switch (panel) {
-                case "misi":
+                case "misi": {
+                    int nextExam = Exam.nextExamIndex(profile);
+                    rows.add(new Row("Pangkat: " + profile.rankName() + " — Lv." + profile.level
+                                    + (nextExam >= 0
+                                            ? " • Gerbang berikutnya: Ujian "
+                                                    + Exam.EXAMS[nextExam].rank + " Lv."
+                                                    + Exam.EXAMS[nextExam].gateLevel
+                                            : " • Pangkat tertinggi"),
+                            profile.xpGated() ? profile.gateMessage() + "."
+                                    : "Pilih misi/ujian lalu mode Easy atau Hard. "
+                                            + "Misi selesai bisa diulang, musuh berskala levelmu.",
+                            "", ""));
+                    for (Exam.Def d : Exam.EXAMS) {
+                        boolean open = Exam.examUnlocked(profile, d.index);
+                        boolean easyDone = (profile.examEasyDone & (1 << d.index)) != 0;
+                        boolean hardDone = (profile.examHardDone & (1 << d.index)) != 0;
+                        boolean passed = profile.rankTier > d.index;
+                        Row r = new Row("🏅 Ujian " + d.rank + " — " + d.bossName,
+                                d.bossTitle + " • Lv." + d.gateLevel
+                                        + (passed ? " • Sudah lulus"
+                                                : open ? " • TERBUKA: lulus untuk naik level melewati "
+                                                        + d.gateLevel
+                                                        : " • Terkunci sampai Lv." + d.gateLevel)
+                                        + " • Easy " + (easyDone ? "✓" : "—")
+                                        + " Hard " + (hardDone ? "✓" : "—"),
+                                open ? "Pilih Mode ▶" : "Terkunci",
+                                open ? "exam:" + d.index : "");
+                        r.iconElement = d.element;
+                        r.dim = !open;
+                        rows.add(r);
+                    }
                     for (GameData.Mission m : GameData.MISSIONS) {
                         boolean unlocked = profile.missionUnlocked(m.id);
-                        boolean done = profile.missionDone(m.id);
-                        Row r = new Row((m.boss ? "★ Ujian Kenaikan Tingkat — " : "") + m.name + " — " + m.enemy,
-                                m.area + " • Lv." + m.level + " • " + m.desc,
-                                done ? "Selesai ✓" : unlocked ? "Main ▶" : "Terkunci",
+                        boolean easyDone = (profile.missionEasyDone & (1L << m.id)) != 0;
+                        boolean hardDone = (profile.missionHardDone & (1L << m.id)) != 0;
+                        int eff = Exam.effectiveMissionLevel(profile, m);
+                        Row r = new Row((m.boss ? "★ Bos Daerah — " : "") + m.name + " — " + m.enemy,
+                                m.area + " • Lv." + eff
+                                        + (eff != m.level ? " (skala ulang)" : "")
+                                        + " • Easy " + (easyDone ? "✓" : "—")
+                                        + " Hard " + (hardDone ? "✓" : "—")
+                                        + " • " + m.desc,
+                                unlocked ? "Pilih Mode ▶" : "Terkunci",
                                 unlocked ? "mission:" + m.id : "");
                         r.iconElement = m.enemyElement;
                         r.dim = !unlocked;
                         rows.add(r);
                     }
                     break;
+                }
                 case "akademi":
                     for (GameData.Skill s : GameData.SKILLS) {
                         if (s.element >= 0 && s.element != profile.element) continue;
@@ -3724,7 +4025,8 @@ public class MainActivity extends Activity {
                                 (s.element >= 0 ? GameData.ELEMENTS[s.element] : "Umum") +
                                         " • CP " + s.cpCost + " • Tunggu " + s.cooldown +
                                         " • Syarat Lv." + s.unlockLevel,
-                                lv >= 5 ? "Maks" : lv > 0 ? "Tingkatkan" : "Pelajari",
+                                s.exclusive ? (lv > 0 ? "Eksklusif ✓" : "Eksklusif ★")
+                                        : lv >= 5 ? "Maks" : lv > 0 ? "Tingkatkan" : "Pelajari",
                                 "skillDetail:" + s.id);
                         r.iconElement = s.element;
                         r.iconSkill = s.id;
@@ -3887,12 +4189,12 @@ public class MainActivity extends Activity {
                 case "pandai": {
                     int costW = 200 + profile.forgeWeapon * 180;
                     int costA = 200 + profile.forgeArmor * 180;
-                    rows.add(new Row("Tingkatkan Senjata +" + profile.forgeWeapon + "/10",
+                    rows.add(new Row("Tingkatkan Senjata +" + profile.forgeWeapon + "/" + DevCheat.FORGE_MAX,
                             "Serang permanen +" + (profile.forgeWeapon * 2) + ". Berikutnya " + costW + " emas.",
-                            profile.forgeWeapon >= 10 ? "Maks" : "Tingkatkan", "forge:weapon"));
-                    rows.add(new Row("Tingkatkan Pelindung +" + profile.forgeArmor + "/10",
+                            profile.forgeWeapon >= DevCheat.FORGE_MAX ? "Maks" : "Tingkatkan", "forge:weapon"));
+                    rows.add(new Row("Tingkatkan Pelindung +" + profile.forgeArmor + "/" + DevCheat.FORGE_MAX,
                             "Pertahanan permanen +" + (profile.forgeArmor * 2) + ". Berikutnya " + costA + " emas.",
-                            profile.forgeArmor >= 10 ? "Maks" : "Tingkatkan", "forge:armor"));
+                            profile.forgeArmor >= DevCheat.FORGE_MAX ? "Maks" : "Tingkatkan", "forge:armor"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
                 }
@@ -3901,7 +4203,8 @@ public class MainActivity extends Activity {
                         if (!m.boss) continue;
                         boolean unlocked = profile.missionUnlocked(m.id);
                         Row r = new Row("★ Berburu " + m.enemy,
-                                m.area + " • Lv." + m.level + " • Ujian kenaikan tingkat daerah ini.",
+                                m.area + " • Lv." + Exam.effectiveMissionLevel(profile, m)
+                                        + " • Bos daerah; pilih Easy/Hard. Hard berpeluang jurus eksklusif.",
                                 unlocked ? "Berburu ▶" : "Terkunci",
                                 unlocked ? "mission:" + m.id : "");
                         r.iconElement = m.enemyElement;
@@ -3915,6 +4218,7 @@ public class MainActivity extends Activity {
                             ? "XP maksimum"
                             : "XP " + DevCheat.fmt(profile.xp) + "/" + DevCheat.fmt(profile.xpForNext());
                     rows.add(new Row(profile.name + " — Lv." + profile.level
+                                    + " • " + profile.rankName()
                                     + " • " + GameData.ELEMENTS[profile.element]
                                     + (profile.devUsed ? " • DEV" : ""),
                             xpText + " • HP " + profile.hp + "/" + profile.maxHp()
@@ -3933,11 +4237,21 @@ public class MainActivity extends Activity {
                     rows.add(new Row("+10.000 Token", "Batas aman token " + DevCheat.fmt(DevCheat.TOKEN_MAX) + ".", "Cheat ▶", "cheat:" + DevCheat.TOKEN_10K));
                     rows.add(new Row("+1.000 XP", "Level naik lewat jalur normal. " + xpText + ".", "Cheat ▶", "cheat:" + DevCheat.XP_1000));
                     rows.add(new Row("Naik 1 Level", "Sekarang Lv." + profile.level + " dari maks " + DevCheat.LEVEL_MAX + ".", "Cheat ▶", "cheat:" + DevCheat.LEVEL_UP));
-                    rows.add(new Row("Level Maksimum (" + DevCheat.LEVEL_MAX + ")", "HP & CP ikut pulih penuh.", "Cheat ▶", "cheat:" + DevCheat.LEVEL_MAX_CHEAT));
+                    rows.add(new Row("Level Maksimum (" + DevCheat.LEVEL_MAX + ")",
+                            "Tetap menghormati gerbang ujian: berhenti di 20/40/80 sebelum lulus. HP & CP pulih.",
+                            "Cheat ▶", "cheat:" + DevCheat.LEVEL_MAX_CHEAT));
+                    rows.add(new Row("Lulus Ujian Berikutnya",
+                            profile.rankTier >= 4 ? "Sudah Kage."
+                                    : "Lulus Ujian " + Profile.RANKS[profile.rankTier + 1]
+                                            + " tanpa bertarung dan tanpa hadiah eksklusif.",
+                            "Cheat ▶", "cheat:" + DevCheat.PASS_EXAM));
+                    rows.add(new Row("Pangkat Kage Lv.100",
+                            "Langsung Kage untuk tes tingkat akhir, tanpa hadiah eksklusif.",
+                            "Cheat ▶", "cheat:" + DevCheat.RANK_KAGE));
                     rows.add(new Row("Pulihkan HP & CP Penuh", "HP " + profile.hp + "/" + profile.maxHp() + " • CP " + profile.cp + "/" + profile.maxCp() + ".", "Cheat ▶", "cheat:" + DevCheat.RESTORE));
                     rows.add(new Row("Ramuan +10 Semua Jenis", "HP Kecil x" + profile.itemCount(0) + " • HP Besar x" + profile.itemCount(1) + " • Pil Chakra x" + profile.itemCount(2) + " • Bekal x" + profile.itemCount(3) + ".", "Cheat ▶", "cheat:" + DevCheat.POTIONS));
                     rows.add(new Row("Buka Semua Jurus Level 5", "Jurus elemen " + GameData.ELEMENTS[profile.element] + " + jurus umum. Elemen lain tetap terkunci.", "Cheat ▶", "cheat:" + DevCheat.ALL_SKILLS));
-                    rows.add(new Row("Semua Hewan + Pendamping Lv.50",
+                    rows.add(new Row("Semua Hewan + Pendamping Lv." + DevCheat.PET_LEVEL_MAX,
                             profile.petId >= 0
                                     ? "Pendamping " + GameData.PETS[profile.petId].name + " Lv." + profile.petLevel + "."
                                     : "Belum ada pendamping; hewan pertama jadi pendamping.",
@@ -3947,8 +4261,8 @@ public class MainActivity extends Activity {
                                     ? "Kontribusi sekarang " + DevCheat.fmt(profile.clanContribution) + " poin."
                                     : "Belum bergabung klan; gabung dulu di Markas > Klan.",
                             "Cheat ▶", "cheat:" + DevCheat.CLAN_CONTRIB));
-                    rows.add(new Row("Selesaikan Semua Misi (40)", "Selesai " + profile.missionsCompletedCount() + "/40 • Gelar " + profile.rankTitle() + ". Misi tetap bisa dimainkan ulang.", "Cheat ▶", "cheat:" + DevCheat.ALL_MISSIONS));
-                    rows.add(new Row("Pandai Besi Maksimum +10", "Senjata +" + profile.forgeWeapon + " • Pelindung +" + profile.forgeArmor + ".", "Cheat ▶", "cheat:" + DevCheat.FORGE_MAX_CHEAT));
+                    rows.add(new Row("Selesaikan Semua Misi (40)", "Selesai " + profile.missionsCompletedCount() + "/40 • Pangkat tetap " + profile.rankTitle() + " (ujian TIDAK dilewati).", "Cheat ▶", "cheat:" + DevCheat.ALL_MISSIONS));
+                    rows.add(new Row("Pandai Besi Maksimum +" + DevCheat.FORGE_MAX, "Senjata +" + profile.forgeWeapon + " • Pelindung +" + profile.forgeArmor + ".", "Cheat ▶", "cheat:" + DevCheat.FORGE_MAX_CHEAT));
                     rows.add(new Row("Perlengkapan Terbaik + Dipakai", "Tingkat tertinggi tiap slot. Serang " + profile.attack() + " • Tahan " + profile.defense() + ".", "Cheat ▶", "cheat:" + DevCheat.BEST_GEAR));
                     rows.add(new Row("Poin Arena +1.000", "Sekarang " + DevCheat.fmt(profile.arenaPoints) + " poin (" + GameData.arenaRank(profile.arenaPoints) + ").", "Cheat ▶", "cheat:" + DevCheat.ARENA_1000));
                     break;
@@ -3999,6 +4313,7 @@ public class MainActivity extends Activity {
         java.util.List<GameData.Item> catalogItems() {
             java.util.List<GameData.Item> out = new ArrayList<>();
             for (GameData.Item it : GameData.ITEMS) {
+                if (panel.equals("toko") && it.exclusive) continue; // eksklusif tidak dijual
                 if (panel.equals("tas") && profile.itemCount(it.id) <= 0) continue;
                 boolean match;
                 switch (shopTab) {
@@ -4014,6 +4329,7 @@ public class MainActivity extends Activity {
         }
 
         String priceText(GameData.Item it) {
+            if (it.exclusive) return "Eksklusif — tidak dijual";
             int shown = Clan.discountedPrice(profile, it.price);
             String price = it.price > 0 ? DevCheat.fmt(shown) + " emas"
                     + (shown < it.price ? " (diskon klan)" : "") : "";
@@ -4144,7 +4460,8 @@ public class MainActivity extends Activity {
             ty += 32;
             textCenter(c, (it.consumable() ? "Ramuan" : GameData.SLOTS[it.slot])
                             + " • Lv." + CatalogArt.itemLevel(it) + " • "
-                            + CatalogArt.RARITY_NAMES[CatalogArt.rarity(it)],
+                            + CatalogArt.RARITY_NAMES[CatalogArt.rarity(it)]
+                            + (it.exclusive ? " • Eksklusif ★" : ""),
                     x + w / 2, ty, 22, 0xFF6D4C41, false);
             ty += 34;
             String stats = it.consumable()
@@ -4249,14 +4566,18 @@ public class MainActivity extends Activity {
             ty += 12;
             wrapText(c, s.desc, x + 24, ty + 24, w - 48, 22, 0xFF5D4037, 3);
             ty += 88;
-            String cost = lv >= 5 ? "Sudah level maksimum"
+            String cost = s.exclusive
+                    ? (lv > 0 ? "Jurus eksklusif hadiah ujian/misi Hard"
+                            : "Eksklusif: menangkan ujian/misi Hard")
+                    : lv >= 5 ? "Sudah level maksimum"
                     : lv == 0 ? "Belajar: " + profile.learnCostGold(s) + " emas (syarat Lv."
                             + s.unlockLevel + ")"
                     : "Tingkatkan: " + profile.upgradeCostGold(s) + " emas";
             textCenter(c, cost, x + w / 2, ty, 23, 0xFF2E7D32, true);
             float by = y + h - 64;
-            button(c, x + 14, by, 112, 52, lv == 0 ? "Pelajari" : "Tingkatkan",
-                    "learnSkill", 0xFF2E7D32);
+            button(c, x + 14, by, 112, 52,
+                    s.exclusive ? "Eksklusif ★" : lv == 0 ? "Pelajari" : "Tingkatkan",
+                    "learnSkill", s.exclusive ? 0xFF6A1B9A : 0xFF2E7D32);
             button(c, x + 138, by, 112, 52, "▶ Pratinjau",
                     "previewSkillAnim:" + s.id, 0xFF6A1B9A);
             button(c, x + w - 126, by, 112, 52, "Latihan", "previewSkill", 0xFF1565C0);
@@ -4319,6 +4640,7 @@ public class MainActivity extends Activity {
             textCenter(c, "Lv." + profile.level + " • " + profile.rankTitle()
                             + " • " + GameData.ELEMENTS[profile.element],
                     249, 546, 23, 0xFF6D4C41, false);
+            drawRankBadge(c, 356, 196, 0.72f, profile.rankTier);
             drawElementIcon(c, 140, 590, 24, profile.element);
             text(c, "Emas " + DevCheat.fmt(profile.gold), 176, 584, 24, 0xFF8D6E00, true);
             text(c, "Token " + DevCheat.fmt(profile.token), 176, 616, 24, 0xFF6A1B9A, true);
@@ -4328,9 +4650,12 @@ public class MainActivity extends Activity {
                     "HP " + profile.hp + "/" + profile.maxHp());
             drawBar(c, mx, 190, mw, 28, profile.cp, profile.maxCp(), 0xFF1E88E5,
                     "CP " + profile.cp + "/" + profile.maxCp());
-            int xpNeed = profile.level >= 50 ? 1 : profile.xpForNext();
-            drawBar(c, mx, 228, mw, 24, profile.level >= 50 ? 1 : profile.xp, xpNeed,
-                    0xFFFF9800, profile.level >= 50 ? "XP maksimum"
+            int xpNeed = profile.level >= Profile.MAX_LEVEL ? 1 : profile.xpForNext();
+            drawBar(c, mx, 228, mw, 24,
+                    profile.level >= Profile.MAX_LEVEL || profile.xpGated() ? xpNeed : profile.xp,
+                    xpNeed, profile.xpGated() ? 0xFFC62828 : 0xFFFF9800,
+                    profile.level >= Profile.MAX_LEVEL ? "XP maksimum (Lv.100)"
+                            : profile.xpGated() ? profile.gateMessage()
                             : "XP " + profile.xp + "/" + xpNeed);
             String[][] stats = {
                 {"Serang", "" + profile.attack()}, {"Tahan", "" + profile.defense()},
@@ -4338,6 +4663,10 @@ public class MainActivity extends Activity {
                 {"Kritikal", profile.critChance() + "%"},
                 {"Hindar", profile.dodgeChance() + "%"},
                 {"Pemurnian", profile.purifyChance() + "%"},
+                {"Pangkat", profile.rankName() + (Exam.nextExamIndex(profile) >= 0
+                        ? " → Ujian " + Exam.EXAMS[Exam.nextExamIndex(profile)].rank
+                                + " Lv." + Exam.EXAMS[Exam.nextExamIndex(profile)].gateLevel
+                        : " (tertinggi)")},
                 {"Misi selesai", profile.missionsCompletedCount() + "/40"},
                 {"Poin arena", "" + profile.arenaPoints},
                 {"Menang PvP", "" + profile.pvpWins + " • Kalah " + profile.pvpLosses},
@@ -4482,12 +4811,103 @@ public class MainActivity extends Activity {
             }
         }
 
+
+        /** Lencana pangkat orisinal: perisai + bintang bertingkat + nama. */
+        void drawRankBadge(Canvas c, float cx, float cy, float s, int rankTier) {
+            int[] cols = {0xFF8D6E63, 0xFF2E7D32, 0xFF1565C0, 0xFF263238, 0xFFFFC107};
+            int col = cols[Math.max(0, Math.min(4, rankTier))];
+            poly(c, col, cx, cy - 44 * s, cx + 36 * s, cy - 28 * s, cx + 30 * s, cy + 22 * s,
+                    cx, cy + 46 * s, cx - 30 * s, cy + 22 * s, cx - 36 * s, cy - 28 * s);
+            poly(c, 0xFFFFF3D6, cx, cy - 34 * s, cx + 27 * s, cy - 21 * s, cx + 22 * s, cy + 17 * s,
+                    cx, cy + 35 * s, cx - 22 * s, cy + 17 * s, cx - 27 * s, cy - 21 * s);
+            textCenter(c, rankTier >= 4 ? "👑" : "🏅", cx, cy + 2 * s, 30 * s, col, true);
+            for (int i = 0; i <= rankTier; i++)
+                textCenter(c, "★", cx + (i - rankTier / 2f) * 17 * s, cy + 30 * s,
+                        15 * s, 0xFFF9A825, true);
+            textCenter(c, Profile.RANKS[Math.max(0, Math.min(4, rankTier))],
+                    cx, cy + 66 * s, 24 * s, 0xFF4E2A12, true);
+        }
+
+        /** Layar pilihan Easy/Hard sebelum misi/ujian, lengkap dengan hadiah bergambar. */
+        void drawModeChoice(Canvas c) {
+            boolean isExam = pendingExam >= 0;
+            Exam.Def d = isExam ? Exam.def(pendingExam) : null;
+            GameData.Mission m = !isExam && pendingMissionId >= 0
+                    ? GameData.MISSIONS.get(pendingMissionId) : null;
+            if (d == null && m == null) { panel = "misi"; return; }
+            int eff = isExam ? d.gateLevel : Exam.effectiveMissionLevel(profile, m);
+            // Kepala: musuh + keterangan
+            if (isExam) {
+                drawRankBadge(c, 170, 238, 1.15f, d.index + 1);
+                Battle.Fighter boss = Battle.enemyForExam(d.index, Exam.EASY);
+                drawChibiGear(c, 330, 292, 0.95f, boss.gender, boss.hairColor,
+                        boss.outfitColor, boss.headbandColor, -1, false,
+                        System.currentTimeMillis(), boss.element, 0, boss.gear);
+                text(c, "Ujian " + d.rank + " — " + d.bossName, 440, 196, 38, 0xFF3E2723, true);
+                wrapText(c, d.bossTitle + " • Lv." + d.gateLevel
+                                + (profile.rankTier > d.index
+                                        ? ". Sudah lulus; main lagi untuk hadiah mode lain."
+                                        : ". Lulus ujian ini membuka gerbang level "
+                                                + d.gateLevel + ". Kalah boleh coba lagi."),
+                        440, 238, 720, 26, 0xFF5D4037, 3);
+            } else {
+                drawEnemy(c, 220, 292, 1.0f, m.id, m.enemyElement, m.boss, false,
+                        System.currentTimeMillis());
+                text(c, m.name + " — " + m.enemy, 360, 196, 38, 0xFF3E2723, true);
+                wrapText(c, m.area + " • Musuh Lv." + eff
+                                + (eff != m.level ? " (berskala mengikuti levelmu)" : "")
+                                + ". " + m.desc,
+                        360, 238, 800, 26, 0xFF5D4037, 3);
+            }
+            text(c, "Pangkatmu: " + profile.rankName() + " Lv." + profile.level
+                            + (profile.xpGated() ? " • " + profile.gateMessage() : ""),
+                    92, 356, 27, 0xFF6A1B9A, true);
+            // Dua kartu mode
+            for (int diff = 0; diff <= 1; diff++) {
+                float x = diff == 0 ? 92 : 660;
+                boolean hard = diff == Exam.HARD;
+                roundRect(c, x, 376, 528, 216, hard ? 0xFFFFE0B2 : 0xFFE8F5E9);
+                strokeRound(c, x, 376, 528, 216, hard ? 0xFFC62828 : 0xFF2E7D32, 4);
+                textCenter(c, hard ? "🔥 HARD (Susah)" : "🍃 EASY (Mudah)",
+                        x + 264, 420, 36, hard ? 0xFFB71C1C : 0xFF2E7D32, true);
+                textCenter(c, hard ? "Musuh jauh lebih kuat" : "Musuh lebih lemah",
+                        x + 264, 452, 25, 0xFF5D4037, false);
+                String reward = isExam ? Exam.examRewardText(profile, d.index, diff)
+                        : Exam.missionRewardText(m, diff, eff);
+                wrapText(c, "Hadiah: " + reward, x + 28, 484, 472, 22, 0xFF3E2723, 3);
+                // Gambar hadiah eksklusif mode ini
+                if (isExam) {
+                    if (hard) {
+                        drawItemArt(c, x + 90, 548, 0.55f, d.hardClothesId);
+                        drawSkillIcon(c, x + 190, 540, 30, GameData.skill(d.hardSkillId));
+                        drawItemArt(c, x + 290, 548, 0.55f, d.hardAmuletId);
+                    } else {
+                        drawItemArt(c, x + 110, 548, 0.6f, d.easyWeaponId);
+                    }
+                } else {
+                    int tier = Exam.missionTier(eff);
+                    drawItemArt(c, x + 110, 548, 0.6f, hard
+                            ? Exam.MISSION_HARD_CLOTHES[tier]
+                            : Exam.MISSION_EASY_WEAPONS[tier]);
+                    if (hard && m.boss)
+                        drawSkillIcon(c, x + 220, 540, 30,
+                                GameData.skill(Exam.MISSION_HARD_SKILLS[0]));
+                }
+                button(c, x + 330, 508, 170, 62, hard ? "Mulai Hard ▶" : "Mulai Easy ▶",
+                        "startMode:" + diff, hard ? 0xFFC62828 : 0xFF2E7D32);
+            }
+            button(c, 92, 612, 240, 58, "◀ Kembali", "backMisi", 0xFF6D4C41);
+            text(c, "Hadiah eksklusif hanya sekali per mode; lulus Easy tetap bisa mengambil hadiah Hard.",
+                    360, 650, 23, 0xFF6D4C41, false);
+        }
+
         void drawPanel(Canvas c) {
             drawSkyFestival(c, false);
             parchment(c, 50, 36, 1180, 648);
             text(c, trimTo(panelTitle(), 42, 540), 92, 104, 42, 0xFF4E2A12, true);
             String headerGold = "Emas " + DevCheat.fmt(profile.gold);
-            String headerToken = "Token " + DevCheat.fmt(profile.token) + " • Lv." + profile.level;
+            String headerToken = "Token " + DevCheat.fmt(profile.token) + " • Lv." + profile.level
+                    + " " + profile.rankName();
             text(c, headerGold, 1044 - textWidth(headerGold, 24) - 8, 84,
                     24, 0xFF6D4C41, true);
             text(c, headerToken, 1044 - textWidth(headerToken, 24) - 8, 114,
@@ -4500,6 +4920,7 @@ public class MainActivity extends Activity {
             if (panel.equals("hewan")) { drawPetCatalog(c); return; }
             if (panel.equals("markas")) { drawProfilePanel(c); return; }
             if (panel.equals("klan")) { drawClanPanel(c); return; }
+            if (panel.equals("mode")) { drawModeChoice(c); return; }
 
             List<Row> rows = panelRows();
             float top = 140, rowH = 86, viewH = 500;
@@ -4586,12 +5007,15 @@ public class MainActivity extends Activity {
                 ry += 42;
             }
             wrapText(c, s.desc, x, ry + 12, 500, 26, 0xFF5D4037, 3);
-            String cost = lv >= 5 ? "Sudah level maksimum"
+            String cost = s.exclusive
+                    ? "Jurus eksklusif: hanya dari hadiah ujian/misi Hard"
+                    : lv >= 5 ? "Sudah level maksimum"
                     : lv == 0 ? "Belajar: " + profile.learnCostGold(s) + " emas"
                     : "Tingkatkan: " + profile.upgradeCostGold(s) + " emas";
             text(c, cost, x, 596, 28, 0xFF2E7D32, true);
-            button(c, x, 616, 156, 56, lv == 0 ? "Pelajari" : "Tingkatkan",
-                    "learnSkill", 0xFF2E7D32);
+            button(c, x, 616, 156, 56,
+                    s.exclusive ? "Eksklusif ★" : lv == 0 ? "Pelajari" : "Tingkatkan",
+                    "learnSkill", s.exclusive ? 0xFF6A1B9A : 0xFF2E7D32);
             button(c, x + 172, 616, 156, 56, "▶ Pratinjau",
                     "previewSkillAnim:" + s.id, 0xFF6A1B9A);
             button(c, x + 344, 616, 156, 56, "Latihan", "previewSkill", 0xFF1565C0);
@@ -4682,8 +5106,16 @@ public class MainActivity extends Activity {
             drawChibiGear(c, leftX, 470, 1.35f, left.gender, left.hairColor, left.outfitColor,
                     left.headbandColor, 1, leftHurt, now, left.element,
                     animActor == 0 && animFrac < 1f ? 1 : leftHurt ? 2 : 0, left.gear);
-            float rightScale = battleMode == 0 && curMission != null && curMission.boss ? 1.55f : 1.35f;
-            if (right.enemyKind >= 0) {
+            float rightScale = (battleMode == 0 && curMission != null && curMission.boss)
+                    || battleMode == 4 ? 1.55f : 1.35f;
+            if (battleMode == 4 && curExam >= 0) {
+                // Boss penguji ujian: manusia berperlengkapan eksklusif + lencana.
+                drawChibiGear(c, rightX, 470, rightScale,
+                        right.gender, right.hairColor, right.outfitColor, right.headbandColor,
+                        -1, rightHurt, now + 400, right.element,
+                        animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0, right.gear);
+                drawRankBadge(c, rightX + 150, 400, 0.8f, curExam + 1);
+            } else if (right.enemyKind >= 0 && right.enemyKind < 40) {
                 drawEnemy(c, rightX, 470, rightScale, right.enemyKind, right.element,
                         curMission != null && curMission.boss, rightHurt, now + 400);
             } else {
@@ -4712,7 +5144,9 @@ public class MainActivity extends Activity {
             circle(c, 68, 78, 44, 0xFFFFF3D6);
             drawChibiGear(c, 68, 104, 0.44f, left.gender, left.hairColor, left.outfitColor,
                     left.headbandColor, 1, false, 0, left.element, 0, left.gear);
-            text(c, left.name + " Lv." + left.level, 124, 48, 29, 0xFFFFF8E1, true);
+            text(c, left.name + " Lv." + left.level
+                            + (profile != null ? " " + profile.rankName() : ""),
+                    124, 48, 29, 0xFFFFF8E1, true);
             drawBar(c, 124, 58, 340, 22, left.hp, left.maxHp, 0xFFE53935, "HP " + left.hp + "/" + left.maxHp);
             drawBar(c, 124, 86, 340, 20, left.cp, left.maxCp, 0xFF1E88E5, "CP " + left.cp + "/" + left.maxCp);
             drawBar(c, 124, 112, 340, 14, left.nature, 100, 0xFF43A047, "Energi Alam " + left.nature + "/100");
@@ -4729,6 +5163,8 @@ public class MainActivity extends Activity {
             // Tengah atas: ronde + giliran + waktu PvP
             String turnText = battle.finished() ? "Selesai" :
                     "Ronde " + battle.round + " • Giliran " + battle.f[battle.turn].name;
+            if (battleMode == 0 || battleMode == 4)
+                turnText += " • " + (curDifficulty == Exam.HARD ? "HARD" : "EASY");
             if (battleMode == 3 && !battle.finished()) {
                 long remain = Math.max(0, (pvpDeadlineUi - now) / 1000);
                 turnText += " • " + remain + " dtk";
@@ -4744,22 +5180,51 @@ public class MainActivity extends Activity {
             paint.setColor(0xFF4A148C);
             c.drawRect(0, DH - 54, DW, DH, paint);
             paint.setColor(0xFF7B1FA2);
-            float xpFrac = profile != null && profile.level < 50 ?
-                    Math.min(1f, (float) profile.xp / profile.xpForNext()) : 1f;
+            float xpFrac = profile != null && profile.level < Profile.MAX_LEVEL
+                    && !profile.xpGated()
+                    ? Math.min(1f, (float) profile.xp / Math.max(1, profile.xpForNext())) : 1f;
             c.drawRect(0, DH - 54, DW * xpFrac, DH - 46, paint);
             textCenter(c, trimTo(battle.lastLog, 27, 1120), 640, DH - 16, 27, 0xFFFFFFFF, true);
 
             if (battle.finished()) {
-                parchment(c, 340, 210, 600, 250);
+                parchment(c, 290, 170, 700, 360);
                 boolean iWon = battleMode == 3 ? battle.winner == myPvpIndex : battle.winner == 0;
                 textCenter(c, battle.winner == 2 ? "KABUR" : iWon ? "MENANG!" : "KALAH",
-                        640, 292, 56, iWon ? 0xFF2E7D32 : 0xFFB71C1C, true);
-                wrapText(c, resultText, 390, 342, 500, 27, 0xFF5D4037, 3);
+                        640, 242, 54, iWon ? 0xFF2E7D32 : 0xFFB71C1C, true);
+                wrapText(c, resultText, 340, 288, 600, 26, 0xFF5D4037, 4);
+                // Hadiah bergambar: token, item/baju/senjata, jurus eksklusif.
+                int icons = resultItemIds.size() + (resultSkillId >= 0 ? 1 : 0)
+                        + (resultToken > 0 ? 1 : 0);
+                if (icons > 0) {
+                    float ix = 640 - (icons - 1) * 62f;
+                    if (resultToken > 0) {
+                        circle(c, ix, 420, 30, 0xFFBA68C8);
+                        strokeCircle(c, ix, 420, 30, 0xFFFFD54F, 4);
+                        textCenter(c, "" + resultToken, ix, 430, 26, 0xFFFFFFFF, true);
+                        textCenter(c, "Token", ix, 472, 20, 0xFF6A1B9A, true);
+                        ix += 124;
+                    }
+                    for (int itemId : resultItemIds) {
+                        catalogFrame(c, ix - 52, 372, 104, 96, 3, false);
+                        drawItemArt(c, ix, 414, 0.62f, itemId);
+                        GameData.Item rit = GameData.item(itemId);
+                        textCenter(c, rit == null ? "" : trimTo(rit.name, 17, 118),
+                                ix, 486, 17, 0xFF3E2723, true);
+                        ix += 124;
+                    }
+                    if (resultSkillId >= 0) {
+                        catalogFrame(c, ix - 52, 372, 104, 96, 3, false);
+                        drawSkillIcon(c, ix, 414, 34, GameData.skill(resultSkillId));
+                        GameData.Skill rsk = GameData.skill(resultSkillId);
+                        textCenter(c, rsk == null ? "" : trimTo(rsk.name, 17, 118),
+                                ix, 486, 17, 0xFF6A1B9A, true);
+                    }
+                }
                 if (battleMode == 3) {
-                    button(c, 390, 396, 240, 56, "Tanding Ulang", "rematch", 0xFF1565C0);
-                    button(c, 660, 396, 240, 56, "Ke Desa", "battleLeave", 0xFF2E7D32);
+                    button(c, 390, 478, 240, 52, "Tanding Ulang", "rematch", 0xFF1565C0);
+                    button(c, 660, 478, 240, 52, "Ke Desa", "battleLeave", 0xFF2E7D32);
                 } else {
-                    button(c, 500, 396, 280, 56, "Ke Desa", "battleLeave", 0xFF2E7D32);
+                    button(c, 500, 478, 280, 52, "Ke Desa", "battleLeave", 0xFF2E7D32);
                 }
                 drawChatOverlay(c);
                 return;

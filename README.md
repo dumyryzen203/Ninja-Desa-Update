@@ -26,9 +26,25 @@ kritikal, dan pemurnian adalah tampilan turunan, keseimbangan dan protokol
 PvP tidak berubah), panel klan menampilkan 4 fasilitas bergambar berlevel,
 dan desa ditambah pohon sakura, bendera festival, kios, serta menu ikon
 bawah. Save lama, klan, chat PvP, cheat developer, dan updater delta tetap.
+Sejak 2.1.0 level maksimum **100** dengan pangkat **Genin → Chunin
+(Lv.20) → Jounin (Lv.40) → Anbu (Lv.80) → Kage (Lv.100)**: sebelum lulus
+ujian, XP tertahan penuh tepat di gerbang 20/40/80 dari sumber apa pun
+(misi, arena, cheat XP/level biasa). Setiap misi dan ujian dipilih dulu
+modenya: **Easy** musuh lebih lemah, hadiah token + senjata eksklusif
+(+ XP kecil, tanpa emas); **Hard** musuh jauh lebih kuat, hadiah token
+jauh lebih banyak + emas + XP besar + baju/jurus/item eksklusif. Hadiah
+eksklusif hanya sekali per mode; lulus Easy tetap bisa mengambil hadiah
+Hard. Katalog menjadi 99 item + 38 jurus (4 senjata eksklusif ujian Easy,
+4 baju + 4 jurus + 4 jimat eksklusif ujian Hard, senjata/baju/jurus
+eksklusif misi, perlengkapan tingkat tinggi Lv.55-100, ramuan agung),
+misi selesai yang diulang berskala mengikuti level karakter, arena dan
+hewan pendamping sampai Lv.100, pandai besi sampai +20. Save lama
+termigrasi pangkatnya (mis. Lv.50 lama = Jounin; Lv.20 persis belum
+lulus Chunin). Cheat developer ditambah Lulus Ujian Berikutnya dan
+Pangkat Kage; cheat semua misi tidak melewati ujian.
 Sejak 1.3.0 ada **Mode Developer (Cheat Tes)** di Pengaturan: emas,
 token, XP, naik level/level maksimum, HP & CP penuh, ramuan, semua
-jurus elemen sendiri + umum level 5, semua hewan + pendamping Lv.50,
+jurus elemen sendiri + umum level 5, semua hewan + pendamping Lv.100,
 kontribusi klan, semua misi selesai, pandai besi maksimum,
 perlengkapan terbaik, dan poin arena. Cheat hanya mengubah karakter
 aktif di HP sendiri, langsung tersimpan, dibatasi cap aman, dan
@@ -59,7 +75,7 @@ baik-baik agar pembaruan berikutnya bisa dipasang menimpa tanpa menghapus save.
 
 ```sh
 javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java src/id/animasiid/ninjadesa/Art.java src/id/animasiid/ninjadesa/CatalogArt.java \
-  src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Clan.java \
+  src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Exam.java src/id/animasiid/ninjadesa/Clan.java \
   src/id/animasiid/ninjadesa/Battle.java \
   src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/DevCheat.java \
   src/id/animasiid/ninjadesa/Lan.java \
@@ -71,10 +87,11 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 
 ## Struktur
 
-- `GameData.java` — elemen, 32 jurus, item, 40 misi, hewan.
+- `GameData.java` — elemen, 38 jurus, 99 item, 40 misi, hewan.
+- `Exam.java` — ujian pangkat, mode Easy/Hard, penskalaan musuh, hadiah eksklusif v2.1.0; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.
 - `CatalogArt.java` — deskriptor gambar & animasi katalog v2.0.0 (bentuk/warna/pola/kelangkaan per item, id+nama animasi per jurus & senjata, fasilitas klan); murni Java, keunikannya teruji di desktop.
-- `Profile.java` — karakter, progres, toko/tas, akademi, hewan, gelar ujian.
+- `Profile.java` — karakter, progres Lv.100 + gerbang pangkat, toko/tas, akademi, hewan.
 - `Clan.java` — klan offline: anggota AI, tugas, kontribusi, peringkat, manfaat.
 - `Battle.java` — mesin pertarungan bergiliran (PvE + PvP host otoritatif).
 - `SaveCodec.java` — save lokal + checksum + cadangan ekspor/impor.
@@ -86,7 +103,7 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 - `UpdateManifest.java` / `UpdaterCore.java` — manifest update.json, Base64/gzip/hash.
 - `Updater.java` / `ApkProvider.java` — unduh+verifikasi+instal pembaruan, token opsional terenkripsi Keystore.
 - `tools/make_release.py` — buat patch + fallback utuh + update.json untuk rilis berikutnya.
-- `tools/make_icon.py` / `tools/make_preview.py` / `tools/make_preview_v2.py` — ikon launcher & pratinjau aset/katalog/animasi/layar orisinal (PIL).
+- `tools/make_icon.py` / `tools/make_preview.py` / `tools/make_preview_v2.py` / `tools/make_preview_v21.py` — ikon launcher & pratinjau aset/katalog/animasi/layar orisinal (PIL).
 
 Catatan: `classes.dex` disimpan tanpa kompresi di APK agar patch delta
 antarversi kecil; APK sedikit lebih besar tetapi unduhan pembaruan hemat.

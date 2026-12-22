@@ -50,7 +50,7 @@ public class TestMain {
     public static void main(String[] args) throws Exception {
         System.out.println("== Data & elemen ==");
         check("40 misi", GameData.MISSIONS.size() == 40);
-        check("32 jurus", GameData.SKILLS.size() == 32);
+        check("38 jurus (32 lama + 6 eksklusif)", GameData.SKILLS.size() == 38);
         check("Api kuat atas Angin", GameData.elementMultiplier(0, 4) > 1.3);
         check("Angin lemah lawan Api", GameData.elementMultiplier(4, 0) < 0.8);
         check("Elemen sama netral", GameData.elementMultiplier(2, 2) == 1.0);
@@ -61,7 +61,8 @@ public class TestMain {
         check("Jurus awal elemen+umum", p.skillLevel(0) == 1 && p.skillLevel(20) == 1);
         int lv0 = p.level;
         int ups = p.addXp(100000);
-        check("Naik banyak level, maks 50", ups > 0 && p.level == 50);
+        check("XP besar tertahan gerbang Chunin Lv.20", ups > 0 && p.level == 20
+                && p.xp == p.xpForNext() && p.xpGated());
         p.level = 10; p.xp = 0; p.hp = p.maxHp(); p.cp = p.maxCp();
         check("Level awal naik", lv0 == 1);
         p.gold = 100000; p.token = 100;
@@ -75,9 +76,10 @@ public class TestMain {
         int petLv = p.petLevel;
         p.addPetXp(100000);
         check("Hewan naik level dari XP", p.petLevel > petLv);
-        check("Gelar ujian awal", p.rankTitle().equals("Siswa Desa"));
+        p.level = 10; p.xp = 0;
+        check("Pangkat awal Genin", p.rankTitle().equals("Genin"));
         p.missionsDone |= (1L << 4) | (1L << 9);
-        check("Gelar naik setelah ujian bos", p.rankTitle().equals("Penjaga Desa"));
+        check("Bos daerah tidak menaikkan pangkat", p.rankTitle().equals("Genin"));
         check("Misi terkunci berurutan", !Profile.newCharacter("A", 0, 0, 0, 0, 1).missionUnlocked(5));
 
         System.out.println("== Pertarungan ==");
@@ -483,10 +485,10 @@ public class TestMain {
             int tier = Art.skillTier(sk.id);
             skillOk &= tier >= 0 && tier <= 3;
             if (sk.element >= 0) skillOk &= kind == sk.element && tier == sk.id % 4;
-            else { skillOk &= kind >= 5 && kind <= 16; generalKinds.add(kind); }
+            else { skillOk &= kind >= 5 && kind <= 22; generalKinds.add(kind); }
         }
-        check("Ikon 32 jurus: elemen+tier benar, umum berbeda-beda",
-                skillOk && generalKinds.size() == 12);
+        check("Ikon 38 jurus: elemen+tier benar, umum+eksklusif berbeda-beda",
+                skillOk && generalKinds.size() == 18);
         check("Jurus tidak dikenal aman", Art.skillIconKind(999) == 5 && Art.skillTier(-3) == 0);
         boolean petOk = true;
         for (int i = 0; i < GameData.PETS.length; i++)
@@ -516,8 +518,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.0.0/code 6", UpdaterCore.CURRENT_VERSION_CODE == 6
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.0.0"));
+        check("Versi updater 2.1.0/code 7", UpdaterCore.CURRENT_VERSION_CODE == 7
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.1.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -545,10 +547,12 @@ public class TestMain {
         DevCheat.apply(xpDev, DevCheat.LEVEL_UP);
         check("Cheat naik 1 level", xpDev.level == 6 && xpDev.xp == 0);
         DevCheat.apply(xpDev, DevCheat.LEVEL_MAX_CHEAT);
-        check("Cheat level maksimum berhenti di cap", xpDev.level == 50 && xpDev.xp == 0
+        check("Cheat level maksimum berhenti di gerbang Chunin 20",
+                xpDev.level == 20 && xpDev.xpGated() && xpDev.xp == xpDev.xpForNext()
                 && xpDev.hp == xpDev.maxHp() && xpDev.cp == xpDev.maxCp());
         String maxMsg = DevCheat.apply(xpDev, DevCheat.LEVEL_UP);
-        check("Naik level di cap ditolak aman", xpDev.level == 50 && maxMsg.contains("maksimum"));
+        check("Cheat naik level tertahan gerbang", xpDev.level == 20
+                && maxMsg.contains("Ujian Chunin"));
         xpDev.hp = 1; xpDev.cp = 0;
         DevCheat.apply(xpDev, DevCheat.RESTORE);
         check("Pulihkan HP/CP penuh tidak melebihi maks",
@@ -569,8 +573,8 @@ public class TestMain {
         check("Semua jurus elemen sendiri+umum Lv.5, elemen lain tertutup",
                 skillsOk && itemDev.skillLevel(0) == 0 && itemDev.battleSkills().length == 8);
         DevCheat.apply(itemDev, DevCheat.PETS_MAX);
-        check("Semua hewan terbuka, pendamping Lv.50",
-                itemDev.petsOwned == 63 && itemDev.petId >= 0 && itemDev.petLevel == 50);
+        check("Semua hewan terbuka, pendamping Lv.100",
+                itemDev.petsOwned == 63 && itemDev.petId >= 0 && itemDev.petLevel == 100);
         String clanMsg = DevCheat.apply(itemDev, DevCheat.CLAN_CONTRIB);
         check("Kontribusi klan tanpa klan ditolak", itemDev.clanContribution == 0
                 && clanMsg.contains("Belum bergabung"));
@@ -582,9 +586,9 @@ public class TestMain {
                 && itemDev.missionUnlocked(39));
         DevCheat.apply(itemDev, DevCheat.FORGE_MAX_CHEAT);
         DevCheat.apply(itemDev, DevCheat.BEST_GEAR);
-        boolean gearOk = itemDev.forgeWeapon == 10 && itemDev.forgeArmor == 10;
+        boolean gearOk = itemDev.forgeWeapon == 20 && itemDev.forgeArmor == 20;
         for (int slot = 0; slot < 6; slot++)
-            gearOk &= itemDev.equipped[slot] == new int[]{45, 53, 57, 61, 65, 69}[slot]
+            gearOk &= itemDev.equipped[slot] == new int[]{73, 77, 93, 94, 91, 81}[slot]
                     && itemDev.itemCount(itemDev.equipped[slot]) >= 1;
         check("Pandai besi maks + perlengkapan terbaik dipakai", gearOk);
         DevCheat.apply(itemDev, DevCheat.ARENA_1000);
@@ -622,14 +626,14 @@ public class TestMain {
             itemDescOk &= it.name != null && !it.name.isEmpty()
                     && it.desc != null && !it.desc.isEmpty()
                     && CatalogArt.rarity(it) >= 0 && CatalogArt.rarity(it) <= 3
-                    && CatalogArt.itemLevel(it) >= 1 && CatalogArt.itemLevel(it) <= 50
-                    && it.id < 99;
+                    && CatalogArt.itemLevel(it) >= 1 && CatalogArt.itemLevel(it) <= 100
+                    && it.id <= 104;
         }
-        check("Katalog 64 item (16 senjata, 12 pakaian, 8x4 aksesori, 4 ramuan)",
-                GameData.ITEMS.size() == 64 && slotCounts[0] == 16 && slotCounts[1] == 12
-                        && slotCounts[2] == 8 && slotCounts[3] == 8 && slotCounts[4] == 8
-                        && slotCounts[5] == 8 && consumables == 4);
-        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 64 && itemDescOk);
+        check("Katalog 99 item (28 senjata, 23 pakaian, aksesori, 6 ramuan)",
+                GameData.ITEMS.size() == 99 && slotCounts[0] == 28 && slotCounts[1] == 23
+                        && slotCounts[2] == 10 && slotCounts[3] == 10 && slotCounts[4] == 9
+                        && slotCounts[5] == 13 && consumables == 6);
+        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 99 && itemDescOk);
         java.util.Set<Integer> skillAnimIds = new java.util.HashSet<>();
         java.util.Set<String> skillAnimNames = new java.util.HashSet<>();
         boolean skillAnimOk = true;
@@ -640,8 +644,8 @@ public class TestMain {
                     && CatalogArt.skillMotif(sk.id) >= 0
                     && CatalogArt.skillParticleCount(sk.id) > 0;
         }
-        check("32 jurus punya animasi sendiri-sendiri (id & nama unik)",
-                skillAnimIds.size() == 32 && skillAnimNames.size() == 32 && skillAnimOk);
+        check("38 jurus punya animasi sendiri-sendiri (id & nama unik)",
+                skillAnimIds.size() == 38 && skillAnimNames.size() == 38 && skillAnimOk);
         java.util.Set<Integer> weaponAnimIds = new java.util.HashSet<>();
         java.util.Set<String> weaponAnimNames = new java.util.HashSet<>();
         int weaponTotal = 0;
@@ -651,8 +655,8 @@ public class TestMain {
             weaponAnimIds.add(CatalogArt.weaponAnimId(it.id));
             weaponAnimNames.add(CatalogArt.weaponAnimName(it.id));
         }
-        check("16 senjata punya animasi serang sendiri-sendiri",
-                weaponTotal == 16 && weaponAnimIds.size() == 16 && weaponAnimNames.size() == 16);
+        check("28 senjata punya animasi serang sendiri-sendiri",
+                weaponTotal == 28 && weaponAnimIds.size() == 28 && weaponAnimNames.size() == 28);
         java.util.Set<String> petKeys = new java.util.HashSet<>();
         for (GameData.Pet pet : GameData.PETS) petKeys.add(CatalogArt.petKey(pet.id));
         java.util.Set<String> enemyKeys = new java.util.HashSet<>();
@@ -686,6 +690,179 @@ public class TestMain {
         check("Save lama termuat & perlengkapan lama utuh di katalog baru",
                 legacyLoaded.level == 12 && legacyLoaded.equipped[0] == 13
                         && legacyLoaded.itemCount(13) >= 1);
+
+        System.out.println("== Level 100, ujian pangkat, Easy/Hard v2.1.0 ==");
+        // Gerbang 20/40/80 dari XP besar + cheat, lulus membuka gerbang.
+        Profile gate = Profile.newCharacter("Gerbang", 0, 0, 0, 0, 0);
+        gate.addXp(1000000);
+        check("Gerbang Chunin: stuck Lv.20 XP penuh",
+                gate.level == 20 && gate.xp == gate.xpForNext() && gate.xpGated()
+                        && gate.gateMessage().contains("Ujian Chunin"));
+        DevCheat.apply(gate, DevCheat.XP_1000);
+        check("Cheat XP tidak melewati gerbang", gate.level == 20 && gate.xp == gate.xpForNext());
+        check("Ujian Chunin terbuka di Lv.20", Exam.examUnlocked(gate, 0)
+                && !Exam.examUnlocked(gate, 1));
+        Exam.Reward easyChunin = Exam.applyExamReward(gate, 0, Exam.EASY);
+        check("Lulus Easy Chunin: pangkat naik + token + senjata eksklusif",
+                gate.rankTier == 1 && gate.rankName().equals("Chunin")
+                        && easyChunin.token == 50 && gate.itemCount(70) == 1
+                        && easyChunin.itemIds.contains(70) && !gate.xpGated());
+        gate.addXp(1000000);
+        check("Gerbang Jounin: stuck Lv.40", gate.level == 40 && gate.xpGated()
+                && gate.gateMessage().contains("Ujian Jounin"));
+        Exam.Reward hardJounin = Exam.applyExamReward(gate, 1, Exam.HARD);
+        check("Lulus Hard Jounin: token besar + baju + jurus + jimat eksklusif",
+                gate.rankTier == 2 && hardJounin.token == 400
+                        && gate.itemCount(75) == 1 && gate.itemCount(79) == 1
+                        && gate.skillLevel(33) == 1 && hardJounin.skillId == 33);
+        gate.addXp(1000000);
+        check("Gerbang Anbu: stuck Lv.80", gate.level == 80 && gate.xpGated()
+                && gate.gateMessage().contains("Ujian Anbu"));
+        Exam.applyExamReward(gate, 2, Exam.EASY);
+        gate.addXp(1000000);
+        check("Cap Lv.100 sebelum ujian Kage", gate.level == 100 && gate.xp == 0
+                && gate.rankName().equals("Anbu") && !gate.xpGated());
+        Exam.Reward hardKage = Exam.applyExamReward(gate, 3, Exam.HARD);
+        check("Lulus Hard Kage: gelar Kage + hadiah eksklusif",
+                gate.rankTier == 4 && gate.rankName().equals("Kage")
+                        && hardKage.token == 1600 && gate.itemCount(77) == 1
+                        && gate.itemCount(81) == 1 && gate.skillLevel(35) == 1);
+        check("Jurus eksklusif tampil di menu pertarungan",
+                java.util.Arrays.stream(gate.battleSkills()).anyMatch(id -> id == 35));
+        // Hadiah eksklusif hanya sekali; Easy dulu tidak menutup Hard.
+        Profile once = Profile.newCharacter("Sekali", 0, 0, 0, 0, 1);
+        once.level = 20;
+        Exam.applyExamReward(once, 0, Exam.EASY);
+        int tokenAfterEasy = once.token;
+        Exam.Reward easyAgain = Exam.applyExamReward(once, 0, Exam.EASY);
+        check("Ulang Easy: token saja, senjata tidak dobel",
+                once.itemCount(70) == 1 && easyAgain.itemIds.isEmpty()
+                        && easyAgain.token == 12 && once.token == tokenAfterEasy + 12);
+        Exam.Reward hardAfterEasy = Exam.applyExamReward(once, 0, Exam.HARD);
+        check("Hard setelah Easy tetap memberi baju/jurus/jimat",
+                once.itemCount(74) == 1 && once.itemCount(78) == 1
+                        && once.skillLevel(32) == 1 && hardAfterEasy.token == 200);
+        Exam.Reward hardAgain = Exam.applyExamReward(once, 0, Exam.HARD);
+        check("Ulang Hard: eksklusif tidak dobel",
+                once.itemCount(74) == 1 && hardAgain.itemIds.isEmpty()
+                        && hardAgain.skillId == -1);
+        // Tiap ujian: hadiah Easy vs Hard benar.
+        boolean examRewardsOk = true;
+        for (int i = 0; i < 4; i++) {
+            Profile ep = Profile.newCharacter("Ujian" + i, 0, 0, 0, 0, i % 5);
+            ep.rankTier = i; ep.level = Profile.EXAM_GATE[i];
+            Exam.Reward er = Exam.applyExamReward(ep, i, Exam.EASY);
+            examRewardsOk &= er.promoted && ep.rankTier == i + 1
+                    && ep.itemCount(70 + i) == 1 && er.gold == 0
+                    && er.token == Exam.EXAMS[i].easyToken;
+            Exam.Reward hr = Exam.applyExamReward(ep, i, Exam.HARD);
+            examRewardsOk &= ep.itemCount(74 + i) == 1 && ep.itemCount(78 + i) == 1
+                    && ep.skillLevel(32 + i) == 1
+                    && hr.token == Exam.EXAMS[i].hardToken
+                    && hr.token > er.token * 3;
+        }
+        check("Hadiah Easy vs Hard benar untuk 4 ujian", examRewardsOk);
+        // Eksklusif tidak dijual/dipelajari; katalog bergambar unik.
+        Profile shopper = Profile.newCharacter("Belanja", 0, 0, 0, 0, 0);
+        shopper.level = 100; shopper.rankTier = 4; shopper.gold = 99999999; shopper.token = 999999;
+        check("Item & jurus eksklusif tidak bisa dibeli/dipelajari",
+                !shopper.buyItem(70) && !shopper.buyItem(77) && !shopper.learnOrUpgrade(35)
+                        && shopper.buyItem(85) && shopper.buyItem(95));
+        boolean exclKeysOk = true;
+        java.util.Set<String> exclKeys = new java.util.HashSet<>();
+        for (int id = 70; id <= 104; id++) {
+            exclKeys.add(CatalogArt.itemKey(id));
+            exclKeysOk &= GameData.item(id) != null;
+        }
+        java.util.Set<Integer> exclMotifs = new java.util.HashSet<>();
+        for (int id = 32; id <= 37; id++) exclMotifs.add(CatalogArt.skillMotif(id));
+        check("Item baru bergambar unik + animasi jurus eksklusif unik",
+                exclKeysOk && exclKeys.size() == 35 && exclMotifs.size() == 6);
+        // Penskalaan musuh Easy < normal < Hard (misi + ujian).
+        GameData.Mission m10 = GameData.MISSIONS.get(10);
+        Battle.Fighter eEasy = Battle.enemyForMission(m10, 50, Exam.EASY);
+        Battle.Fighter eNorm = Battle.enemyForMission(m10, 50, -1);
+        Battle.Fighter eHard = Battle.enemyForMission(m10, 50, Exam.HARD);
+        Battle.Fighter xEasy = Battle.enemyForExam(0, Exam.EASY);
+        Battle.Fighter xHard = Battle.enemyForExam(0, Exam.HARD);
+        Battle.Fighter bossNorm = Battle.enemyForMission(GameData.MISSIONS.get(9), 20, -1);
+        check("Musuh Easy < normal < Hard (HP/serang/tahan)",
+                eEasy.maxHp < eNorm.maxHp && eNorm.maxHp < eHard.maxHp
+                        && eEasy.atk < eNorm.atk && eNorm.atk < eHard.atk
+                        && eEasy.def < eNorm.def && eNorm.def < eHard.def
+                        && xEasy.maxHp < xHard.maxHp && xEasy.atk < xHard.atk);
+        check("Boss ujian lebih kuat dari bos misi setingkat + bergambar khusus",
+                Battle.enemyForExam(0, -1).maxHp > bossNorm.maxHp
+                        && xEasy.enemyKind == 100 && xEasy.level == 20
+                        && Battle.enemyForExam(3, Exam.HARD).level == 100);
+        // Misi berulang berskala level + hadiah mode.
+        Profile scaler = Profile.newCharacter("Skala", 0, 0, 0, 0, 2);
+        scaler.level = 90; scaler.rankTier = 3;
+        check("Misi lama belum selesai tidak berskala, selesai berskala level",
+                Exam.effectiveMissionLevel(scaler, m10) == m10.level
+                        && (scaler.missionsDone |= (1L << m10.id)) != 0
+                        && Exam.effectiveMissionLevel(scaler, m10) == 90);
+        Profile rewE = Profile.newCharacter("HadiahE", 0, 0, 0, 0, 0);
+        Profile rewH = Profile.newCharacter("HadiahH", 0, 0, 0, 0, 0);
+        rewE.level = rewH.level = 30; rewE.rankTier = rewH.rankTier = 1;
+        Exam.Reward mrE = Exam.applyMissionReward(rewE, m10, Exam.EASY, 30, true, new Random(3));
+        Exam.Reward mrH = Exam.applyMissionReward(rewH, m10, Exam.HARD, 30, true, new Random(3));
+        check("Hadiah misi Hard > Easy (token/emas/XP), Easy tanpa emas",
+                mrE.gold == 0 && mrH.gold > 0 && mrH.token > mrE.token && mrH.xp > mrE.xp
+                        && (rewE.missionEasyDone & (1L << m10.id)) != 0
+                        && (rewH.missionHardDone & (1L << m10.id)) != 0);
+        // Arena + hewan sampai 100.
+        Battle.Fighter arena100 = Battle.arenaOpponent(100, 1000, new Random(5));
+        Profile petP = Profile.newCharacter("Hewan100", 0, 0, 0, 0, 4);
+        petP.petId = 0; petP.addPetXp(10000000);
+        check("Arena & hewan pendamping sampai Lv.100",
+                arena100.level <= 100 && arena100.level >= 95 && petP.petLevel == 100);
+        // Cheat baru + selesaikan misi tidak melewati ujian.
+        Profile cheatP = Profile.newCharacter("CheatUjian", 0, 0, 0, 0, 0);
+        DevCheat.apply(cheatP, DevCheat.ALL_MISSIONS);
+        check("Cheat semua misi tidak melewati ujian",
+                cheatP.missionsCompletedCount() == 40 && cheatP.rankTier == 0);
+        DevCheat.apply(cheatP, DevCheat.LEVEL_MAX_CHEAT);
+        String passMsg = DevCheat.apply(cheatP, DevCheat.PASS_EXAM);
+        check("Cheat lulus ujian berikutnya membuka gerbang",
+                cheatP.rankTier == 1 && cheatP.level == 20 && passMsg.contains("Chunin")
+                        && cheatP.itemCount(70) == 0);
+        DevCheat.apply(cheatP, DevCheat.RANK_KAGE);
+        check("Cheat pangkat Kage Lv.100",
+                cheatP.rankTier == 4 && cheatP.level == 100 && cheatP.rankName().equals("Kage"));
+        // Migrasi save lama: Lv.50 = Jounin, Lv.20 persis belum Chunin.
+        Profile legacy50 = Profile.newCharacter("Lama50", 0, 0, 0, 0, 0);
+        legacy50.level = 50;
+        String enc50 = SaveCodec.encode(legacy50);
+        String body50 = enc50.substring(0, enc50.lastIndexOf("checksum="));
+        for (String col : new String[]{"rank=", "examEasy=", "examHard=",
+                "missionEasy=", "missionHard="}) {
+            int migA = body50.indexOf(col);
+            if (migA >= 0) body50 = body50.substring(0, migA)
+                    + body50.substring(body50.indexOf(10, migA) + 1);
+        }
+        Profile mig50 = SaveCodec.decode(body50 + "checksum=" + SaveCodec.checksum(body50) + "\n");
+        check("Migrasi save lama Lv.50 = Jounin, gerbang Anbu 80",
+                mig50.rankTier == 2 && mig50.rankName().equals("Jounin")
+                        && mig50.nextExamGate() == 80 && !mig50.xpGated());
+        Profile legacy20 = Profile.newCharacter("Lama20", 0, 0, 0, 0, 0);
+        legacy20.level = 20; legacy20.xp = 9999;
+        String enc20 = SaveCodec.encode(legacy20);
+        String body20 = enc20.substring(0, enc20.lastIndexOf("checksum="));
+        for (String col : new String[]{"rank=", "examEasy=", "examHard=",
+                "missionEasy=", "missionHard="}) {
+            int bi = body20.indexOf(col);
+            if (bi >= 0) body20 = body20.substring(0, bi)
+                    + body20.substring(body20.indexOf('\n', bi) + 1);
+        }
+        Profile mig20 = SaveCodec.decode(body20 + "checksum=" + SaveCodec.checksum(body20) + "\n");
+        check("Migrasi save lama Lv.20 persis belum lulus Chunin (XP tertahan)",
+                mig20.rankTier == 0 && mig20.xpGated() && mig20.xp <= mig20.xpForNext());
+        // Save baru bolak-balik pangkat/ujian/mode + item/jurus eksklusif.
+        Profile rt = SaveCodec.decode(SaveCodec.encode(gate));
+        check("Save v2.1.0 bolak-balik pangkat & hadiah eksklusif",
+                rt.rankTier == 4 && rt.level == 100 && rt.itemCount(77) == 1
+                        && rt.skillLevel(35) == 1 && rt.examHardDone == gate.examHardDone);
 
         System.out.println();
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");

@@ -29,6 +29,10 @@ public final class SaveCodec {
         put(b, "clanPets", p.clanPetsCaught); put(b, "clanDonated", p.clanGoldDonated);
         put(b, "clanClaimed", p.clanClaimedTasks);
         put(b, "dev", p.devUsed ? 1 : 0);
+        // Pangkat/ujian/mode (v2.1.0) opsional agar save lama tetap terbaca.
+        put(b, "rank", p.rankTier);
+        put(b, "examEasy", p.examEasyDone); put(b, "examHard", p.examHardDone);
+        put(b, "missionEasy", p.missionEasyDone); put(b, "missionHard", p.missionHardDone);
         StringBuilder eq = new StringBuilder();
         for (int i = 0; i < 6; i++) { if (i > 0) eq.append(','); eq.append(p.equipped[i]); }
         put(b, "equipped", eq.toString());
@@ -84,7 +88,7 @@ public final class SaveCodec {
         p.gender = range(num(kv, "gender"), 0, 1);
         p.hairColor = num(kv, "hair"); p.outfitColor = num(kv, "outfit"); p.headbandColor = num(kv, "headband");
         p.element = range(num(kv, "element"), 0, 4);
-        p.level = range(num(kv, "level"), 1, 50);
+        p.level = range(num(kv, "level"), 1, Profile.MAX_LEVEL);
         p.xp = range(num(kv, "xp"), 0, 1_000_000);
         p.gold = range(num(kv, "gold"), 0, 100_000_000);
         p.token = range(num(kv, "token"), 0, 10_000_000);
@@ -94,11 +98,11 @@ public final class SaveCodec {
         p.pvpLosses = range(num(kv, "pvpL"), 0, 1_000_000);
         p.missionsDone = numL(kv, "missions") & ((1L << 40) - 1);
         p.petId = range(num(kv, "pet"), -1, 5);
-        p.petLevel = range(num(kv, "petLevel"), 1, 50);
+        p.petLevel = range(num(kv, "petLevel"), 1, Profile.MAX_LEVEL);
         p.petsOwned = kv.containsKey("petsOwned") ? range(num(kv, "petsOwned"), 0, 63) : (p.petId >= 0 ? (1 << p.petId) : 0);
         p.petXp = kv.containsKey("petXp") ? range(num(kv, "petXp"), 0, 1000000) : 0;
-        p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 10) : 0;
-        p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 10) : 0;
+        p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 20) : 0;
+        p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 20) : 0;
         p.createdAt = numL(kv, "created");
         // Kolom klan (v1.1.0) opsional: save 1.0.0/1.0.1 tetap terbaca.
         p.clanId = kv.containsKey("clan") ? range(num(kv, "clan"), -1, Clan.CLANS.length - 1) : -1;
@@ -110,6 +114,21 @@ public final class SaveCodec {
         p.clanClaimedTasks = optRange(kv, "clanClaimed", 0, (1 << Clan.TASKS.length) - 1);
         // Penanda cheat developer (v1.3.0) opsional: save lama tetap terbaca.
         p.devUsed = kv.containsKey("dev") && range(num(kv, "dev"), 0, 1) == 1;
+        // Migrasi pangkat (v2.1.0): save lama tanpa kolom rank dianggap
+        // sudah lulus ujian di bawah levelnya (Lv.50 lama = Jounin,
+        // gerbang berikutnya Anbu 80; Lv.20 persis belum lulus Chunin).
+        p.rankTier = kv.containsKey("rank")
+                ? range(num(kv, "rank"), 0, 4) : Profile.migratedRank(p.level);
+        p.examEasyDone = optRange(kv, "examEasy", 0, 15);
+        p.examHardDone = optRange(kv, "examHard", 0, 15);
+        long missionMask = (1L << 40) - 1;
+        p.missionEasyDone = kv.containsKey("missionEasy")
+                ? numL(kv, "missionEasy") & missionMask : 0L;
+        p.missionHardDone = kv.containsKey("missionHard")
+                ? numL(kv, "missionHard") & missionMask : 0L;
+        // XP save lama yang melebihi batas gerbang ditahan penuh di gerbang.
+        if (p.xpGated()) p.xp = Math.min(p.xp, p.xpForNext());
+        if (p.level >= Profile.MAX_LEVEL) p.xp = 0;
         if (p.clanId < 0) {
             p.clanContribution = 0; p.clanMissionWins = 0; p.clanArenaWins = 0;
             p.clanPetsCaught = 0; p.clanGoldDonated = 0; p.clanClaimedTasks = 0;
@@ -121,8 +140,8 @@ public final class SaveCodec {
             GameData.Item it = GameData.item(id);
             p.equipped[i] = (it != null && it.slot == i) ? id : -1;
         }
-        decodeMap(req(kv, "skills"), p.skills, 0, 31, 1, 5);
-        decodeMap(req(kv, "inventory"), p.inventory, 0, 99, 1, 9999);
+        decodeMap(req(kv, "skills"), p.skills, 0, 37, 1, 5);
+        decodeMap(req(kv, "inventory"), p.inventory, 0, 199, 1, 9999);
         if (p.skills.isEmpty()) p.skills.put(p.element * 4, 1);
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;

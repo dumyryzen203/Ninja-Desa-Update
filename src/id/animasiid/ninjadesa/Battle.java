@@ -68,23 +68,30 @@ public final class Battle {
     }
 
     public static Fighter enemyForMission(GameData.Mission m) {
+        return enemyForMission(m, m.level, -1);
+    }
+
+    /** Musuh misi dengan level efektif (skala ulang) dan mode Easy/Hard. */
+    public static Fighter enemyForMission(GameData.Mission m, int effLevel, int difficulty) {
         Fighter f = new Fighter();
-        f.name = m.enemy; f.level = m.level; f.element = m.enemyElement; f.npc = true;
+        int lv = Math.max(1, Math.min(Profile.MAX_LEVEL, effLevel));
+        f.name = m.enemy; f.level = lv; f.element = m.enemyElement; f.npc = true;
         f.gender = m.id % 2;
         f.hairColor = new int[]{0xFF263238, 0xFF4E342E, 0xFFB71C1C, 0xFF1A237E, 0xFF33691E}[m.id % 5];
         f.outfitColor = GameData.ELEMENT_COLORS[m.enemyElement];
         f.headbandColor = 0xFF212121;
         double bossMul = m.boss ? 1.55 : 1.0;
-        f.maxHp = (int) ((105 + m.level * 19) * bossMul);
-        f.maxCp = 80 + m.level * 10;
+        f.maxHp = Math.max(1, (int) ((105 + lv * 19) * bossMul * Exam.hpMul(difficulty, false)));
+        f.maxCp = 80 + lv * 10;
         f.hp = f.maxHp; f.cp = f.maxCp;
-        f.atk = (int) ((12 + m.level * 3) * (m.boss ? 1.25 : 1.0));
-        f.def = 3 + m.level;
-        f.dodge = 5;
-        f.skillLevels.put(m.enemyElement * 4, 1 + m.level / 12);
-        if (m.level >= 5) f.skillLevels.put(m.enemyElement * 4 + 1, 1);
-        if (m.level >= 12) f.skillLevels.put(m.enemyElement * 4 + 2, 1);
-        if (m.boss && m.level >= 22) f.skillLevels.put(m.enemyElement * 4 + 3, 1);
+        f.atk = Math.max(1, (int) ((12 + lv * 3) * (m.boss ? 1.25 : 1.0) * Exam.atkMul(difficulty, false)));
+        f.def = Math.max(0, (int) ((3 + lv) * Exam.defMul(difficulty)));
+        f.dodge = difficulty == Exam.EASY ? 2 : difficulty == Exam.HARD ? 10 : 5;
+        int skillBonus = difficulty == Exam.HARD ? 1 : 0;
+        f.skillLevels.put(m.enemyElement * 4, Math.min(5, 1 + lv / 12 + skillBonus));
+        if (lv >= 5) f.skillLevels.put(m.enemyElement * 4 + 1, 1 + skillBonus);
+        if (lv >= 12) f.skillLevels.put(m.enemyElement * 4 + 2, 1);
+        if (m.boss && lv >= 22) f.skillLevels.put(m.enemyElement * 4 + 3, 1);
         f.skillLevels.put(20, 1);
         f.enemyKind = m.id;
         int[] foeWeapons = {10, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 11, 12, 13, 45};
@@ -94,9 +101,40 @@ public final class Battle {
         return f;
     }
 
+    /** Boss penguji ujian pangkat: lebih kuat dari bos misi biasa setingkat. */
+    public static Fighter enemyForExam(int examIndex, int difficulty) {
+        Exam.Def d = Exam.def(examIndex);
+        Fighter f = new Fighter();
+        int lv = d == null ? 20 : d.gateLevel;
+        f.name = d == null ? "Penguji" : d.bossName;
+        f.level = lv; f.element = d == null ? 0 : d.element; f.npc = true;
+        f.gender = examIndex % 2;
+        f.hairColor = new int[]{0xFF1B5E20, 0xFF0D47A1, 0xFF212121, 0xFF4E342E}[Math.max(0, Math.min(3, examIndex))];
+        f.outfitColor = new int[]{0xFF2E7D32, 0xFF1565C0, 0xFF263238, 0xFFFFF8E1}[Math.max(0, Math.min(3, examIndex))];
+        f.headbandColor = 0xFFFFD54F;
+        f.maxHp = Math.max(1, (int) ((105 + lv * 19) * 1.8 * Exam.hpMul(difficulty, true)));
+        f.maxCp = 90 + lv * 11;
+        f.hp = f.maxHp; f.cp = f.maxCp;
+        f.atk = Math.max(1, (int) ((12 + lv * 3) * 1.15 * Exam.atkMul(difficulty, true)));
+        f.def = Math.max(0, (int) ((3 + lv + lv / 4) * Exam.defMul(difficulty)));
+        f.dodge = difficulty == Exam.EASY ? 3 : difficulty == Exam.HARD ? 12 : 7;
+        int tier = Math.min(3, lv / 25);
+        for (int i = 0; i <= tier; i++)
+            f.skillLevels.put(f.element * 4 + i, Math.min(5, 1 + lv / 30 + (difficulty == Exam.HARD ? 1 : 0)));
+        f.skillLevels.put(20, 2);
+        if (lv >= 40) f.skillLevels.put(24, 1);
+        if (lv >= 80) f.skillLevels.put(25, 1);
+        f.enemyKind = 100 + Math.max(0, Math.min(3, examIndex)); // gambar boss ujian
+        f.gear[0] = d == null ? 10 : d.easyWeaponId;
+        f.gear[1] = d == null ? 14 : d.hardClothesId;
+        f.gear[2] = 18 + Math.max(0, Math.min(3, examIndex));
+        f.gear[5] = d == null ? 30 : d.hardAmuletId;
+        return f;
+    }
+
     public static Fighter arenaOpponent(int playerLevel, int arenaPoints, Random rng) {
         int tier = Math.min(6, arenaPoints / 100);
-        int level = Math.max(1, Math.min(50, playerLevel + tier - 1 + rng.nextInt(3)));
+        int level = Math.max(1, Math.min(Profile.MAX_LEVEL, playerLevel + tier - 1 + rng.nextInt(3)));
         Fighter f = new Fighter();
         String[] names = {"Raka Angin", "Sari Bara", "Bimo Arus", "Tania Petir", "Dewi Batu",
                 "Galih Daun", "Nara Kabut", "Putra Lentera"};
@@ -115,7 +153,7 @@ public final class Battle {
         if (level >= 5) f.skillLevels.put(f.element * 4 + 1, 1);
         if (level >= 12) f.skillLevels.put(f.element * 4 + 2, 1);
         f.skillLevels.put(20, 1);
-        if (tier >= 2) { f.petId = rng.nextInt(6); f.petLevel = 1 + tier; }
+        if (tier >= 2) { f.petId = rng.nextInt(6); f.petLevel = Math.min(Profile.MAX_LEVEL, level); }
         int[] arenaWeapons = {10, 11, 12, 13, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45};
         f.gear[0] = arenaWeapons[rng.nextInt(arenaWeapons.length)];
         f.gear[1] = rng.nextBoolean() ? 14 + rng.nextInt(4) : 46 + rng.nextInt(8);
@@ -297,9 +335,9 @@ public final class Battle {
         if (!finished() && foe.alive() && me.petId >= 0 &&
                 (a.type == ACT_ATTACK || a.type == ACT_SKILL) && rng.nextInt(100) < 65) {
             GameData.Pet pet = GameData.PETS[me.petId];
-            int tier = me.petLevel >= 10 ? 3 : me.petLevel >= 5 ? 2 : 1;
+            int tier = me.petLevel >= 50 ? 5 : me.petLevel >= 25 ? 4 : me.petLevel >= 10 ? 3 : me.petLevel >= 5 ? 2 : 1;
             int dmg = Math.max(1, pet.power * tier / 1 + me.petLevel * 2 - foe.def / 3);
-            if (tier == 3) dmg = dmg * 3 / 2;
+            if (tier >= 3) dmg = dmg * (2 + tier) / 4;
             dmg = absorbShield(foe, dmg);
             foe.hp = Math.max(0, foe.hp - dmg);
             lastLog += " " + pet.name + " membantu menyerang " + dmg + ".";

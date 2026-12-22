@@ -25,11 +25,18 @@ public final class GameData {
     public static final class Skill {
         public final int id, element, type, power, cpCost, cooldown, unlockLevel, statusKind;
         public final String name, desc;
+        /** Jurus eksklusif hadiah ujian/misi Hard: tidak dijual di Akademi. */
+        public final boolean exclusive;
         Skill(int id, String name, int element, int type, int power, int cp, int cd,
               int unlock, int statusKind, String desc) {
+            this(id, name, element, type, power, cp, cd, unlock, statusKind, desc, false);
+        }
+        Skill(int id, String name, int element, int type, int power, int cp, int cd,
+              int unlock, int statusKind, String desc, boolean exclusive) {
             this.id = id; this.name = name; this.element = element; this.type = type;
             this.power = power; this.cpCost = cp; this.cooldown = cd;
             this.unlockLevel = unlock; this.statusKind = statusKind; this.desc = desc;
+            this.exclusive = exclusive;
         }
     }
 
@@ -78,6 +85,20 @@ public final class GameData {
         SKILLS.add(new Skill(29, "Aura Penjaga", -1, SKILL_SHIELD, 90, 48, 6, 28, 0, "Aura besar yang melindungi dari serangan. Butuh 50 Energi Alam."));
         SKILLS.add(new Skill(30, "Penghalang Gulungan", -1, SKILL_SHIELD, 70, 34, 5, 10, 0, "Penghalang kertas gulungan yang menahan serangan lawan."));
         SKILLS.add(new Skill(31, "Fokus Alam", -1, SKILL_PASSIVE, 10, 0, 0, 9, 0, "Talent pasif: Energi Alam terisi lebih cepat tiap giliran."));
+        // Jurus eksklusif hadiah Ujian Hard (32..35) + misi Hard (36..37).
+        // Tidak bisa dibeli/dipelajari di Akademi; hanya dari hadiah.
+        SKILLS.add(new Skill(32, "Tarian Daun Ujian", -1, SKILL_DAMAGE, 88, 34, 3, 20, 0,
+                "Jurus eksklusif Ujian Chunin Hard: daun berputar membentuk cincin tajam.", true));
+        SKILLS.add(new Skill(33, "Rantai Bayangan Jounin", -1, SKILL_STATUS, 125, 48, 4, 40, 3,
+                "Jurus eksklusif Ujian Jounin Hard: rantai bayangan mengikat dan melumpuhkan lawan.", true));
+        SKILLS.add(new Skill(34, "Sembilan Klon Anbu", -1, SKILL_SUMMON, 185, 68, 5, 80, 0,
+                "Jurus eksklusif Ujian Anbu Hard: sembilan klon menyerang bergantian dari segala arah.", true));
+        SKILLS.add(new Skill(35, "Segel Lima Elemen Kage", -1, SKILL_DAMAGE, 265, 90, 6, 100, 1,
+                "Jurus eksklusif Ujian Kage Hard: segel lima elemen meledak berurutan.", true));
+        SKILLS.add(new Skill(36, "Pusaran Gulungan Badai", -1, SKILL_DAMAGE, 105, 40, 4, 25, 0,
+                "Jurus eksklusif misi Hard: gulungan badai menyapu arena.", true));
+        SKILLS.add(new Skill(37, "Cakar Gerhana Desa", -1, SKILL_DAMAGE, 150, 55, 5, 45, 2,
+                "Jurus eksklusif misi Hard: cakaran gerhana beracun dari bayangan bulan.", true));
     }
 
     public static Skill skill(int id) {
@@ -90,11 +111,18 @@ public final class GameData {
     public static final class Item {
         public final int id, slot, atk, def, hp, price, tokenPrice, heal, chakra;
         public final String name, desc;
+        /** Item eksklusif hadiah ujian/misi: tidak dijual di Toko. */
+        public final boolean exclusive;
         Item(int id, String name, int slot, int atk, int def, int hp, int price, int tokenPrice,
              int heal, int chakra, String desc) {
+            this(id, name, slot, atk, def, hp, price, tokenPrice, heal, chakra, desc, false);
+        }
+        Item(int id, String name, int slot, int atk, int def, int hp, int price, int tokenPrice,
+             int heal, int chakra, String desc, boolean exclusive) {
             this.id = id; this.name = name; this.slot = slot; this.atk = atk; this.def = def;
             this.hp = hp; this.price = price; this.tokenPrice = tokenPrice;
             this.heal = heal; this.chakra = chakra; this.desc = desc;
+            this.exclusive = exclusive;
         }
         public boolean consumable() { return slot < 0; }
     }
@@ -180,6 +208,75 @@ public final class GameData {
         for (Object[] w : acc)
             ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
                     (int) w[5], (int) w[6], (int) w[7], 0, 0, (String) w[8]));
+        // ---- v2.1.0: hadiah eksklusif ujian + perlengkapan Lv.55-100 ----
+        // Senjata eksklusif Ujian Easy (70..73), satu per pangkat.
+        Object[][] examWeapons = {
+            {70, "Kunai Lencana Chunin", 30, 0, 20, "Senjata eksklusif Ujian Chunin Easy: kunai berlencana hijau ujian."},
+            {71, "Katana Lencana Jounin", 48, 0, 40, "Senjata eksklusif Ujian Jounin Easy: katana biru berlencana perak."},
+            {72, "Sabit Bayangan Anbu", 78, 0, 60, "Senjata eksklusif Ujian Anbu Easy: sabit hitam tanpa bunyi."},
+            {73, "Tongkat Segel Kage", 115, 5, 120, "Senjata eksklusif Ujian Kage Easy: tongkat segel lima elemen."},
+        };
+        for (Object[] w : examWeapons)
+            ITEMS.add(new Item((int) w[0], (String) w[1], 0, (int) w[2], (int) w[3], (int) w[4],
+                    0, 0, 0, 0, (String) w[5], true));
+        // Baju eksklusif Ujian Hard (74..77).
+        Object[][] examClothes = {
+            {74, "Rompi Ujian Chunin", 0, 22, 40, "Baju eksklusif Ujian Chunin Hard: rompi hijau berplat ujian."},
+            {75, "Jubah Komandan Jounin", 0, 34, 70, "Baju eksklusif Ujian Jounin Hard: jubah biru tua berlis perak."},
+            {76, "Jubah Bayangan Anbu", 0, 52, 110, "Baju eksklusif Ujian Anbu Hard: jubah hitam bermotif topeng bayangan."},
+            {77, "Jubah Agung Kage", 0, 75, 200, "Baju eksklusif Ujian Kage Hard: jubah putih-emas berlambang desa."},
+        };
+        for (Object[] w : examClothes)
+            ITEMS.add(new Item((int) w[0], (String) w[1], 1, (int) w[2], (int) w[3], (int) w[4],
+                    0, 0, 0, 0, (String) w[5], true));
+        // Jimat eksklusif Ujian Hard (78..81).
+        Object[][] examAmulets = {
+            {78, "Jimat Lencana Chunin", 4, 2, 80, "Item eksklusif Ujian Chunin Hard: liontin lencana hijau."},
+            {79, "Jimat Lencana Jounin", 7, 3, 130, "Item eksklusif Ujian Jounin Hard: liontin lencana perak."},
+            {80, "Jimat Topeng Anbu", 12, 5, 220, "Item eksklusif Ujian Anbu Hard: liontin topeng bayangan."},
+            {81, "Jimat Segel Kage", 18, 8, 360, "Item eksklusif Ujian Kage Hard: liontin segel lima elemen."},
+        };
+        for (Object[] w : examAmulets)
+            ITEMS.add(new Item((int) w[0], (String) w[1], 5, (int) w[2], (int) w[3], (int) w[4],
+                    0, 0, 0, 0, (String) w[5], true));
+        // Perlengkapan tingkat tinggi yang bisa dibeli (82..96), Lv.55-100.
+        Object[][] highGear = {
+            {82, "Pedang Petir Puncak", 0, 58, 0, 0, 14000, 45, "Pedang kuning beraliran kilat dari puncak gunung kabut."},
+            {83, "Busur Bulan Purnama", 0, 72, 0, 0, 21000, 60, "Busur perak melengkung seperti bulan purnama."},
+            {84, "Kapak Gerbang Terakhir", 0, 88, 4, 60, 32000, 80, "Kapak raksasa penjaga gerbang terakhir desa."},
+            {85, "Pedang Naga Lima Warna", 0, 108, 0, 100, 50000, 120, "Pedang legenda bergaris lima warna elemen."},
+            {86, "Armor Gunung Kabut", 1, 0, 42, 90, 15000, 45, "Armor abu tebal sekuat dinding gunung."},
+            {87, "Jubah Badai Danau", 1, 0, 56, 130, 26000, 70, "Jubah biru-hijau bergelombang badai danau cermin."},
+            {88, "Mantel Penjaga Terakhir", 1, 0, 72, 190, 42000, 110, "Mantel ungu-emas penjaga gerbang terakhir."},
+            {89, "Mahkota Lima Elemen", 2, 0, 10, 180, 18000, 55, "Mahkota berplat lima lambang elemen."},
+            {90, "Sarung Tangan Raksasa Batu", 3, 16, 8, 60, 16000, 50, "Sarung tangan batu raksasa gua."},
+            {91, "Sepatu Elang Badai", 4, 0, 14, 90, 19000, 55, "Sepatu bersayap elang, langkahnya secepat badai."},
+            {92, "Jimat Naga Danau", 5, 10, 4, 240, 20000, 60, "Liontin naga danau cermin berair jernih."},
+            {93, "Ikat Kepala Legenda Desa", 2, 2, 14, 260, 34000, 90, "Ikat kepala emas legenda desa."},
+            {94, "Sarung Tangan Garuda Petir", 3, 24, 10, 90, 36000, 95, "Sarung tangan bercakar garuda petir."},
+        };
+        for (Object[] w : highGear)
+            ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], (int) w[6], (int) w[7], 0, 0, (String) w[8]));
+        ITEMS.add(new Item(95, "Ramuan HP Agung", -1, 0, 0, 0, 900, 0, 900, 0,
+                "Memulihkan 900 HP. Untuk pertarungan tingkat tinggi."));
+        ITEMS.add(new Item(96, "Pil Chakra Agung", -1, 0, 0, 0, 800, 0, 0, 320,
+                "Memulihkan 320 chakra. Untuk jurus tingkat tinggi."));
+        // Senjata eksklusif misi Easy per tingkat (97..100) dan
+        // baju eksklusif misi Hard per tingkat (101..104).
+        Object[][] missionExcl = {
+            {97, "Kunai Daun Misi", 0, 18, 0, 0, "Senjata eksklusif misi Easy tingkat awal: kunai berdaun hijau."},
+            {98, "Shuriken Sungai Misi", 0, 34, 0, 20, "Senjata eksklusif misi Easy tingkat menengah: shuriken biru arus."},
+            {99, "Kipas Lentera Misi", 0, 55, 2, 40, "Senjata eksklusif misi Easy tingkat lanjut: kipas berlentera."},
+            {100, "Tombak Bintang Misi", 0, 82, 0, 80, "Senjata eksklusif misi Easy tingkat akhir: tombak berbintang."},
+            {101, "Rompi Jalan Desa", 1, 0, 18, 30, "Baju eksklusif misi Hard tingkat awal: rompi cokelat jalan desa."},
+            {102, "Jubah Arus Deras", 1, 0, 30, 60, "Baju eksklusif misi Hard tingkat menengah: jubah arus deras."},
+            {103, "Mantel Kabut Puncak", 1, 0, 46, 100, "Baju eksklusif misi Hard tingkat lanjut: mantel kabut puncak."},
+            {104, "Jubah Bintang Gerbang", 1, 0, 66, 170, "Baju eksklusif misi Hard tingkat akhir: jubah berbintang gerbang."},
+        };
+        for (Object[] w : missionExcl)
+            ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], 0, 0, 0, 0, (String) w[6], true));
     }
 
     public static Item item(int id) {

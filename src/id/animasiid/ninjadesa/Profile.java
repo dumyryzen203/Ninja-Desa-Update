@@ -5,6 +5,12 @@ import java.util.Map;
 
 /** Profil karakter pemain. Tanpa dependensi Android agar bisa diuji di desktop. */
 public final class Profile {
+    public static final int MAX_LEVEL = 100;
+    /** Pangkat: 0 Genin, 1 Chunin, 2 Jounin, 3 Anbu, 4 Kage. */
+    public static final String[] RANKS = {"Genin", "Chunin", "Jounin", "Anbu", "Kage"};
+    /** Level gerbang ujian berikutnya per pangkat saat ini (indeks = rankTier). */
+    public static final int[] EXAM_GATE = {20, 40, 80, 100, 100};
+
     public String name = "Ninja";
     public int gender = 0; // 0 laki-laki, 1 perempuan
     public int hairColor = 0xFF263238, outfitColor = 0xFF1565C0, headbandColor = 0xFFC62828;
@@ -14,13 +20,19 @@ public final class Profile {
     public int hp = -1, cp = -1; // -1 = penuh
     public int arenaPoints = 0, pvpWins = 0, pvpLosses = 0;
     public long missionsDone = 0L; // bitmask 40 misi
+    /** Pangkat saat ini 0..4 (Genin..Kage). */
+    public int rankTier = 0;
+    /** Bit ujian selesai mode Easy/Hard (bit 0 Chunin .. 3 Kage). */
+    public int examEasyDone = 0, examHardDone = 0;
+    /** Bit misi selesai mode Easy/Hard (40 misi). */
+    public long missionEasyDone = 0L, missionHardDone = 0L;
     public final Map<Integer, Integer> skills = new HashMap<>();    // skillId -> level jurus
     public final Map<Integer, Integer> inventory = new HashMap<>(); // itemId -> jumlah
     public final int[] equipped = new int[6];                        // itemId per slot, -1 kosong
     public int petId = -1, petLevel = 1;
     public int petsOwned = 0; // bitmask hewan yang pernah ditangkap
     public int petXp = 0;
-    public int forgeWeapon = 0, forgeArmor = 0; // peningkatan Pandai Besi 0..10
+    public int forgeWeapon = 0, forgeArmor = 0; // peningkatan Pandai Besi 0..20
     public long createdAt = System.currentTimeMillis();
     // Klan offline (v1.1.0); save lama tanpa kolom ini memakai nilai bawaan.
     public int clanId = -1, clanContribution = 0;
@@ -106,24 +118,72 @@ public final class Profile {
         clampVitals();
         return true;
     }
-    public int xpForNext() { return level >= 50 ? Integer.MAX_VALUE : 80 + level * 45; }
+    public int xpForNext() { return level >= MAX_LEVEL ? 0 : 80 + level * 45; }
+
+    /** Level gerbang ujian berikutnya. */
+    public int nextExamGate() { return EXAM_GATE[Math.max(0, Math.min(4, rankTier))]; }
+
+    /**
+     * Level tertinggi yang boleh dicapai XP saat ini. Sebelum lulus ujian,
+     * XP tertahan tepat di gerbang 20/40/80; gerbang Kage di 100 adalah
+     * level maksimum itu sendiri.
+     */
+    public int xpCapLevel() {
+        if (rankTier >= 4) return MAX_LEVEL;
+        return Math.max(level, Math.min(MAX_LEVEL, nextExamGate()));
+    }
+
+    /** True bila XP sedang tertahan gerbang ujian (bar penuh, tidak naik). */
+    public boolean xpGated() { return rankTier < 3 && level >= nextExamGate(); }
+
+    public String gateMessage() {
+        return xpGated() ? "Selesaikan Ujian " + RANKS[rankTier + 1] + " untuk naik level" : "";
+    }
+
+    public String rankName() { return RANKS[Math.max(0, Math.min(4, rankTier))]; }
+
+    /**
+     * Lulus ujian ke-index (0 Chunin .. 3 Kage). Hanya menaikkan pangkat
+     * bila itu ujian berikutnya dan level mencukupi; mengulang ujian lama
+     * tidak menurunkan pangkat.
+     */
+    public boolean passExam(int examIndex) {
+        if (examIndex < 0 || examIndex > 3 || rankTier != examIndex) return false;
+        if (level < EXAM_GATE[examIndex]) return false;
+        rankTier = examIndex + 1;
+        return true;
+    }
+
+    /** Pangkat hasil migrasi save lama tanpa kolom pangkat. */
+    public static int migratedRank(int level) {
+        if (level > 80) return 3;
+        if (level > 40) return 2;
+        if (level > 20) return 1;
+        return 0;
+    }
 
     public void clampVitals() {
         if (hp < 0 || hp > maxHp()) hp = maxHp();
         if (cp < 0 || cp > maxCp()) cp = maxCp();
     }
 
-    /** Tambah XP; kembalikan jumlah level yang naik. */
+    /**
+     * Tambah XP; kembalikan jumlah level yang naik. XP tidak pernah
+     * melewati gerbang ujian: di Lv.20/40/80 sebelum lulus, XP ditahan
+     * penuh tepat di batas level itu (kelebihan tidak disimpan).
+     */
     public int addXp(int amount) {
-        if (amount <= 0 || level >= 50) return 0;
+        if (amount <= 0 || level >= MAX_LEVEL) return 0;
+        int cap = xpCapLevel();
         xp += amount;
         int ups = 0;
-        while (level < 50 && xp >= xpForNext()) {
+        while (level < cap && xp >= xpForNext()) {
             xp -= xpForNext();
             level++;
             ups++;
         }
-        if (level >= 50) xp = 0;
+        if (level >= MAX_LEVEL) { level = MAX_LEVEL; xp = 0; }
+        else if (level >= cap) xp = xpForNext(); // tertahan penuh di gerbang
         if (ups > 0) { hp = maxHp(); cp = maxCp(); }
         return ups;
     }
@@ -145,7 +205,7 @@ public final class Profile {
     public boolean buyItem(int id) {
         GameData.Item it = GameData.item(id);
         int price = Clan.discountedPrice(this, it == null ? 0 : it.price);
-        if (it == null || gold < price || token < it.tokenPrice) return false;
+        if (it == null || it.exclusive || gold < price || token < it.tokenPrice) return false;
         gold -= price; token -= it.tokenPrice;
         addItem(id, 1);
         return true;
@@ -167,7 +227,7 @@ public final class Profile {
     /** Belajar (level 0->1) atau tingkatkan jurus. Maks level jurus 5. */
     public boolean learnOrUpgrade(int skillId) {
         GameData.Skill s = GameData.skill(skillId);
-        if (s == null || level < s.unlockLevel) return false;
+        if (s == null || s.exclusive || level < s.unlockLevel) return false;
         if (s.element >= 0 && s.element != element) return false;
         int cur = skillLevel(skillId);
         if (cur >= 5) return false;
@@ -183,26 +243,29 @@ public final class Profile {
         if (petId < 0 || amount <= 0) return 0;
         petXp += amount;
         int ups = 0;
-        while (petLevel < 50 && petXp >= 60 + petLevel * 40) {
+        while (petLevel < MAX_LEVEL && petXp >= 60 + petLevel * 40) {
             petXp -= 60 + petLevel * 40;
             petLevel++;
             ups++;
         }
+        if (petLevel >= MAX_LEVEL) petXp = 0;
         return ups;
     }
 
-    /** Gelar ujian kenaikan tingkat berdasarkan bos daerah yang dikalahkan. */
+    /** Gelar pangkat resmi berdasarkan ujian yang sudah diluluskan. */
+    /** Gelar pangkat resmi: Genin/Chunin/Jounin/Anbu/Kage. */
     public String rankTitle() {
-        int bosses = 0;
-        for (int a = 0; a < 8; a++) if (missionDone(a * 5 + 4)) bosses++;
-        String[] titles = {"Siswa Desa", "Penjaga Muda", "Penjaga Desa", "Ahli Desa",
-                "Ahli Senior", "Master Desa", "Master Senior", "Legenda Desa", "Penjaga Terakhir"};
-        return titles[Math.min(titles.length - 1, bosses)];
+        return rankName();
     }
 
     /** Daftar jurus aktif yang sudah dipelajari (maks 8 untuk menu radial), elemen dulu. */
     public int[] battleSkills() {
         java.util.List<Integer> list = new java.util.ArrayList<>();
+        // Jurus eksklusif hadiah tampil paling depan agar selalu bisa
+        // dipakai walau menu radial hanya memuat 8 jurus.
+        for (GameData.Skill s : GameData.SKILLS)
+            if (s.exclusive && s.type != GameData.SKILL_PASSIVE && skillLevel(s.id) > 0)
+                list.add(s.id);
         for (int i = 0; i < 4; i++) {
             int id = element * 4 + i;
             if (skillLevel(id) > 0) list.add(id);
