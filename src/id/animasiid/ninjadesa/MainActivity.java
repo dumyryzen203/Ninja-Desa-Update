@@ -1303,12 +1303,67 @@ public class MainActivity extends Activity {
         }
 
         void button(Canvas c, float x, float y, float w, float h, String label, String id, int bg) {
+            roundRect(c, x + 3, y + 5, w, h, 0x66000000);
             roundRect(c, x, y, w, h, bg);
+            roundRect(c, x + 3, y + 3, w - 6, h * 0.46f, Art.shade(bg, 0.28f));
             strokeRound(c, x, y, w, h, 0xFF4E2A12, 3);
+            strokeRound(c, x + 5, y + 5, w - 10, h - 10, 0x66FFFFFF, 2);
+            circle(c, x + 14, y + 14, 4, 0xCCFFD54F);
+            circle(c, x + w - 14, y + 14, 4, 0xCCFFD54F);
             float size = h > 64 ? 30 : 25;
             while (textWidth(label, size) > w - 18 && size > 16) size -= 2;
+            textCenter(c, label, x + w / 2 + 2, y + h / 2 + size * 0.36f + 2, size, 0x66000000, true);
             textCenter(c, label, x + w / 2, y + h / 2 + size * 0.36f, size, 0xFFFFFFFF, true);
             buttons.add(new Btn(x, y, w, h, id));
+        }
+
+        void oval(Canvas c, float cx, float cy, float rx, float ry, int color) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color);
+            c.drawOval(new RectF(cx - rx, cy - ry, cx + rx, cy + ry), paint);
+        }
+
+        void poly(Canvas c, int color, float... pts) {
+            Path path = new Path();
+            path.moveTo(pts[0], pts[1]);
+            for (int i = 2; i + 1 < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
+            path.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color);
+            c.drawPath(path, paint);
+        }
+
+        void strokeCircle(Canvas c, float x, float y, float r, int color, float w) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(w);
+            paint.setColor(color);
+            c.drawCircle(x, y, r, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        /** Panel perkamen orisinal: gradasi kertas, bingkai ganda, sudut gulungan. */
+        void parchment(Canvas c, float x, float y, float w, float h) {
+            roundRect(c, x + 6, y + 8, w, h, 0x66000000);
+            for (int i = 0; i < 8; i++) {
+                int col = blend(0xFFFFF6DC, 0xFFF3DFB2, i / 7f);
+                paint.setColor(col);
+                float sy = y + h * i / 8f;
+                c.drawRect(x + 8, sy, x + w - 8, sy + h / 8f + 1, paint);
+            }
+            roundRect(c, x, y, w, h, 0x14FFF3D6);
+            strokeRound(c, x, y, w, h, 0xFF6D3B12, 5);
+            strokeRound(c, x + 10, y + 10, w - 20, h - 20, 0xFFC89B5A, 2);
+            // Gulungan kayu di kiri/kanan + hiasan sudut
+            roundRect(c, x - 8, y + 14, 18, h - 28, 0xFF8D5A2B);
+            roundRect(c, x + w - 10, y + 14, 18, h - 28, 0xFF8D5A2B);
+            circle(c, x + 1, y + 12, 11, 0xFF6D3B12);
+            circle(c, x + 1, y + h - 12, 11, 0xFF6D3B12);
+            circle(c, x + w - 1, y + 12, 11, 0xFF6D3B12);
+            circle(c, x + w - 1, y + h - 12, 11, 0xFF6D3B12);
+            circle(c, x + 26, y + 26, 5, 0xFFC62828);
+            circle(c, x + w - 26, y + 26, 5, 0xFFC62828);
+            circle(c, x + 26, y + h - 26, 5, 0xFFC62828);
+            circle(c, x + w - 26, y + h - 26, 5, 0xFFC62828);
         }
 
         void wrapText(Canvas c, String s, float x, float y, float maxW, float size, int color, int maxLines) {
@@ -1332,13 +1387,26 @@ public class MainActivity extends Activity {
         }
 
         void drawSkyFestival(Canvas c, boolean arena) {
-            // Langit senja + gunung + pagoda + lentera + kembang api sederhana.
-            for (int i = 0; i < 12; i++) {
-                int col = blend(0xFF2A1A4A, 0xFFFF8A50, i / 11f);
+            // Latar orisinal berlapis: langit senja, matahari, awan, gunung
+            // bersalju, rumah jauh, pagoda, pohon, tanah bertekstur, lentera.
+            for (int i = 0; i < 16; i++) {
+                int col = blend(0xFF241447, arena ? 0xFFFF7E47 : 0xFFFF9E57, i / 15f);
                 paint.setColor(col);
-                c.drawRect(0, i * 34, DW, (i + 1) * 34 + 1, paint);
+                c.drawRect(0, i * 27, DW, (i + 1) * 27 + 1, paint);
             }
             long t = System.currentTimeMillis();
+            // Bintang awal malam + matahari rendah
+            for (int i = 0; i < 36; i++) {
+                float sx = (i * 173) % 1280, sy = 18 + (i * 47) % 130;
+                circle(c, sx, sy, (i % 3 == 0) ? 2.6f : 1.6f, 0x99FFF8E1);
+            }
+            circle(c, 1085, 118, 86, 0x33FFD54F);
+            circle(c, 1085, 118, 58, 0xFFFFD54F);
+            circle(c, 1085, 118, 46, 0xFFFFECB3);
+            drawCloud(c, 220 + (t / 90) % 60, 84, 1f);
+            drawCloud(c, 620 - (t / 120) % 50, 58, 0.75f);
+            drawCloud(c, 900 + (t / 140) % 40, 150, 0.6f);
+            // Kembang api festival
             for (int i = 0; i < 5; i++) {
                 float fx = 180 + i * 240, fy = 80 + (i % 2) * 55;
                 float r = 26 + ((t / 28 + i * 37) % 46);
@@ -1346,211 +1414,677 @@ public class MainActivity extends Activity {
                 for (int k = 0; k < 10; k++) {
                     double a = k * Math.PI / 5;
                     circle(c, fx + (float) Math.cos(a) * r, fy + (float) Math.sin(a) * r, 4, col);
+                    line(c, fx, fy, fx + (float) Math.cos(a) * r * 0.72f,
+                            fy + (float) Math.sin(a) * r * 0.72f, (col & 0x00FFFFFF) | 0x55000000, 2);
                 }
+                circle(c, fx, fy, 5, 0xFFFFF8E1);
             }
-            paint.setColor(0xFF3E4A6B);
-            Path m = new Path();
-            m.moveTo(0, 430); m.lineTo(210, 250); m.lineTo(420, 430); m.close();
-            c.drawPath(m, paint);
-            m.reset();
-            m.moveTo(760, 430); m.lineTo(1030, 220); m.lineTo(1280, 430); m.close();
-            c.drawPath(m, paint);
-            // Pagoda kiri
+            // Gunung jauh + salju, lalu bukit dekat
+            poly(c, 0xFF46538A, -40, 432, 230, 238, 500, 432);
+            poly(c, 0xFFF3E9FF, 196, 266, 230, 238, 266, 268, 246, 258, 230, 274, 214, 256);
+            poly(c, 0xFF3E4A7A, 720, 432, 1030, 212, 1330, 432);
+            poly(c, 0xFFF3E9FF, 992, 244, 1030, 212, 1070, 246, 1048, 236, 1030, 254, 1012, 234);
+            poly(c, 0xFF5A6B4F, 300, 432, 560, 318, 830, 432);
+            // Rumah-rumah jauh bersiluet dengan jendela menyala
+            for (int i = 0; i < 7; i++) {
+                float hx = 330 + i * 96, hy = 404 - (i % 2) * 16;
+                paint.setColor(0xFF4A3550);
+                c.drawRect(hx, hy, hx + 58, hy + 30, paint);
+                poly(c, 0xFF33253F, hx - 8, hy + 2, hx + 29, hy - 24, hx + 66, hy + 2);
+                paint.setColor(0xFFFFD54F);
+                c.drawRect(hx + 12, hy + 10, hx + 22, hy + 20, paint);
+                c.drawRect(hx + 36, hy + 10, hx + 46, hy + 20, paint);
+            }
+            // Pagoda kiri berdetail
             for (int i = 0; i < 4; i++) {
-                float w = 150 - i * 26, x = 70 + i * 13, y = 400 - i * 62;
-                roundRect(c, x + 18, y - 44, w - 36, 46, 0xFFF3E2C7);
-                Path roof = new Path();
-                roof.moveTo(x - 8, y - 42); roof.lineTo(x + w / 2, y - 78); roof.lineTo(x + w + 8, y - 42); roof.close();
-                paint.setColor(0xFF8E2424);
-                c.drawPath(roof, paint);
+                float w = 156 - i * 27, x = 64 + i * 13.5f, y = 402 - i * 62;
+                roundRect(c, x + 20, y - 44, w - 40, 46, i % 2 == 0 ? 0xFFF6E7C8 : 0xFFEFDCB4);
+                roundRect(c, x + w / 2 - 13, y - 36, 26, 30, 0xFFFFC95E);
+                line(c, x + w / 2, y - 36, x + w / 2, y - 6, 0xFF8D5A2B, 3);
+                poly(c, 0xFF8E2424, x - 12, y - 40, x + w / 2, y - 82, x + w + 12, y - 40,
+                        x + w - 6, y - 30, x + 6, y - 30);
+                poly(c, 0xFFB23A3A, x + 8, y - 44, x + w / 2, y - 78, x + w - 8, y - 44);
             }
-            // Tanah / panggung
-            paint.setColor(arena ? 0xFF7A4A21 : 0xFF5D7A35);
+            circle(c, 142, 128, 9, 0xFFFFD54F);
+            line(c, 142, 150, 142, 136, 0xFFFFD54F, 5);
+            drawTree(c, 1196, 448, 1.15f, 0xFF2E6B34);
+            drawTree(c, 1128, 462, 0.8f, 0xFF3E7D3A);
+            // Tanah / panggung arena
+            paint.setColor(arena ? 0xFF7A4A21 : 0xFF55702F);
             c.drawRect(0, 430, DW, DH - 430, paint);
             paint.setColor(arena ? 0xFF96602C : 0xFF6E8C40);
             c.drawRect(0, 430, DW, 26, paint);
             if (arena) {
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < 10; i++)
                     line(c, i * 160, 456, i * 160 - 90, DH, 0xFF6B3E17, 5);
-                // Tumpukan koin emas
+                for (int i = 0; i < 5; i++)
+                    line(c, 0, 500 + i * 52, DW, 500 + i * 52, 0x336B3E17, 4);
+                oval(c, 640, 596, 430, 76, 0xFF8A5527);
+                strokeCircle(c, 640, 596, 430, 0xFFC89B5A, 4);
+                oval(c, 640, 596, 300, 50, 0xFF96602C);
                 drawCoinPile(c, 120, 640);
                 drawCoinPile(c, 1160, 640);
-                // Tirai merah-putih + lentera
+                // Tirai festival + tali lentera
                 for (int i = 0; i < 16; i++) {
                     paint.setColor(i % 2 == 0 ? 0xFFC62828 : 0xFFFFF3E0);
                     c.drawRect(i * 80, 150, 80, 54, paint);
+                    poly(c, i % 2 == 0 ? 0xFF9E1B1B : 0xFFE8DCC4,
+                            i * 80, 204, i * 80 + 80, 204, i * 80 + 40, 226);
                 }
-                for (int i = 0; i < 8; i++) drawLantern(c, 90 + i * 160, 238);
+                drawLanternString(c, 238);
             } else {
-                for (int i = 0; i < 8; i++) drawLantern(c, 90 + i * 160, 205);
+                // Rumput, bunga, dan batu pijakan
+                for (int i = 0; i < 46; i++) {
+                    float gx = (i * 113) % 1260 + 10, gy = 468 + (i * 61) % 230;
+                    line(c, gx, gy, gx - 5, gy - 14, 0xFF7FA653, 3);
+                    line(c, gx + 6, gy, gx + 11, gy - 12, 0xFF8FB45E, 3);
+                    if (i % 5 == 0) circle(c, gx + 16, gy - 8, 5,
+                            new int[]{0xFFF48FB1, 0xFFFFD54F, 0xFFFFFFFF}[i % 3]);
+                }
+                drawLanternString(c, 205);
             }
+        }
+
+        void drawCloud(Canvas c, float x, float y, float s) {
+            oval(c, x, y, 72 * s, 24 * s, 0x66FFF3E0);
+            oval(c, x - 42 * s, y + 8 * s, 46 * s, 18 * s, 0x55FFF3E0);
+            oval(c, x + 46 * s, y + 8 * s, 50 * s, 19 * s, 0x55FFF3E0);
+            oval(c, x + 4 * s, y - 14 * s, 44 * s, 22 * s, 0x77FFF8E1);
+        }
+
+        void drawLanternString(Canvas c, float y) {
+            for (int i = 0; i < 8; i++) {
+                float x1 = 10 + i * 160, x2 = x1 + 160;
+                line(c, x1, y - 46, (x1 + x2) / 2, y - 26, 0xFF3E2723, 3);
+                line(c, (x1 + x2) / 2, y - 26, x2, y - 46, 0xFF3E2723, 3);
+                drawLantern(c, 90 + i * 160, y);
+            }
+        }
+
+        void drawTree(Canvas c, float x, float y, float s, int leaf) {
+            line(c, x, y, x - 6 * s, y - 92 * s, 0xFF5D4037, 17 * s);
+            line(c, x - 4 * s, y - 58 * s, x - 44 * s, y - 104 * s, 0xFF5D4037, 10 * s);
+            line(c, x - 4 * s, y - 70 * s, x + 40 * s, y - 118 * s, 0xFF5D4037, 10 * s);
+            circle(c, x - 46 * s, y - 118 * s, 42 * s, Art.shade(leaf, -0.12f));
+            circle(c, x + 44 * s, y - 128 * s, 46 * s, leaf);
+            circle(c, x, y - 158 * s, 56 * s, Art.shade(leaf, 0.10f));
+            circle(c, x - 20 * s, y - 176 * s, 30 * s, Art.shade(leaf, 0.22f));
+            for (int i = 0; i < 7; i++)
+                circle(c, x + ((i * 37) % 90 - 45) * s, y - (112 + (i * 23) % 70) * s, 6 * s, 0xFFF48FB1);
+        }
+
+        void drawBush(Canvas c, float x, float y, float s) {
+            oval(c, x, y, 42 * s, 20 * s, 0xFF3E7D3A);
+            oval(c, x - 26 * s, y + 4 * s, 28 * s, 16 * s, 0xFF356B32);
+            oval(c, x + 27 * s, y + 4 * s, 29 * s, 16 * s, 0xFF4C8A44);
+            circle(c, x - 14 * s, y - 8 * s, 5 * s, 0xFFFFD54F);
+            circle(c, x + 16 * s, y - 4 * s, 5 * s, 0xFFF48FB1);
         }
 
         int blend(int a, int b, float f) {
-            int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * f);
-            int g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * f);
-            int bl = (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f);
-            return Color.rgb(r, g, bl);
+            return Art.blend(a, b, f);
         }
 
         void drawLantern(Canvas c, float x, float y) {
-            line(c, x, y - 42, x, y - 18, 0xFF3E2723, 3);
-            paint.setColor(0xFFFF7043);
-            c.drawOval(new RectF(x - 17, y - 20, x + 17, y + 22), paint);
-            paint.setColor(0xFFFFD54F);
-            c.drawOval(new RectF(x - 9, y - 13, x + 9, y + 15), paint);
+            circle(c, x, y, 30, 0x33FFB74D);
+            line(c, x, y - 42, x, y - 20, 0xFF3E2723, 3);
+            oval(c, x, y, 18, 22, 0xFFFF7043);
+            oval(c, x, y, 11, 15, 0xFFFFD54F);
+            oval(c, x - 4, y - 5, 5, 8, 0xFFFFF3C4);
+            line(c, x - 18, y - 8, x + 18, y - 8, 0xFFD84315, 3);
+            line(c, x - 18, y + 9, x + 18, y + 9, 0xFFD84315, 3);
+            roundRect(c, x - 8, y - 25, 16, 7, 0xFF6D3B12);
+            line(c, x, y + 22, x, y + 38, 0xFFC62828, 4);
+            circle(c, x, y + 41, 4, 0xFFFFD54F);
         }
 
         void drawCoinPile(Canvas c, float x, float y) {
-            for (int i = 0; i < 14; i++) {
-                float cx = x + ((i * 37) % 90) - 45;
+            oval(c, x, y + 10, 62, 14, 0x44000000);
+            for (int i = 0; i < 16; i++) {
+                float cx = x + ((i * 37) % 96) - 48;
                 float cy = y - (i / 5) * 13 - (i % 3) * 4;
-                paint.setColor(0xFFFFC107);
-                c.drawOval(new RectF(cx - 20, cy - 8, cx + 20, cy + 8), paint);
-                paint.setColor(0xFFFFECB3);
-                c.drawOval(new RectF(cx - 13, cy - 5, cx + 13, cy + 3), paint);
+                oval(c, cx, cy, 21, 9, 0xFFF9A825);
+                oval(c, cx, cy - 2, 18, 7, 0xFFFFC107);
+                oval(c, cx, cy - 3, 10, 4, 0xFFFFECB3);
             }
+            circle(c, x + 6, y - 46, 13, 0xFFFFC107);
+            textCenter(c, "G", x + 6, y - 40, 16, 0xFF8D6E00, true);
         }
 
         /** Karakter chibi orisinal. facing: 1 kanan, -1 kiri. */
         void drawChibi(Canvas c, float x, float y, float s, int gender, int hair, int outfit,
                        int headband, int facing, boolean hurt, long t) {
+            drawChibi(c, x, y, s, gender, hair, outfit, headband, facing, hurt, t, -1, 0);
+        }
+
+        /**
+         * Karakter chibi orisinal v1.2.0: syal & trim sesuai elemen, rompi
+         * berlapis, ikat pinggang berknot, kantong gulungan, balutan kaki,
+         * sandal, pelindung lengan, kunai bercincin, rambut ber-highlight,
+         * kuncir+ pita (perempuan), wajah berekspresi. pose: 0 diam,
+         * 1 menyerang (condong + lengan terangkat), 2 kena (mundur).
+         */
+        void drawChibi(Canvas c, float x, float y, float s, int gender, int hair, int outfit,
+                       int headband, int facing, boolean hurt, long t, int element, int pose) {
             float bob = (float) Math.sin(t / 280.0 + x) * 3f * s;
             y += bob;
-            // Bayangan
-            paint.setColor(0x55000000);
-            c.drawOval(new RectF(x - 44 * s, y + 66 * s, x + 44 * s, y + 84 * s), paint);
-            // Kaki
-            line(c, x - 12 * s, y + 38 * s, x - 20 * s, y + 72 * s, 0xFF263238, 15 * s);
-            line(c, x + 14 * s, y + 38 * s, x + 26 * s * facing, y + 72 * s, 0xFF263238, 15 * s);
-            // Badan / pakaian
-            Path body = new Path();
-            body.moveTo(x - 34 * s, y + 44 * s);
-            body.lineTo(x - 26 * s, y - 22 * s);
-            body.lineTo(x + 26 * s, y - 22 * s);
-            body.lineTo(x + 34 * s, y + 44 * s);
-            body.close();
-            paint.setColor(outfit);
-            c.drawPath(body, paint);
-            line(c, x - 28 * s, y + 18 * s, x + 28 * s, y + 18 * s, 0xFFFFD54F, 8 * s);
-            line(c, x, y - 20 * s, x + 10 * s * facing, y + 16 * s, 0xFFFFFFFF, 6 * s);
-            // Lengan + kunai
-            line(c, x + 24 * s * facing, y - 12 * s, x + 52 * s * facing, y + 12 * s, outfit, 15 * s);
-            line(c, x - 24 * s * facing, y - 12 * s, x - 44 * s * facing, y + 20 * s, outfit, 15 * s);
-            circle(c, x + 54 * s * facing, y + 13 * s, 9 * s, 0xFFFFCC99);
-            Path kunai = new Path();
-            kunai.moveTo(x + 58 * s * facing, y + 8 * s);
-            kunai.lineTo(x + 92 * s * facing, y - 2 * s);
-            kunai.lineTo(x + 60 * s * facing, y + 22 * s);
-            kunai.close();
-            paint.setColor(0xFFCFD8DC);
-            c.drawPath(kunai, paint);
-            // Kepala besar
-            circle(c, x, y - 62 * s, 46 * s, 0xFFFFCC99);
+            int trim = Art.outfitTrim(element);
+            int outfitDark = Art.shade(outfit, -0.30f);
+            int outfitLight = Art.shade(outfit, 0.22f);
+            float lean = pose == 1 ? 10f * s * facing : pose == 2 ? -8f * s * facing : 0f;
+            float sway = (float) Math.sin(t / 240.0 + x) * 4f * s;
+            // Bayangan lembut berlapis
+            oval(c, x, y + 76 * s, 52 * s, 11 * s, 0x33000000);
+            oval(c, x, y + 75 * s, 40 * s, 8 * s, 0x44000000);
+            // Syal elemen berkibar di belakang
+            poly(c, Art.shade(trim, -0.18f),
+                    x - 8 * s * facing, y - 30 * s,
+                    x - (58 * s + sway) * facing, y - 8 * s + sway,
+                    x - 66 * s * facing, y + 16 * s + sway,
+                    x - 18 * s * facing, y + 6 * s);
+            poly(c, trim,
+                    x - 6 * s * facing, y - 34 * s,
+                    x - (48 * s + sway) * facing, y - 18 * s + sway * 0.6f,
+                    x - 52 * s * facing, y + 2 * s + sway * 0.6f,
+                    x - 14 * s * facing, y - 2 * s);
+            // Kaki: celana, balutan, sandal
+            float step = pose == 1 ? 16f * s : 0f;
+            line(c, x - 13 * s, y + 36 * s, x - 22 * s, y + 68 * s, 0xFF37474F, 16 * s);
+            line(c, x + 14 * s, y + 36 * s, x + (26 * s + step) * facing, y + 68 * s, 0xFF37474F, 16 * s);
+            line(c, x - 20 * s, y + 58 * s, x - 24 * s, y + 68 * s, 0xFFECEFF1, 13 * s);
+            line(c, x + (23 * s + step) * facing, y + 58 * s, x + (26 * s + step) * facing, y + 68 * s,
+                    0xFFECEFF1, 13 * s);
+            oval(c, x - 24 * s, y + 73 * s, 15 * s, 6 * s, 0xFF6D4C41);
+            oval(c, x + (29 * s + step) * facing, y + 73 * s, 15 * s, 6 * s, 0xFF6D4C41);
+            // Badan: jubah luar, rompi dalam, kerah V
+            poly(c, outfitDark,
+                    x - 37 * s + lean * 0.4f, y + 48 * s, x - 29 * s + lean, y - 24 * s,
+                    x + 29 * s + lean, y - 24 * s, x + 37 * s + lean * 0.4f, y + 48 * s);
+            poly(c, outfit,
+                    x - 33 * s + lean * 0.4f, y + 44 * s, x - 26 * s + lean, y - 22 * s,
+                    x + 26 * s + lean, y - 22 * s, x + 33 * s + lean * 0.4f, y + 44 * s);
+            poly(c, outfitLight,
+                    x - 26 * s + lean, y - 22 * s, x + lean, y + 8 * s,
+                    x + 26 * s + lean, y - 22 * s, x + 14 * s + lean, y - 22 * s,
+                    x + lean, y - 2 * s, x - 14 * s + lean, y - 22 * s);
+            poly(c, 0xFFFFF3D6,
+                    x - 13 * s + lean, y - 22 * s, x + lean, y + 4 * s, x + 13 * s + lean, y - 22 * s);
+            // Lambang elemen kecil di dada
+            drawGlyph(c, x + lean, y + 2 * s, 9 * s, element, trim);
+            // Ikat pinggang + knot + kantong gulungan
+            line(c, x - 31 * s, y + 20 * s, x + 31 * s, y + 20 * s, 0xFF4E342E, 11 * s);
+            line(c, x - 31 * s, y + 17 * s, x + 31 * s, y + 17 * s, trim, 4 * s);
+            circle(c, x + lean, y + 20 * s, 7 * s, 0xFFFFD54F);
+            roundRect(c, x - 34 * s, y + 24 * s, 20 * s, 24 * s, 0xFF8D5A2B);
+            roundRect(c, x - 34 * s, y + 24 * s, 20 * s, 8 * s, 0xFF6D3B12);
+            oval(c, x + 26 * s, y + 30 * s, 8 * s, 13 * s, 0xFFFFF3D6);
+            line(c, x + 26 * s, y + 20 * s, x + 26 * s, y + 40 * s, 0xFFC62828, 4 * s);
+            // Lengan belakang + pelindung
+            line(c, x - 24 * s * facing + lean, y - 12 * s, x - 46 * s * facing, y + 18 * s, outfitDark, 16 * s);
+            line(c, x - 40 * s * facing, y + 8 * s, x - 46 * s * facing, y + 18 * s, 0xFF90A4AE, 13 * s);
+            circle(c, x - 48 * s * facing, y + 21 * s, 9 * s, 0xFFFFCC99);
+            // Lengan depan (terangkat saat menyerang) + kunai bercincin
+            float hx = x + (pose == 1 ? 66 : 54) * s * facing + lean;
+            float hy = y + (pose == 1 ? -26 : 13) * s;
+            line(c, x + 24 * s * facing + lean, y - 12 * s, hx, hy, outfit, 16 * s);
+            line(c, x + (pose == 1 ? 52 : 42) * s * facing + lean, y + (pose == 1 ? -20 : 4) * s,
+                    hx, hy, 0xFFB0BEC5, 13 * s);
+            circle(c, hx, hy, 9.5f * s, 0xFFFFCC99);
+            float kx = hx + 34 * s * facing, ky = hy - (pose == 1 ? 16 : 10) * s;
+            poly(c, 0xFFECEFF1, hx + 4 * s * facing, hy - 6 * s, kx, ky, hx + 6 * s * facing, hy + 10 * s);
+            poly(c, 0xFFB0BEC5, hx + 4 * s * facing, hy + 2 * s, kx, ky, hx + 6 * s * facing, hy + 10 * s);
+            line(c, hx - 2 * s * facing, hy + 2 * s, hx + 8 * s * facing, hy - 2 * s, 0xFF5D4037, 6 * s);
+            strokeCircle(c, hx - 8 * s * facing, hy + 8 * s, 7 * s, 0xFF78909C, 3.5f * s);
+            if (pose == 1) { // garis gerak serangan
+                line(c, hx - 30 * s * facing, hy - 22 * s, hx + 6 * s * facing, hy - 30 * s, 0xAAFFFFFF, 4 * s);
+                line(c, hx - 36 * s * facing, hy + 16 * s, hx + 2 * s * facing, hy + 10 * s, 0x88FFD54F, 4 * s);
+            }
+            float cx = x + lean;
+            // Kuncir perempuan di belakang kepala
+            if (gender == 1) {
+                oval(c, cx - 50 * s * facing, y - 62 * s + sway * 0.5f, 17 * s, 38 * s, hair);
+                oval(c, cx - 54 * s * facing, y - 52 * s + sway * 0.5f, 9 * s, 26 * s, Art.shade(hair, 0.25f));
+            }
+            // Kepala + telinga + garis tepi lembut
+            circle(c, cx - 45 * s, y - 56 * s, 10 * s, 0xFFFFCC99);
+            circle(c, cx + 45 * s, y - 56 * s, 10 * s, 0xFFFFCC99);
+            circle(c, cx, y - 62 * s, 47 * s, 0xFFFFCC99);
+            oval(c, cx, y - 30 * s, 34 * s, 16 * s, 0xFFFFD9B0);
             // Rambut
             paint.setColor(hair);
             if (gender == 1) {
-                c.drawOval(new RectF(x - 52 * s, y - 112 * s, x + 52 * s, y - 30 * s), paint);
-                circle(c, x, y - 58 * s, 42 * s, 0xFFFFCC99);
-                c.drawOval(new RectF(x - 46 * s, y - 110 * s, x + 46 * s, y - 66 * s), paint);
-                circle(c, x + 40 * s, y - 96 * s, 15 * s, hair);
+                c.drawOval(new RectF(cx - 53 * s, y - 114 * s, cx + 53 * s, y - 28 * s), paint);
+                circle(c, cx, y - 56 * s, 43 * s, 0xFFFFCC99);
+                c.drawOval(new RectF(cx - 47 * s, y - 112 * s, cx + 47 * s, y - 66 * s), paint);
+                // Poni bergelombang + highlight
+                for (int i = -2; i <= 2; i++)
+                    oval(c, cx + i * 18 * s, y - 78 * s, 13 * s, 12 * s, hair);
+                oval(c, cx - 18 * s, y - 98 * s, 20 * s, 9 * s, Art.shade(hair, 0.35f));
+                circle(c, cx + 42 * s * facing, y - 98 * s, 14 * s, hair);
+                // Pita elemen
+                poly(c, trim, cx + 42 * s * facing, y - 104 * s, cx + 64 * s * facing, y - 118 * s,
+                        cx + 62 * s * facing, y - 94 * s);
+                poly(c, Art.shade(trim, -0.2f), cx + 42 * s * facing, y - 104 * s,
+                        cx + 58 * s * facing, y - 86 * s, cx + 38 * s * facing, y - 88 * s);
+                circle(c, cx + 42 * s * facing, y - 104 * s, 6 * s, 0xFFFFD54F);
             } else {
+                float[] spikeH = {118, 136, 128, 140, 116};
                 for (int i = -2; i <= 2; i++) {
-                    Path spike = new Path();
-                    spike.moveTo(x + (i * 17 - 13) * s, y - 92 * s);
-                    spike.lineTo(x + i * 19 * s, y - 132 * s);
-                    spike.lineTo(x + (i * 17 + 15) * s, y - 90 * s);
-                    spike.close();
-                    c.drawPath(spike, paint);
+                    poly(c, hair,
+                            cx + (i * 17 - 14) * s, y - 90 * s,
+                            cx + (i * 19 + (i == 0 ? 4 : 0)) * s, y - spikeH[i + 2] * s,
+                            cx + (i * 17 + 16) * s, y - 88 * s);
+                    poly(c, Art.shade(hair, 0.30f),
+                            cx + (i * 17 - 6) * s, y - 94 * s,
+                            cx + i * 19 * s, y - (spikeH[i + 2] - 12) * s,
+                            cx + (i * 17 + 6) * s, y - 92 * s);
                 }
-                c.drawOval(new RectF(x - 46 * s, y - 108 * s, x + 46 * s, y - 72 * s), paint);
+                c.drawOval(new RectF(cx - 47 * s, y - 110 * s, cx + 47 * s, y - 70 * s), paint);
+                oval(c, cx - 16 * s, y - 100 * s, 19 * s, 8 * s, Art.shade(hair, 0.35f));
             }
-            // Ikat kepala
+            // Ikat kepala: kain, plat logam, lambang elemen, ekor berkibar
+            line(c, cx - 44 * s, y - 74 * s, cx - (68 * s + sway) * facing, y - 34 * s + sway, headband, 9 * s);
+            line(c, cx - 42 * s, y - 68 * s, cx - (60 * s + sway) * facing, y - 26 * s + sway,
+                    Art.shade(headband, -0.25f), 7 * s);
             paint.setColor(headband);
-            c.drawRoundRect(new RectF(x - 47 * s, y - 88 * s, x + 47 * s, y - 66 * s), 8 * s, 8 * s, paint);
-            roundRect(c, x - 15 * s, y - 86 * s, 30 * s, 18 * s, 0xFFECEFF1);
-            circle(c, x, y - 77 * s, 6 * s, 0xFF78909C);
-            line(c, x - 44 * s, y - 76 * s, x - 66 * s, y - 40 * s, headband, 8 * s);
+            c.drawRoundRect(new RectF(cx - 48 * s, y - 90 * s, cx + 48 * s, y - 66 * s), 9 * s, 9 * s, paint);
+            line(c, cx - 46 * s, y - 87 * s, cx + 46 * s, y - 87 * s, Art.shade(headband, 0.35f), 4 * s);
+            roundRect(c, cx - 17 * s, y - 88 * s, 34 * s, 20 * s, 0xFFCFD8DC);
+            strokeRound(c, cx - 17 * s, y - 88 * s, 34 * s, 20 * s, 0xFF78909C, 2.5f * s);
+            drawGlyph(c, cx, y - 78 * s, 7.5f * s, element, Art.dark(element));
+            circle(c, cx - 13 * s, y - 78 * s, 2.2f * s, 0xFF78909C);
+            circle(c, cx + 13 * s, y - 78 * s, 2.2f * s, 0xFF78909C);
             // Wajah
-            float ex = 16 * s * facing;
+            float ex = 7 * s * facing;
             if (hurt) {
-                textCenter(c, "><", x + ex, y - 44 * s, 30 * s, 0xFF263238, true);
+                textCenter(c, "><", cx + ex, y - 42 * s, 30 * s, 0xFF263238, true);
+                oval(c, cx + ex, y - 28 * s, 7 * s, 5 * s, 0xFF8D5524);
+                // Bintang pusing
+                for (int i = 0; i < 3; i++) {
+                    double a = t / 160.0 + i * 2.1;
+                    textCenter(c, "✦", cx + (float) Math.cos(a) * 34 * s,
+                            y - 112 * s + (float) Math.sin(a) * 10 * s, 20 * s, 0xFFFFD54F, true);
+                }
             } else {
-                circle(c, x - 15 * s + ex * 0.4f, y - 50 * s, 5.5f * s, 0xFF263238);
-                circle(c, x + 15 * s + ex * 0.4f, y - 50 * s, 5.5f * s, 0xFF263238);
+                // Alis, mata besar ber-highlight, hidung, mulut
+                line(c, cx - 23 * s + ex, y - 60 * s, cx - 8 * s + ex, y - 62 * s, 0xFF4E342E, 4 * s);
+                line(c, cx + 8 * s + ex, y - 62 * s, cx + 23 * s + ex, y - 60 * s, 0xFF4E342E, 4 * s);
+                oval(c, cx - 16 * s + ex, y - 48 * s, 7 * s, 10 * s, 0xFF263238);
+                oval(c, cx + 16 * s + ex, y - 48 * s, 7 * s, 10 * s, 0xFF263238);
+                circle(c, cx - 18 * s + ex, y - 52 * s, 2.6f * s, 0xFFFFFFFF);
+                circle(c, cx + 14 * s + ex, y - 52 * s, 2.6f * s, 0xFFFFFFFF);
+                circle(c, cx - 13 * s + ex, y - 43 * s, 1.6f * s, 0xFFB3E5FC);
+                circle(c, cx + 19 * s + ex, y - 43 * s, 1.6f * s, 0xFFB3E5FC);
+                line(c, cx + ex, y - 42 * s, cx - 2 * s + ex, y - 36 * s, 0xFFD89A62, 3 * s);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(4 * s);
+                paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setColor(0xFF8D5524);
-                c.drawArc(new RectF(x - 11 * s + ex * 0.4f, y - 48 * s, x + 11 * s + ex * 0.4f, y - 28 * s),
-                        15, 150, false, paint);
+                c.drawArc(new RectF(cx - 11 * s + ex, y - 44 * s, cx + 11 * s + ex, y - 24 * s),
+                        20, 140, false, paint);
                 paint.setStyle(Paint.Style.FILL);
             }
-            circle(c, x - 30 * s, y - 38 * s, 7 * s, 0x55FF8A80);
-            circle(c, x + 30 * s, y - 38 * s, 7 * s, 0x55FF8A80);
+            oval(c, cx - 31 * s, y - 36 * s, 9 * s, 6 * s, 0x66FF8A80);
+            oval(c, cx + 31 * s, y - 36 * s, 9 * s, 6 * s, 0x66FF8A80);
         }
 
+        /**
+         * Hewan pendamping orisinal per jenis: kucing bergaris+lonceng,
+         * burung berparuh+jambul, katak berbintik, rubah berekor besar,
+         * kura bercangkang berpola, naga kecil bertanduk+bersayap.
+         */
         void drawPet(Canvas c, float x, float y, float s, int petId, long t) {
-            if (petId < 0) return;
+            if (petId < 0 || petId >= GameData.PETS.length) return;
             GameData.Pet pet = GameData.PETS[petId];
             float bob = (float) Math.sin(t / 220.0) * 5f * s;
+            float wag = (float) Math.sin(t / 150.0) * 8f * s;
             y += bob;
-            paint.setColor(0x44000000);
-            c.drawOval(new RectF(x - 30 * s, y + 34 * s, x + 30 * s, y + 46 * s), paint);
-            paint.setColor(pet.color);
-            c.drawOval(new RectF(x - 30 * s, y - 8 * s, x + 30 * s, y + 36 * s), paint);
-            circle(c, x + 22 * s, y - 18 * s, 21 * s, pet.color);
-            if (pet.kind == 0 || pet.kind == 3) { // telinga
-                Path e1 = new Path();
-                e1.moveTo(x + 6 * s, y - 34 * s); e1.lineTo(x + 12 * s, y - 54 * s); e1.lineTo(x + 22 * s, y - 36 * s); e1.close();
-                c.drawPath(e1, paint);
-                Path e2 = new Path();
-                e2.moveTo(x + 24 * s, y - 38 * s); e2.lineTo(x + 36 * s, y - 54 * s); e2.lineTo(x + 40 * s, y - 32 * s); e2.close();
-                c.drawPath(e2, paint);
+            int belly = Art.petBelly(petId);
+            int accent = Art.petAccent(petId);
+            oval(c, x, y + 42 * s, 36 * s, 8 * s, 0x44000000);
+            switch (pet.kind) {
+                case 0: { // Kucing Bara
+                    line(c, x - 26 * s, y + 16 * s, x - 52 * s, y - 14 * s + wag, pet.color, 11 * s);
+                    circle(c, x - 52 * s, y - 14 * s + wag, 8 * s, belly);
+                    oval(c, x, y + 14 * s, 32 * s, 24 * s, pet.color);
+                    oval(c, x + 6 * s, y + 20 * s, 20 * s, 16 * s, belly);
+                    for (int i = 0; i < 3; i++)
+                        line(c, x - 16 * s + i * 14 * s, y - 2 * s, x - 12 * s + i * 14 * s, y + 12 * s,
+                                accent, 5 * s);
+                    oval(c, x - 16 * s, y + 36 * s, 11 * s, 6 * s, belly);
+                    oval(c, x + 20 * s, y + 36 * s, 11 * s, 6 * s, belly);
+                    circle(c, x + 26 * s, y - 16 * s, 23 * s, pet.color);
+                    poly(c, pet.color, x + 8 * s, y - 30 * s, x + 13 * s, y - 54 * s, x + 24 * s, y - 34 * s);
+                    poly(c, pet.color, x + 30 * s, y - 36 * s, x + 42 * s, y - 54 * s, x + 46 * s, y - 30 * s);
+                    poly(c, 0xFFF8BBD0, x + 13 * s, y - 34 * s, x + 15 * s, y - 46 * s, x + 21 * s, y - 35 * s);
+                    poly(c, 0xFFF8BBD0, x + 35 * s, y - 36 * s, x + 41 * s, y - 46 * s, x + 43 * s, y - 33 * s);
+                    oval(c, x + 30 * s, y - 6 * s, 13 * s, 9 * s, belly);
+                    circle(c, x + 20 * s, y - 20 * s, 4 * s, 0xFF263238);
+                    circle(c, x + 36 * s, y - 20 * s, 4 * s, 0xFF263238);
+                    poly(c, 0xFFE57373, x + 26 * s, y - 12 * s, x + 33 * s, y - 12 * s, x + 29.5f * s, y - 7 * s);
+                    line(c, x + 38 * s, y - 9 * s, x + 54 * s, y - 13 * s, 0xFF8D6E63, 2.5f * s);
+                    line(c, x + 38 * s, y - 5 * s, x + 54 * s, y - 3 * s, 0xFF8D6E63, 2.5f * s);
+                    circle(c, x + 24 * s, y + 4 * s, 6 * s, 0xFFFFD54F); // lonceng
+                    break;
+                }
+                case 1: { // Burung Sungai
+                    float flap = (float) Math.sin(t / 110.0) * 16 * s;
+                    poly(c, accent, x - 24 * s, y + 18 * s, x - 56 * s, y + 34 * s, x - 20 * s, y + 32 * s);
+                    oval(c, x, y + 12 * s, 30 * s, 25 * s, pet.color);
+                    oval(c, x + 8 * s, y + 18 * s, 19 * s, 17 * s, belly);
+                    poly(c, Art.shade(pet.color, -0.18f),
+                            x - 8 * s, y - 2 * s, x - 50 * s, y - 36 * s - flap, x - 14 * s, y + 20 * s);
+                    poly(c, Art.shade(pet.color, 0.18f),
+                            x - 6 * s, y + 2 * s, x - 38 * s, y - 24 * s - flap, x - 10 * s, y + 16 * s);
+                    circle(c, x + 24 * s, y - 16 * s, 21 * s, pet.color);
+                    oval(c, x + 28 * s, y - 8 * s, 13 * s, 10 * s, belly);
+                    for (int i = 0; i < 3; i++)
+                        line(c, x + 16 * s + i * 7 * s, y - 34 * s,
+                                x + 10 * s + i * 9 * s, y - 52 * s, accent, 6 * s);
+                    poly(c, 0xFFFFA726, x + 40 * s, y - 20 * s, x + 60 * s, y - 13 * s, x + 40 * s, y - 6 * s);
+                    circle(c, x + 28 * s, y - 20 * s, 4.5f * s, 0xFF263238);
+                    circle(c, x + 29.5f * s, y - 21.5f * s, 1.6f * s, 0xFFFFFFFF);
+                    oval(c, x + 16 * s, y - 12 * s, 6 * s, 4 * s, 0x66FF8A80);
+                    line(c, x - 4 * s, y + 36 * s, x - 6 * s, y + 44 * s, 0xFFFFA726, 4 * s);
+                    line(c, x + 12 * s, y + 36 * s, x + 12 * s, y + 44 * s, 0xFFFFA726, 4 * s);
+                    break;
+                }
+                case 2: { // Katak Daun
+                    oval(c, x - 30 * s, y + 30 * s, 17 * s, 10 * s, Art.shade(pet.color, -0.15f));
+                    oval(c, x + 32 * s, y + 30 * s, 17 * s, 10 * s, Art.shade(pet.color, -0.15f));
+                    oval(c, x, y + 10 * s, 38 * s, 28 * s, pet.color);
+                    oval(c, x + 4 * s, y + 18 * s, 24 * s, 18 * s, belly);
+                    circle(c, x - 18 * s, y - 16 * s, 13 * s, pet.color);
+                    circle(c, x + 20 * s, y - 16 * s, 13 * s, pet.color);
+                    circle(c, x - 18 * s, y - 17 * s, 8 * s, 0xFFFFFFFF);
+                    circle(c, x + 20 * s, y - 17 * s, 8 * s, 0xFFFFFFFF);
+                    circle(c, x - 16 * s, y - 17 * s, 4.5f * s, 0xFF263238);
+                    circle(c, x + 22 * s, y - 17 * s, 4.5f * s, 0xFF263238);
+                    for (int i = 0; i < 5; i++)
+                        circle(c, x + ((i * 29) % 52 - 26) * s, y + ((i * 17) % 22 - 4) * s, 5 * s, accent);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(4 * s);
+                    paint.setColor(0xFF33691E);
+                    c.drawArc(new RectF(x - 4 * s, y - 8 * s, x + 30 * s, y + 12 * s), 15, 130, false, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    oval(c, x - 28 * s, y + 4 * s, 8 * s, 5 * s, 0x66FF8A80);
+                    // Daun di kepala
+                    poly(c, 0xFF43A047, x + 2 * s, y - 26 * s, x + 30 * s, y - 44 * s, x + 34 * s, y - 20 * s);
+                    line(c, x + 4 * s, y - 27 * s, x + 30 * s, y - 40 * s, 0xFF2E7D32, 3 * s);
+                    break;
+                }
+                case 3: { // Rubah Senja
+                    oval(c, x - 44 * s, y + 2 * s + wag * 0.4f, 24 * s, 17 * s, pet.color);
+                    oval(c, x - 58 * s, y - 4 * s + wag * 0.4f, 13 * s, 11 * s, belly);
+                    oval(c, x, y + 14 * s, 32 * s, 23 * s, pet.color);
+                    oval(c, x + 10 * s, y + 18 * s, 19 * s, 16 * s, belly);
+                    oval(c, x - 16 * s, y + 36 * s, 11 * s, 6 * s, accent);
+                    oval(c, x + 20 * s, y + 36 * s, 11 * s, 6 * s, accent);
+                    circle(c, x + 26 * s, y - 14 * s, 23 * s, pet.color);
+                    poly(c, pet.color, x + 7 * s, y - 28 * s, x + 10 * s, y - 58 * s, x + 24 * s, y - 33 * s);
+                    poly(c, pet.color, x + 30 * s, y - 34 * s, x + 44 * s, y - 58 * s, x + 47 * s, y - 28 * s);
+                    poly(c, accent, x + 12 * s, y - 34 * s, x + 13 * s, y - 50 * s, x + 20 * s, y - 35 * s);
+                    poly(c, accent, x + 35 * s, y - 36 * s, x + 42 * s, y - 50 * s, x + 43 * s, y - 33 * s);
+                    poly(c, belly, x + 24 * s, y - 8 * s, x + 56 * s, y - 2 * s, x + 26 * s, y + 8 * s);
+                    circle(c, x + 52 * s, y - 2 * s, 5 * s, 0xFF263238);
+                    oval(c, x + 26 * s, y - 18 * s, 5 * s, 7 * s, 0xFF263238);
+                    circle(c, x + 27.5f * s, y - 20 * s, 1.8f * s, 0xFFFFFFFF);
+                    circle(c, x + 16 * s, y + 6 * s, 6 * s, 0xFFFF7043); // api kecil di dada
+                    circle(c, x + 16 * s, y + 8 * s, 3.5f * s, 0xFFFFD54F);
+                    break;
+                }
+                case 4: { // Kura Gunung
+                    oval(c, x - 24 * s, y + 34 * s, 13 * s, 8 * s, pet.color);
+                    oval(c, x + 18 * s, y + 34 * s, 13 * s, 8 * s, pet.color);
+                    circle(c, x + 40 * s, y + 8 * s, 16 * s, 0xFFA5C48B);
+                    oval(c, x + 46 * s, y + 14 * s, 10 * s, 7 * s, belly);
+                    circle(c, x + 44 * s, y + 4 * s, 4 * s, 0xFF263238);
+                    oval(c, x + 36 * s, y + 12 * s, 5 * s, 3.5f * s, 0x66FF8A80);
+                    oval(c, x - 4 * s, y + 8 * s, 40 * s, 30 * s, 0xFF5D4037);
+                    oval(c, x - 4 * s, y + 4 * s, 34 * s, 25 * s, 0xFF795548);
+                    oval(c, x - 4 * s, y + 2 * s, 20 * s, 15 * s, 0xFF8D6E63);
+                    for (int i = 0; i < 6; i++) {
+                        double a = i * Math.PI / 3;
+                        oval(c, x - 4 * s + (float) Math.cos(a) * 27 * s,
+                                y + 4 * s + (float) Math.sin(a) * 18 * s, 8 * s, 6 * s, 0xFF6D4C41);
+                    }
+                    // Lumut + bunga kecil di cangkang
+                    oval(c, x - 22 * s, y - 16 * s, 14 * s, 8 * s, 0xFF66BB6A);
+                    circle(c, x - 26 * s, y - 22 * s, 5 * s, 0xFFF48FB1);
+                    circle(c, x - 14 * s, y - 20 * s, 4 * s, 0xFFFFD54F);
+                    poly(c, pet.color, x - 44 * s, y + 16 * s, x - 58 * s, y + 24 * s, x - 42 * s, y + 28 * s);
+                    break;
+                }
+                default: { // Naga Kecil Awan
+                    float flap = (float) Math.sin(t / 130.0) * 14 * s;
+                    poly(c, Art.shade(pet.color, -0.10f),
+                            x - 10 * s, y - 4 * s, x - 56 * s, y - 44 * s - flap,
+                            x - 34 * s, y - 8 * s, x - 48 * s, y + 8 * s, x - 14 * s, y + 14 * s);
+                    line(c, x - 26 * s, y + 16 * s, x - 54 * s, y + 30 * s + wag, pet.color, 11 * s);
+                    poly(c, accent, x - 54 * s, y + 30 * s + wag, x - 70 * s, y + 14 * s + wag,
+                            x - 66 * s, y + 38 * s + wag);
+                    oval(c, x, y + 12 * s, 30 * s, 25 * s, pet.color);
+                    oval(c, x + 8 * s, y + 16 * s, 18 * s, 18 * s, belly);
+                    for (int i = 0; i < 3; i++)
+                        line(c, x - 4 * s, y + (6 + i * 10) * s, x + 20 * s, y + (6 + i * 10) * s,
+                                Art.shade(belly, -0.18f), 3.5f * s);
+                    oval(c, x - 14 * s, y + 36 * s, 11 * s, 6 * s, accent);
+                    oval(c, x + 20 * s, y + 36 * s, 11 * s, 6 * s, accent);
+                    circle(c, x + 26 * s, y - 16 * s, 22 * s, pet.color);
+                    oval(c, x + 34 * s, y - 6 * s, 14 * s, 10 * s, belly);
+                    circle(c, x + 44 * s, y - 10 * s, 3 * s, accent);
+                    // Tanduk + telinga sirip + kumis awan
+                    poly(c, 0xFFFFECB3, x + 12 * s, y - 32 * s, x + 6 * s, y - 56 * s, x + 22 * s, y - 36 * s);
+                    poly(c, 0xFFFFECB3, x + 32 * s, y - 34 * s, x + 36 * s, y - 58 * s, x + 42 * s, y - 32 * s);
+                    poly(c, accent, x + 6 * s, y - 18 * s, x - 12 * s, y - 28 * s, x + 4 * s, y - 4 * s);
+                    line(c, x + 42 * s, y - 4 * s, x + 60 * s, y - 10 * s + wag * 0.5f, 0xFFFFFFFF, 3.5f * s);
+                    oval(c, x + 24 * s, y - 20 * s, 5.5f * s, 8 * s, 0xFF263238);
+                    circle(c, x + 25.5f * s, y - 23 * s, 2 * s, 0xFFFFFFFF);
+                    oval(c, x + 14 * s, y - 10 * s, 6 * s, 4 * s, 0x66FF8A80);
+                    circle(c, x + 18 * s, y + 2 * s, 6 * s, 0xFF81D4FA); // permata awan
+                    break;
+                }
             }
-            if (pet.kind == 1 || pet.kind == 5) { // sayap
-                float flap = (float) Math.sin(t / 120.0) * 14 * s;
-                Path w = new Path();
-                w.moveTo(x - 6 * s, y);
-                w.lineTo(x - 48 * s, y - 34 * s - flap);
-                w.lineTo(x - 16 * s, y + 16 * s);
-                w.close();
-                paint.setColor(blend(pet.color, 0xFFFFFFFF, 0.35f));
-                c.drawPath(w, paint);
+        }
+
+        /** Lambang elemen orisinal: api, tetes air, petir, batu, daun, pusaran umum. */
+        void drawGlyph(Canvas c, float x, float y, float r, int element, int color) {
+            switch (Art.safeElement(element)) {
+                case 0: // Api berlapis
+                    poly(c, color, x, y - r, x + r * 0.72f, y + r * 0.25f,
+                            x + r * 0.38f, y + r * 0.95f, x - r * 0.38f, y + r * 0.95f,
+                            x - r * 0.72f, y + r * 0.25f);
+                    poly(c, 0xFFFFD54F, x + r * 0.12f, y - r * 0.25f, x + r * 0.42f, y + r * 0.45f,
+                            x, y + r * 0.85f, x - r * 0.34f, y + r * 0.4f);
+                    break;
+                case 1: // Tetes air
+                    poly(c, color, x, y - r, x + r * 0.68f, y + r * 0.35f,
+                            x, y + r, x - r * 0.68f, y + r * 0.35f);
+                    oval(c, x, y + r * 0.42f, r * 0.62f, r * 0.55f, color);
+                    oval(c, x - r * 0.24f, y + r * 0.28f, r * 0.18f, r * 0.30f, 0xCCFFFFFF);
+                    break;
+                case 2: // Petir
+                    poly(c, color, x + r * 0.28f, y - r, x - r * 0.55f, y + r * 0.18f,
+                            x - r * 0.02f, y + r * 0.18f, x - r * 0.30f, y + r,
+                            x + r * 0.62f, y - r * 0.22f, x + r * 0.05f, y - r * 0.22f);
+                    break;
+                case 3: // Batu gunung
+                    poly(c, color, x - r * 0.9f, y + r * 0.85f, x - r * 0.25f, y - r * 0.55f,
+                            x + r * 0.18f, y - r, x + r * 0.9f, y + r * 0.85f);
+                    poly(c, Art.shade(color, 0.35f), x + r * 0.18f, y - r,
+                            x + r * 0.9f, y + r * 0.85f, x + r * 0.18f, y + r * 0.85f);
+                    poly(c, 0xFFFFFFFF, x - r * 0.02f, y - r * 0.72f, x + r * 0.18f, y - r,
+                            x + r * 0.40f, y - r * 0.66f, x + r * 0.18f, y - r * 0.52f);
+                    break;
+                case 4: // Daun angin
+                    poly(c, color, x - r * 0.75f, y + r * 0.8f, x - r * 0.55f, y - r * 0.35f,
+                            x + r * 0.75f, y - r * 0.85f, x + r * 0.55f, y + r * 0.35f,
+                            x - r * 0.2f, y + r * 0.75f);
+                    line(c, x - r * 0.62f, y + r * 0.72f, x + r * 0.58f, y - r * 0.66f,
+                            Art.shade(color, -0.35f), Math.max(2f, r * 0.14f));
+                    break;
+                default: // Pusaran umum
+                    for (int i = 0; i < 3; i++) {
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(Math.max(2.5f, r * 0.20f));
+                        paint.setStrokeCap(Paint.Cap.ROUND);
+                        paint.setColor(color);
+                        float rr = r * (0.95f - i * 0.28f);
+                        c.drawArc(new RectF(x - rr, y - rr, x + rr, y + rr), i * 70, 230, false, paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                    circle(c, x, y, r * 0.18f, color);
             }
-            if (pet.kind == 4) { // cangkang
-                paint.setColor(0xFF5D4037);
-                c.drawOval(new RectF(x - 30 * s, y - 22 * s, x + 24 * s, y + 26 * s), paint);
-                paint.setColor(0xFF8D6E63);
-                c.drawOval(new RectF(x - 20 * s, y - 14 * s, x + 14 * s, y + 18 * s), paint);
-            }
-            circle(c, x + 29 * s, y - 21 * s, 4 * s, 0xFF263238);
-            circle(c, x + 42 * s, y - 13 * s, 4 * s, 0xFF263238);
-            line(c, x - 28 * s, y + 8 * s, x - 48 * s, y - 12 * s, pet.color, 9 * s);
         }
 
         void drawElementIcon(Canvas c, float x, float y, float r, int element) {
-            int col = element >= 0 ? GameData.ELEMENT_COLORS[element] : 0xFF616161;
-            circle(c, x, y, r, col);
-            strokeRound(c, x - r, y - r, r * 2, r * 2, 0xFFFFFFFF, 2);
-            String sym = element >= 0 ? new String[]{"Api", "Air", "Ptr", "Tnh", "Ang"}[element] : "Umum";
-            textCenter(c, sym, x, y + r * 0.32f, r * 0.62f, 0xFFFFFFFF, true);
+            circle(c, x + 2, y + 3, r, 0x55000000);
+            circle(c, x, y, r, Art.dark(element));
+            circle(c, x, y, r * 0.86f, Art.accent(element));
+            oval(c, x - r * 0.30f, y - r * 0.42f, r * 0.42f, r * 0.26f, 0x55FFFFFF);
+            strokeCircle(c, x, y, r, 0xFFFFF3D6, Math.max(2f, r * 0.10f));
+            drawGlyph(c, x, y, r * 0.58f, element, 0xFFFFFFFF);
+        }
+
+        /** Ikon jurus: lencana elemen + lambang khas + titik tingkat + jenis. */
+        void drawSkillIcon(Canvas c, float x, float y, float r, GameData.Skill s) {
+            if (s == null) { drawElementIcon(c, x, y, r, -1); return; }
+            circle(c, x + 2, y + 3, r, 0x55000000);
+            circle(c, x, y, r, Art.dark(s.element));
+            circle(c, x, y, r * 0.88f, Art.accent(s.element));
+            circle(c, x, y, r * 0.70f, Art.light(s.element));
+            oval(c, x - r * 0.28f, y - r * 0.44f, r * 0.40f, r * 0.24f, 0x66FFFFFF);
+            strokeCircle(c, x, y, r, 0xFFFFD54F, Math.max(2f, r * 0.11f));
+            int kind = Art.skillIconKind(s.id);
+            if (kind <= 4) {
+                drawGlyph(c, x, y, r * 0.52f, s.element, Art.dark(s.element));
+            } else {
+                drawGeneralSkillGlyph(c, x, y, r * 0.55f, kind);
+            }
+            // Penanda jenis jurus di pojok kanan bawah
+            float bx = x + r * 0.72f, by = y + r * 0.72f;
+            circle(c, bx, by, r * 0.34f, 0xFFFFF3D6);
+            strokeCircle(c, bx, by, r * 0.34f, 0xFF6D3B12, Math.max(1.5f, r * 0.07f));
+            switch (s.type) {
+                case GameData.SKILL_HEAL:
+                    textCenter(c, "+", bx, by + r * 0.20f, r * 0.52f, 0xFF2E7D32, true);
+                    break;
+                case GameData.SKILL_SHIELD:
+                    poly(c, 0xFF1565C0, bx, by - r * 0.24f, bx + r * 0.20f, by - r * 0.14f,
+                            bx + r * 0.16f, by + r * 0.14f, bx, by + r * 0.26f,
+                            bx - r * 0.16f, by + r * 0.14f, bx - r * 0.20f, by - r * 0.14f);
+                    break;
+                case GameData.SKILL_SUMMON:
+                    textCenter(c, "★", bx, by + r * 0.20f, r * 0.48f, 0xFFF9A825, true);
+                    break;
+                case GameData.SKILL_PASSIVE:
+                    drawGlyph(c, bx, by, r * 0.24f, 4, 0xFF2E7D32);
+                    break;
+                case GameData.SKILL_STATUS:
+                    circle(c, bx, by, r * 0.16f, 0xFF6A1B9A);
+                    circle(c, bx - r * 0.14f, by - r * 0.14f, r * 0.09f, 0xFFAB47BC);
+                    break;
+                default:
+                    poly(c, 0xFFC62828, bx - r * 0.18f, by + r * 0.20f, bx + r * 0.20f, by - r * 0.20f,
+                            bx + r * 0.06f, by + r * 0.02f, bx + r * 0.20f, by + r * 0.20f);
+            }
+            // Titik tingkat emas di bawah lencana
+            int tier = Art.skillTier(s.id);
+            for (int i = 0; i <= tier; i++)
+                circle(c, x + (i - tier / 2f) * r * 0.30f, y + r * 0.92f, r * 0.10f, 0xFFFFD54F);
+        }
+
+        /** Lambang jurus umum 20..31 (kind 5..16), semua digambar sendiri. */
+        void drawGeneralSkillGlyph(Canvas c, float x, float y, float r, int kind) {
+            int ink = 0xFF4527A0;
+            switch (kind) {
+                case 5: // Kunai
+                    poly(c, 0xFF78909C, x - r * 0.2f, y + r * 0.2f, x + r * 0.85f, y - r * 0.85f,
+                            x + r * 0.2f, y + r * 0.55f);
+                    line(c, x - r * 0.55f, y + r * 0.55f, x - r * 0.1f, y + r * 0.1f, 0xFF5D4037, r * 0.28f);
+                    strokeCircle(c, x - r * 0.68f, y + r * 0.68f, r * 0.26f, 0xFF78909C, r * 0.16f);
+                    break;
+                case 6: // Racun hutan: botol
+                    roundRect(c, x - r * 0.45f, y - r * 0.25f, r * 0.9f, r * 1.05f, 0xFF6A1B9A);
+                    roundRect(c, x - r * 0.22f, y - r * 0.75f, r * 0.44f, r * 0.55f, 0xFF8D5A2B);
+                    circle(c, x - r * 0.15f, y + r * 0.25f, r * 0.16f, 0xFFCE93D8);
+                    circle(c, x + r * 0.18f, y + r * 0.5f, r * 0.12f, 0xFFCE93D8);
+                    break;
+                case 7: // Klon bayangan: dua siluet
+                    circle(c, x - r * 0.35f, y - r * 0.35f, r * 0.42f, 0xFF9575CD);
+                    circle(c, x + r * 0.35f, y - r * 0.35f, r * 0.42f, ink);
+                    oval(c, x - r * 0.35f, y + r * 0.55f, r * 0.42f, r * 0.38f, 0xFF9575CD);
+                    oval(c, x + r * 0.35f, y + r * 0.55f, r * 0.42f, r * 0.38f, ink);
+                    break;
+                case 8: // Napas pemulihan
+                    textCenter(c, "+", x, y + r * 0.55f, r * 1.7f, 0xFF2E7D32, true);
+                    drawGlyph(c, x + r * 0.55f, y - r * 0.55f, r * 0.42f, 4, 0xFF66BB6A);
+                    break;
+                case 9: // Pukulan beruntun: kepalan
+                    oval(c, x, y + r * 0.15f, r * 0.72f, r * 0.62f, 0xFFFFCC99);
+                    for (int i = 0; i < 4; i++)
+                        circle(c, x + (i - 1.5f) * r * 0.38f, y - r * 0.42f, r * 0.24f, 0xFFFFCC99);
+                    line(c, x - r * 0.85f, y - r * 0.1f, x - r * 0.45f, y - r * 0.1f, ink, r * 0.18f);
+                    line(c, x - r * 0.85f, y + r * 0.3f, x - r * 0.45f, y + r * 0.3f, ink, r * 0.18f);
+                    break;
+                case 10: // Segel peledak: gulungan + ledak
+                    roundRect(c, x - r * 0.55f, y - r * 0.75f, r * 1.1f, r * 1.5f, 0xFFFFF3D6);
+                    strokeRound(c, x - r * 0.55f, y - r * 0.75f, r * 1.1f, r * 1.5f, 0xFFC62828, r * 0.14f);
+                    textCenter(c, "✸", x, y + r * 0.45f, r * 1.25f, 0xFFC62828, true);
+                    break;
+                case 11: // Langkah ringan: sepatu + angin
+                    poly(c, ink, x - r * 0.8f, y + r * 0.45f, x - r * 0.8f, y - r * 0.5f,
+                            x - r * 0.1f, y - r * 0.5f, x + r * 0.15f, y + r * 0.1f,
+                            x + r * 0.85f, y + r * 0.45f);
+                    line(c, x - r * 0.9f, y - r * 0.75f, x - r * 0.2f, y - r * 0.75f, 0xFF66BB6A, r * 0.2f);
+                    break;
+                case 12: // Tubuh baja: perisai dada
+                    poly(c, 0xFF78909C, x, y - r * 0.9f, x + r * 0.75f, y - r * 0.55f,
+                            x + r * 0.6f, y + r * 0.45f, x, y + r * 0.95f,
+                            x - r * 0.6f, y + r * 0.45f, x - r * 0.75f, y - r * 0.55f);
+                    poly(c, 0xFFCFD8DC, x, y - r * 0.9f, x + r * 0.75f, y - r * 0.55f,
+                            x + r * 0.6f, y + r * 0.45f, x, y + r * 0.95f);
+                    break;
+                case 13: // Mode alam: daun + matahari
+                    circle(c, x, y - r * 0.25f, r * 0.45f, 0xFFFFD54F);
+                    drawGlyph(c, x, y + r * 0.45f, r * 0.62f, 4, 0xFF2E7D32);
+                    break;
+                case 14: // Aura penjaga: cincin aura
+                    strokeCircle(c, x, y, r * 0.82f, 0xFF29B6F6, r * 0.24f);
+                    strokeCircle(c, x, y, r * 0.52f, 0xFF81D4FA, r * 0.18f);
+                    circle(c, x, y, r * 0.22f, ink);
+                    break;
+                case 15: // Penghalang gulungan
+                    roundRect(c, x - r * 0.8f, y - r * 0.8f, r * 1.6f, r * 1.6f, 0xFFFFF3D6);
+                    strokeRound(c, x - r * 0.8f, y - r * 0.8f, r * 1.6f, r * 1.6f, ink, r * 0.14f);
+                    line(c, x - r * 0.5f, y - r * 0.35f, x + r * 0.5f, y - r * 0.35f, ink, r * 0.16f);
+                    line(c, x - r * 0.5f, y, x + r * 0.5f, y, ink, r * 0.16f);
+                    line(c, x - r * 0.5f, y + r * 0.35f, x + r * 0.5f, y + r * 0.35f, ink, r * 0.16f);
+                    break;
+                default: // Fokus alam: mata + daun
+                    oval(c, x, y, r * 0.9f, r * 0.55f, 0xFFFFFFFF);
+                    circle(c, x, y, r * 0.34f, 0xFF2E7D32);
+                    circle(c, x, y, r * 0.16f, 0xFF263238);
+                    drawGlyph(c, x + r * 0.55f, y - r * 0.62f, r * 0.4f, 4, 0xFF66BB6A);
+            }
         }
 
         void drawSlots(Canvas c) {
             drawSkyFestival(c, false);
+            textCenter(c, "NINJA DESA", 643, 95, 64, 0xAA000000, true);
             textCenter(c, "NINJA DESA", 640, 92, 64, 0xFFFFD54F, true);
+            for (int i = 0; i < 5; i++) drawElementIcon(c, 520 + i * 60, 158, 20, i);
             textCenter(c, "Jalan Elemen — Full Offline", 640, 132, 30, 0xFFFFF8E1, true);
             Profile shown = slots[selSlot];
             if (shown != null) {
                 drawChibi(c, 190, 470, 1.55f, shown.gender, shown.hairColor, shown.outfitColor,
-                        shown.headbandColor, 1, false, System.currentTimeMillis());
+                        shown.headbandColor, 1, false, System.currentTimeMillis(), shown.element, 0);
                 if (shown.petId >= 0) drawPet(c, 310, 590, 1.0f, shown.petId, System.currentTimeMillis());
             } else {
                 drawChibi(c, 190, 470, 1.55f, 0, 0xFF263238, 0xFF9E9E9E, 0xFF616161, 1, false,
                         System.currentTimeMillis());
             }
-            roundRect(c, 380, 180, 820, 400, 0xF2FFF3D6);
-            strokeRound(c, 380, 180, 820, 400, 0xFF6D3B12, 5);
+            parchment(c, 380, 180, 820, 400);
             text(c, "Pilih Karakter", 420, 232, 36, 0xFF4E2A12, true);
             for (int i = 0; i < 3; i++) {
                 float y = 256 + i * 104;
@@ -1581,11 +2115,10 @@ public class MainActivity extends Activity {
 
         void drawCreate(Canvas c) {
             drawSkyFestival(c, false);
-            roundRect(c, 60, 50, 1160, 620, 0xF2FFF3D6);
-            strokeRound(c, 60, 50, 1160, 620, 0xFF6D3B12, 5);
+            parchment(c, 60, 50, 1160, 620);
             text(c, "Buat Karakter Ninja", 100, 112, 42, 0xFF4E2A12, true);
             drawChibi(c, 250, 400, 1.7f, newGender, newHair, newOutfit, newHeadband, 1, false,
-                    System.currentTimeMillis());
+                    System.currentTimeMillis(), newElement, 0);
             drawElementIcon(c, 250, 590, 36, newElement);
             textCenter(c, GameData.ELEMENTS[newElement], 250, 652, 28, 0xFF4E2A12, true);
 
@@ -1609,8 +2142,10 @@ public class MainActivity extends Activity {
             for (int i = 0; i < 5; i++) {
                 float bx = x + i * 142;
                 roundRect(c, bx, 562, 128, 64, GameData.ELEMENT_COLORS[i]);
+                roundRect(c, bx + 3, 565, 122, 28, Art.shade(GameData.ELEMENT_COLORS[i], 0.25f));
                 if (i == newElement) strokeRound(c, bx, 562, 128, 64, 0xFFFFFFFF, 6);
-                textCenter(c, GameData.ELEMENTS[i], bx + 64, 604, 28, 0xFFFFFFFF, true);
+                drawGlyph(c, bx + 26, 594, 17, i, 0xFFFFFFFF);
+                textCenter(c, GameData.ELEMENTS[i], bx + 78, 604, 27, 0xFFFFFFFF, true);
                 buttons.add(new Btn(bx, 562, 128, 64, "element:" + i));
             }
             String[] strong = {"kuat atas Angin", "kuat atas Api", "kuat atas Tanah", "kuat atas Air", "kuat atas Petir"};
@@ -1624,7 +2159,10 @@ public class MainActivity extends Activity {
             text(c, label, x, y + 12, 26, 0xFF4E2A12, true);
             for (int i = 0; i < colors.length; i++) {
                 float cx = x + 190 + i * 82;
+                circle(c, cx + 2, y + 3, 30, 0x44000000);
                 circle(c, cx, y, 30, colors[i]);
+                oval(c, cx - 10, y - 13, 13, 8, 0x55FFFFFF);
+                strokeCircle(c, cx, y, 30, 0xFF6D3B12, 3);
                 if (colors[i] == selected) {
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(6);
@@ -1654,6 +2192,27 @@ public class MainActivity extends Activity {
             road.moveTo(120, 720); road.lineTo(560, 430); road.lineTo(760, 430); road.lineTo(1180, 720);
             road.close();
             c.drawPath(road, paint);
+            // Batu pijakan + tepi jalan
+            for (int i = 0; i < 7; i++) {
+                float ry = 462 + i * 38, rw = 46 + i * 13;
+                oval(c, 640 - rw, ry, 30 + i * 4, 10 + i, 0xFFB89B62);
+                oval(c, 640 + rw, ry, 30 + i * 4, 10 + i, 0xFFB89B62);
+                oval(c, 640, ry + 16, 34 + i * 5, 11 + i, 0xFFD8BC7E);
+            }
+            // Pohon, semak, pagar, lentera batu di antara bangunan
+            drawTree(c, 118, 420, 0.85f, 0xFF2E6B34);
+            drawTree(c, 1168, 420, 0.85f, 0xFF7A4A8C);
+            drawBush(c, 322, 430, 1f); drawBush(c, 958, 430, 1f);
+            drawBush(c, 322, 620, 1.1f); drawBush(c, 958, 620, 1.1f);
+            drawBush(c, 540, 404, 0.8f); drawBush(c, 740, 404, 0.8f);
+            for (int i = 0; i < 6; i++) {
+                float fx = 150 + i * 196;
+                line(c, fx, 664, fx, 626, 0xFF8D5A2B, 7);
+                line(c, fx + 30, 664, fx + 30, 626, 0xFF8D5A2B, 7);
+                line(c, fx - 6, 638, fx + 36, 638, 0xFFA06A35, 6);
+            }
+            drawStoneLantern(c, 500, 586);
+            drawStoneLantern(c, 780, 586);
             for (int i = 0; i < BUILDINGS.length; i++) {
                 drawBuilding(c, BUILDING_POS[i][0], BUILDING_POS[i][1], BUILDINGS[i][1], i);
                 buttons.add(new Btn(BUILDING_POS[i][0] - 95, BUILDING_POS[i][1] - 130, 190, 190,
@@ -1661,7 +2220,7 @@ public class MainActivity extends Activity {
             }
             // Karakter pemain di desa
             drawChibi(c, 640, 618, 0.8f, profile.gender, profile.hairColor, profile.outfitColor,
-                    profile.headbandColor, 1, false, System.currentTimeMillis());
+                    profile.headbandColor, 1, false, System.currentTimeMillis(), profile.element, 0);
             if (profile.petId >= 0)
                 drawPet(c, 730, 652, 0.7f, profile.petId, System.currentTimeMillis());
 
@@ -1694,35 +2253,160 @@ public class MainActivity extends Activity {
             c.drawRect(0, DH - 16, DW * frac, DH, paint);
         }
 
+        void drawStoneLantern(Canvas c, float x, float y) {
+            oval(c, x, y + 34, 24, 7, 0x44000000);
+            roundRect(c, x - 7, y - 6, 14, 40, 0xFF90A4AE);
+            roundRect(c, x - 17, y - 34, 34, 30, 0xFFB0BEC5);
+            roundRect(c, x - 10, y - 28, 20, 18, 0xFFFFD54F);
+            poly(c, 0xFF78909C, x - 24, y - 34, x, y - 54, x + 24, y - 34);
+            circle(c, x, y - 58, 6, 0xFF90A4AE);
+        }
+
         void drawBuilding(Canvas c, float x, float y, String label, int idx) {
-            int[] roofs = {0xFF8E2424, 0xFF1565C0, 0xFFEF6C00, 0xFF6A1B9A,
-                    0xFF2E7D32, 0xFF00838F, 0xFFAD1457, 0xFF4E342E};
-            // Badan isometrik
-            paint.setColor(0xFFF3E2C7);
-            Path front = new Path();
-            front.moveTo(x - 78, y); front.lineTo(x, y + 34); front.lineTo(x, y + 92); front.lineTo(x - 78, y + 58);
-            front.close();
-            c.drawPath(front, paint);
-            paint.setColor(0xFFE3CDA3);
-            Path side = new Path();
-            side.moveTo(x, y + 34); side.lineTo(x + 78, y); side.lineTo(x + 78, y + 58); side.lineTo(x, y + 92);
-            side.close();
-            c.drawPath(side, paint);
-            // Atap
-            paint.setColor(roofs[idx % roofs.length]);
-            Path roof = new Path();
-            roof.moveTo(x - 96, y + 4); roof.lineTo(x, y - 58); roof.lineTo(x + 96, y + 4);
-            roof.lineTo(x, y + 42); roof.close();
-            c.drawPath(roof, paint);
-            // Pintu + jendela
-            roundRect(c, x - 20, y + 40, 40, 52, 0xFF5D4037);
-            roundRect(c, x - 62, y + 26, 26, 26, 0xFFFFECB3);
-            roundRect(c, x + 38, y + 26, 26, 26, 0xFFFFECB3);
-            // Papan nama
-            float w = Math.max(118, textWidth(label, 27) + 34);
-            roundRect(c, x - w / 2, y - 104, w, 44, 0xF24E2A12);
-            strokeRound(c, x - w / 2, y - 104, w, 44, 0xFFFFD54F, 3);
-            textCenter(c, label, x, y - 73, 27, 0xFFFFF8E1, true);
+            int roof = Art.buildingRoof(idx);
+            int wall = Art.buildingWall(idx);
+            int trim = Art.buildingTrim(idx);
+            oval(c, x, y + 96, 104, 18, 0x44000000);
+            // Fondasi batu
+            poly(c, 0xFF8D8D84, x - 84, y + 62, x, y + 98, x + 84, y + 62, x + 84, y + 78,
+                    x, y + 112, x - 84, y + 78);
+            for (int i = 0; i < 5; i++)
+                oval(c, x - 60 + i * 30, y + 82 + Math.abs(i - 2) * -4, 13, 7, 0xFF75756C);
+            // Badan isometrik: muka terang, sisi teduh, balok kayu
+            poly(c, wall, x - 78, y, x, y + 34, x, y + 94, x - 78, y + 60);
+            poly(c, Art.shade(wall, -0.16f), x, y + 34, x + 78, y, x + 78, y + 60, x, y + 94);
+            line(c, x - 78, y + 2, x - 78, y + 60, 0xFF8D5A2B, 7);
+            line(c, x, y + 34, x, y + 94, 0xFF8D5A2B, 7);
+            line(c, x + 78, y + 2, x + 78, y + 60, 0xFF79502A, 7);
+            line(c, x - 78, y + 30, x, y + 62, 0x668D5A2B, 5);
+            line(c, x, y + 62, x + 78, y + 30, 0x6679502A, 5);
+            // Jendela kisi menyala
+            drawWindow(c, x - 52, y + 34);
+            drawWindow(c, x + 40, y + 34);
+            // Pintu + tirai noren warna trim + pegangan
+            roundRect(c, x - 21, y + 42, 42, 52, 0xFF5D4037);
+            roundRect(c, x - 21, y + 42, 42, 18, trim);
+            line(c, x - 7, y + 42, x - 7, y + 60, Art.shade(trim, -0.3f), 3);
+            line(c, x + 7, y + 42, x + 7, y + 60, Art.shade(trim, -0.3f), 3);
+            circle(c, x + 13, y + 74, 4, 0xFFFFD54F);
+            // Atap genteng berlapis + bubungan + ujung melengkung
+            poly(c, Art.shade(roof, -0.28f), x - 100, y + 8, x, y - 58, x + 100, y + 8,
+                    x, y + 46);
+            poly(c, roof, x - 96, y + 2, x, y - 60, x + 96, y + 2, x, y + 40);
+            poly(c, Art.shade(roof, 0.18f), x - 96, y + 2, x, y - 60, x, y + 40);
+            for (int i = 1; i <= 3; i++) {
+                float f = i / 4f;
+                line(c, x - 96 + 96 * f, y + 2 - 62 * f + 40 * f, x + 96 - 96 * f, y + 2 - 62 * f + 40 * f,
+                        Art.shade(roof, -0.22f), 3.5f);
+                line(c, x - 96 * (1 - f), y + 2 + 38 * f, x + 96 * (1 - f), y + 2 + 38 * f,
+                        Art.shade(roof, -0.18f), 3f);
+            }
+            line(c, x - 30, y - 42, x + 30, y - 42, Art.shade(roof, -0.35f), 10);
+            circle(c, x - 34, y - 44, 8, trim);
+            circle(c, x + 34, y - 44, 8, trim);
+            circle(c, x, y - 66, 9, 0xFFFFD54F);
+            // Bendera kecil / cerobong sesuai bangunan
+            if (idx == 8) { // Pandai Besi: cerobong + asap
+                roundRect(c, x + 48, y - 52, 20, 38, 0xFF78909C);
+                long t = System.currentTimeMillis();
+                for (int i = 0; i < 3; i++) {
+                    float ph = ((t / 26 + i * 34) % 70);
+                    circle(c, x + 58 + ph * 0.25f, y - 62 - ph, 8 + ph * 0.16f, 0x66ECEFF1);
+                }
+            } else {
+                line(c, x + 62, y - 30, x + 62, y - 74, 0xFF5D4037, 5);
+                float wav = (float) Math.sin(System.currentTimeMillis() / 260.0 + idx) * 4;
+                poly(c, trim, x + 62, y - 74, x + 96, y - 66 + wav, x + 62, y - 54);
+            }
+            // Papan nama kayu + lambang bangunan
+            float w = Math.max(132, textWidth(label, 27) + 62);
+            roundRect(c, x - w / 2 + 3, y - 101, w, 46, 0x55000000);
+            roundRect(c, x - w / 2, y - 106, w, 46, 0xFF5A3517);
+            roundRect(c, x - w / 2 + 4, y - 102, w - 8, 17, 0xFF7A4A21);
+            strokeRound(c, x - w / 2, y - 106, w, 46, 0xFFFFD54F, 3);
+            drawBuildingGlyph(c, x - w / 2 + 27, y - 83, 17, idx);
+            textCenter(c, label, x + 16, y - 74, 27, 0xFFFFF8E1, true);
+            line(c, x - 30, y - 60, x - 18, y - 42, 0xFF5D4037, 4);
+            line(c, x + 30, y - 60, x + 18, y - 42, 0xFF5D4037, 4);
+        }
+
+        void drawWindow(Canvas c, float x, float y) {
+            roundRect(c, x - 15, y - 14, 30, 30, 0xFF8D5A2B);
+            roundRect(c, x - 11, y - 10, 22, 22, 0xFFFFE9A8);
+            line(c, x, y - 10, x, y + 12, 0xFF8D5A2B, 3);
+            line(c, x - 11, y + 1, x + 11, y + 1, 0xFF8D5A2B, 3);
+            oval(c, x - 4, y - 4, 6, 4, 0x88FFFFFF);
+        }
+
+        /** Lambang papan nama tiap bangunan, digambar sendiri. */
+        void drawBuildingGlyph(Canvas c, float x, float y, float r, int idx) {
+            circle(c, x, y, r, 0xFFFFF3D6);
+            strokeCircle(c, x, y, r, 0xFFC89B5A, 2.5f);
+            float q = r * 0.62f;
+            switch (idx) {
+                case 0: // Misi: gulungan
+                    roundRect(c, x - q * 0.7f, y - q, q * 1.4f, q * 2, 0xFFFFFFFF);
+                    strokeRound(c, x - q * 0.7f, y - q, q * 1.4f, q * 2, 0xFFC62828, 2.5f);
+                    line(c, x - q * 0.4f, y - q * 0.4f, x + q * 0.4f, y - q * 0.4f, 0xFF6D4C41, 2.5f);
+                    line(c, x - q * 0.4f, y + q * 0.1f, x + q * 0.4f, y + q * 0.1f, 0xFF6D4C41, 2.5f);
+                    break;
+                case 1: // Akademi: buku
+                    poly(c, 0xFF1565C0, x - q, y - q * 0.8f, x, y - q * 0.45f, x, y + q * 0.9f, x - q, y + q * 0.55f);
+                    poly(c, 0xFF42A5F5, x + q, y - q * 0.8f, x, y - q * 0.45f, x, y + q * 0.9f, x + q, y + q * 0.55f);
+                    break;
+                case 2: // Toko: koin
+                    circle(c, x, y, q, 0xFFFFC107);
+                    strokeCircle(c, x, y, q * 0.68f, 0xFFF9A825, 3);
+                    textCenter(c, "G", x, y + q * 0.42f, q * 1.15f, 0xFF8D6E00, true);
+                    break;
+                case 3: // Arena: dua kunai bersilang
+                    line(c, x - q, y + q, x + q * 0.6f, y - q * 0.6f, 0xFF78909C, 5);
+                    line(c, x + q, y + q, x - q * 0.6f, y - q * 0.6f, 0xFF78909C, 5);
+                    poly(c, 0xFFB0BEC5, x + q * 0.35f, y - q * 0.85f, x + q, y - q, x + q * 0.85f, y - q * 0.35f);
+                    poly(c, 0xFFB0BEC5, x - q * 0.35f, y - q * 0.85f, x - q, y - q, x - q * 0.85f, y - q * 0.35f);
+                    break;
+                case 4: // Hewan: jejak kaki
+                    oval(c, x, y + q * 0.4f, q * 0.62f, q * 0.5f, 0xFF2E7D32);
+                    circle(c, x - q * 0.75f, y - q * 0.25f, q * 0.3f, 0xFF2E7D32);
+                    circle(c, x - q * 0.25f, y - q * 0.6f, q * 0.3f, 0xFF2E7D32);
+                    circle(c, x + q * 0.3f, y - q * 0.6f, q * 0.3f, 0xFF2E7D32);
+                    circle(c, x + q * 0.78f, y - q * 0.25f, q * 0.3f, 0xFF2E7D32);
+                    break;
+                case 5: // Latihan: target
+                    circle(c, x, y, q, 0xFFFFFFFF);
+                    circle(c, x, y, q * 0.68f, 0xFFC62828);
+                    circle(c, x, y, q * 0.38f, 0xFFFFFFFF);
+                    circle(c, x, y, q * 0.18f, 0xFFC62828);
+                    break;
+                case 6: // Markas: bendera klan
+                    line(c, x - q * 0.6f, y - q, x - q * 0.6f, y + q, 0xFF5D4037, 4);
+                    poly(c, 0xFFAD1457, x - q * 0.6f, y - q, x + q, y - q * 0.55f, x - q * 0.6f, y - q * 0.05f);
+                    circle(c, x - q * 0.05f, y - q * 0.52f, q * 0.22f, 0xFFFFD54F);
+                    break;
+                case 7: // Perjalanan: papan arah
+                    line(c, x, y - q, x, y + q, 0xFF5D4037, 5);
+                    poly(c, 0xFF8D5A2B, x - q, y - q * 0.85f, x + q * 0.55f, y - q * 0.85f,
+                            x + q, y - q * 0.45f, x + q * 0.55f, y - q * 0.05f, x - q, y - q * 0.05f);
+                    poly(c, 0xFFA06A35, x + q, y + q * 0.15f, x - q * 0.55f, y + q * 0.15f,
+                            x - q, y + q * 0.5f, x - q * 0.55f, y + q * 0.85f, x + q, y + q * 0.85f);
+                    break;
+                case 8: // Pandai besi: landasan + palu
+                    poly(c, 0xFF546E7A, x - q, y + q * 0.15f, x + q, y + q * 0.15f,
+                            x + q * 0.45f, y + q * 0.55f, x + q * 0.45f, y + q,
+                            x - q * 0.45f, y + q, x - q * 0.45f, y + q * 0.55f);
+                    line(c, x - q * 0.15f, y - q * 0.05f, x + q * 0.55f, y - q * 0.85f, 0xFF8D5A2B, 5);
+                    roundRect(c, x + q * 0.3f, y - q * 1.05f, q * 0.75f, q * 0.45f, 0xFF78909C);
+                    break;
+                default: // Rumah berburu: busur
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(4.5f);
+                    paint.setColor(0xFF33691E);
+                    c.drawArc(new RectF(x - q * 0.9f, y - q, x + q * 0.9f, y + q), -70, 140, false, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    line(c, x + q * 0.31f, y - q * 0.94f, x + q * 0.31f, y + q * 0.94f, 0xFFBCAAA4, 2.5f);
+                    line(c, x - q * 0.7f, y, x + q * 0.55f, y, 0xFF8D5A2B, 4);
+                    poly(c, 0xFF78909C, x + q * 0.4f, y - q * 0.22f, x + q * 0.95f, y, x + q * 0.4f, y + q * 0.22f);
+            }
         }
 
         void drawTopBar(Canvas c) {
@@ -1730,7 +2414,7 @@ public class MainActivity extends Activity {
             strokeRound(c, 16, 14, 520, 104, 0xFFFFD54F, 3);
             circle(c, 72, 66, 42, 0xFFFFF3D6);
             drawChibi(c, 72, 92, 0.42f, profile.gender, profile.hairColor, profile.outfitColor,
-                    profile.headbandColor, 1, false, 0);
+                    profile.headbandColor, 1, false, 0, profile.element, 0);
             text(c, profile.name + "  Lv." + profile.level, 128, 48, 30, 0xFFFFF8E1, true);
             drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, "HP " + profile.hp + "/" + profile.maxHp());
             drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, "CP " + profile.cp + "/" + profile.maxCp());
@@ -1743,15 +2427,25 @@ public class MainActivity extends Activity {
         }
 
         void drawBar(Canvas c, float x, float y, float w, float h, int val, int max, int color, String label) {
-            roundRect(c, x, y, w, h, 0xFF212121);
+            roundRect(c, x, y, w, h, 0xFF1B120B);
             float frac = max <= 0 ? 0 : Math.max(0, Math.min(1f, (float) val / max));
-            if (frac > 0) roundRect(c, x + 2, y + 2, (w - 4) * frac, h - 4, color);
+            if (frac > 0) {
+                float fw = Math.max(h - 4, (w - 4) * frac);
+                roundRect(c, x + 2, y + 2, fw, h - 4, Art.shade(color, -0.22f));
+                roundRect(c, x + 2, y + 2, fw, (h - 4) * 0.55f, Art.shade(color, 0.25f));
+                circle(c, x + 2 + fw - 3, y + h / 2, Math.max(2f, h * 0.22f), 0x88FFFFFF);
+            }
+            for (int i = 1; i < 5; i++)
+                line(c, x + w * i / 5f, y + 3, x + w * i / 5f, y + h - 3, 0x55000000, 2);
+            strokeRound(c, x, y, w, h, 0xFFFFD54F, 2);
+            textCenter(c, label, x + w / 2 + 1, y + h - 3, Math.min(19, h - 1), 0xAA000000, true);
             textCenter(c, label, x + w / 2, y + h - 4, Math.min(19, h - 1), 0xFFFFFFFF, true);
         }
 
         static final class Row {
             String title, sub, right, action;
             int iconElement = -2;
+            int iconSkill = -1;
             boolean dim = false;
             Row(String t, String s, String r, String a) { title = t; sub = s; right = r; action = a; }
         }
@@ -1803,6 +2497,7 @@ public class MainActivity extends Activity {
                                 lv >= 5 ? "Maks" : lv > 0 ? "Tingkatkan" : "Pelajari",
                                 "skillDetail:" + s.id);
                         r.iconElement = s.element;
+                        r.iconSkill = s.id;
                         r.dim = profile.level < s.unlockLevel && lv == 0;
                         rows.add(r);
                     }
@@ -2025,8 +2720,7 @@ public class MainActivity extends Activity {
 
         void drawPanel(Canvas c) {
             drawSkyFestival(c, false);
-            roundRect(c, 50, 36, 1180, 648, 0xF2FFF3D6);
-            strokeRound(c, 50, 36, 1180, 648, 0xFF6D3B12, 5);
+            parchment(c, 50, 36, 1180, 648);
             text(c, panelTitle(), 92, 104, 42, 0xFF4E2A12, true);
             text(c, "Emas " + profile.gold + " • Token " + profile.token + " • Lv." + profile.level,
                     700, 100, 28, 0xFF6D4C41, true);
@@ -2048,7 +2742,10 @@ public class MainActivity extends Activity {
                 roundRect(c, 84, y + 5, 1090, rowH - 10, r.dim ? 0xFFE8DCC4 : 0xFFFFFBEB);
                 strokeRound(c, 84, y + 5, 1090, rowH - 10, 0xFFBCAAA4, 2);
                 float tx = 112;
-                if (r.iconElement >= -1) {
+                if (r.iconSkill >= 0) {
+                    drawSkillIcon(c, 140, y + rowH / 2, 28, GameData.skill(r.iconSkill));
+                    tx = 186;
+                } else if (r.iconElement >= -1) {
                     drawElementIcon(c, 140, y + rowH / 2, 27, r.iconElement);
                     tx = 186;
                 }
@@ -2082,10 +2779,9 @@ public class MainActivity extends Activity {
             if (s == null) return;
             int lv = profile.skillLevel(s.id);
             drawChibi(c, 230, 430, 1.45f, profile.gender, profile.hairColor, profile.outfitColor,
-                    profile.headbandColor, 1, false, System.currentTimeMillis());
-            roundRect(c, 400, 170, 760, 330, 0xFFFFFBEB);
-            strokeRound(c, 400, 170, 760, 330, 0xFFBCAAA4, 3);
-            drawElementIcon(c, 492, 262, 58, s.element);
+                    profile.headbandColor, 1, false, System.currentTimeMillis(), profile.element, 1);
+            parchment(c, 400, 170, 760, 330);
+            drawSkillIcon(c, 492, 262, 58, s);
             text(c, s.name, 580, 238, 40, 0xFF3E2723, true);
             text(c, (s.element >= 0 ? "Elemen " + GameData.ELEMENTS[s.element] : "Jurus umum") +
                     " • Level jurus " + lv + "/5", 580, 282, 27, 0xFF6D4C41, false);
@@ -2103,8 +2799,7 @@ public class MainActivity extends Activity {
 
         void drawPvp(Canvas c) {
             drawSkyFestival(c, true);
-            roundRect(c, 150, 60, 980, 600, 0xF2FFF3D6);
-            strokeRound(c, 150, 60, 980, 600, 0xFF6D3B12, 5);
+            parchment(c, 150, 60, 980, 600);
             textCenter(c, "PvP WiFi Lokal 1 Lawan 1", 640, 132, 44, 0xFF4E2A12, true);
             wrapText(c, pvpStatus, 220, 196, 840, 27, 0xFF5D4037, 4);
             if (session == null) {
@@ -2154,14 +2849,32 @@ public class MainActivity extends Activity {
             boolean leftHurt = animActor == 1 && animFrac < 0.8f && battle.lastDamage > 0;
             boolean rightHurt = animActor == 0 && animFrac < 0.8f && battle.lastDamage > 0;
 
+            // Aura elemen di belakang petarung yang sedang beraksi
+            if (animFrac < 1f && animActor >= 0) {
+                Battle.Fighter actor = battle.f[animActor];
+                float ax = animActor == 0 ? leftX : rightX;
+                float auraR = 118 + Art.attackLean(animFrac) * 46;
+                circle(c, ax, 452, auraR, (Art.accent(actor.element) & 0x00FFFFFF) | 0x33000000);
+                strokeCircle(c, ax, 452, auraR, (Art.accent(actor.element) & 0x00FFFFFF) | 0xAA000000, 6);
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4 + now / 300.0;
+                    drawGlyph(c, ax + (float) Math.cos(a) * auraR,
+                            452 + (float) Math.sin(a) * auraR * 0.82f, 15, actor.element,
+                            Art.light(actor.element));
+                }
+            }
             drawChibi(c, leftX, 470, 1.35f, left.gender, left.hairColor, left.outfitColor,
-                    left.headbandColor, 1, leftHurt, now);
+                    left.headbandColor, 1, leftHurt, now, left.element,
+                    animActor == 0 && animFrac < 1f ? 1 : leftHurt ? 2 : 0);
             drawChibi(c, rightX, 470, battleMode == 0 && curMission != null && curMission.boss ? 1.55f : 1.35f,
-                    right.gender, right.hairColor, right.outfitColor, right.headbandColor, -1, rightHurt, now + 400);
+                    right.gender, right.hairColor, right.outfitColor, right.headbandColor, -1, rightHurt, now + 400,
+                    right.element, animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0);
             if (left.petId >= 0) drawPet(c, leftX - 150, 585, 0.95f, left.petId, now);
             if (right.petId >= 0) drawPet(c, rightX + 150, 585, 0.95f, right.petId, now);
-            textCenter(c, "Lv." + left.level + " " + left.name, leftX, 300, 28, 0xFFFFFFFF, true);
-            textCenter(c, "Lv." + right.level + " " + right.name, rightX, 300, 28, 0xFFFFFFFF, true);
+            drawNamePlate(c, leftX, 286, "Lv." + left.level + " " + left.name, left.element);
+            drawNamePlate(c, rightX, 286, "Lv." + right.level + " " + right.name, right.element);
+            drawStatusIcons(c, leftX, 252, left, now);
+            drawStatusIcons(c, rightX, 252, right, now);
             if (left.shield > 0) drawShieldBubble(c, leftX, 470, now);
             if (right.shield > 0) drawShieldBubble(c, rightX, 470, now);
             drawEffect(c, animActor == 0 ? rightX : leftX, 450, animKind, animFrac, now);
@@ -2175,7 +2888,7 @@ public class MainActivity extends Activity {
             strokeRound(c, 16, 14, 470, 128, 0xFFFFD54F, 3);
             circle(c, 68, 78, 44, 0xFFFFF3D6);
             drawChibi(c, 68, 104, 0.44f, left.gender, left.hairColor, left.outfitColor,
-                    left.headbandColor, 1, false, 0);
+                    left.headbandColor, 1, false, 0, left.element, 0);
             text(c, left.name + " Lv." + left.level, 124, 48, 29, 0xFFFFF8E1, true);
             drawBar(c, 124, 58, 340, 22, left.hp, left.maxHp, 0xFFE53935, "HP " + left.hp + "/" + left.maxHp);
             drawBar(c, 124, 86, 340, 20, left.cp, left.maxCp, 0xFF1E88E5, "CP " + left.cp + "/" + left.maxCp);
@@ -2214,8 +2927,7 @@ public class MainActivity extends Activity {
             textCenter(c, trimTo(battle.lastLog, 27, 1120), 640, DH - 16, 27, 0xFFFFFFFF, true);
 
             if (battle.finished()) {
-                roundRect(c, 340, 210, 600, 250, 0xF2FFF3D6);
-                strokeRound(c, 340, 210, 600, 250, 0xFF6D3B12, 5);
+                parchment(c, 340, 210, 600, 250);
                 boolean iWon = battleMode == 3 ? battle.winner == myPvpIndex : battle.winner == 0;
                 textCenter(c, battle.winner == 2 ? "KABUR" : iWon ? "MENANG!" : "KALAH",
                         640, 292, 56, iWon ? 0xFF2E7D32 : 0xFFB71C1C, true);
@@ -2243,8 +2955,14 @@ public class MainActivity extends Activity {
             Battle.Fighter me = battle.f[battleMode == 3 ? myPvpIndex : 0];
             int[] skillIds = profile != null ? profile.battleSkills() : new int[0];
             float cx = 640, cy = 392, radius = 118;
-            circle(c, cx, cy, 52, 0xD94E2A12);
-            drawElementIcon(c, cx, cy, 40, me.element);
+            circle(c, cx, cy, 56, 0xD94E2A12);
+            strokeCircle(c, cx, cy, 56, 0xFFFFD54F, 4);
+            for (int i = 0; i < 5; i++) {
+                double a = -Math.PI / 2 + i * 2 * Math.PI / 5;
+                drawGlyph(c, cx + (float) Math.cos(a) * 47, cy + (float) Math.sin(a) * 47,
+                        9, i, i == me.element ? 0xFFFFD54F : 0xFFBCAAA4);
+            }
+            drawElementIcon(c, cx, cy, 38, me.element);
             for (int i = 0; i < skillIds.length; i++) {
                 double ang = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, skillIds.length));
                 float sx = cx + (float) Math.cos(ang) * radius;
@@ -2253,8 +2971,11 @@ public class MainActivity extends Activity {
                 boolean selected = selActionType == Battle.ACT_SKILL && selActionArg == skillIds[i];
                 boolean usable = battle.validate(battleMode == 3 ? myPvpIndex : 0,
                         new Battle.Action(Battle.ACT_SKILL, skillIds[i])) == null;
+                circle(c, sx, sy + 3, selected ? 46 : 40, 0x55000000);
                 circle(c, sx, sy, selected ? 46 : 40, usable ? 0xF2FFF3D6 : 0xB3B0A696);
-                drawElementIcon(c, sx, sy - 8, 24, s.element);
+                strokeCircle(c, sx, sy, selected ? 46 : 40,
+                        selected ? 0xFFC62828 : 0xFFC89B5A, selected ? 5 : 3);
+                drawSkillIcon(c, sx, sy - 10, 25, s);
                 textCenter(c, trimTo(s.name, 17, 84), sx, sy + 34, 17, 0xFF3E2723, true);
                 int cd = me.cooldown(skillIds[i]);
                 if (cd > 0) textCenter(c, "" + cd, sx, sy + 6, 34, 0xFFB71C1C, true);
@@ -2297,6 +3018,35 @@ public class MainActivity extends Activity {
             drawChatOverlay(c);
         }
 
+        void drawNamePlate(Canvas c, float x, float y, String label, int element) {
+            float w = Math.max(170, textWidth(label, 27) + 64);
+            roundRect(c, x - w / 2 + 3, y - 24, w, 42, 0x66000000);
+            roundRect(c, x - w / 2, y - 27, w, 42, 0xE62B1A0E);
+            strokeRound(c, x - w / 2, y - 27, w, 42, Art.accent(element), 3);
+            drawElementIcon(c, x - w / 2 + 24, y - 6, 16, element);
+            textCenter(c, label, x + 14, y + 4, 27, 0xFFFFF8E1, true);
+        }
+
+        /** Ikon status: terbakar, racun, lumpuh, perisai, menghindar. */
+        void drawStatusIcons(Canvas c, float x, float y, Battle.Fighter f, long t) {
+            String[] icons = new String[5];
+            int[] cols = new int[5];
+            int n = 0;
+            if (f.burnTurns > 0) { icons[n] = "Api"; cols[n++] = 0xFFFF6D00; }
+            if (f.poisonTurns > 0) { icons[n] = "Racun"; cols[n++] = 0xFF7CB342; }
+            if (f.stunTurns > 0) { icons[n] = "Lumpuh"; cols[n++] = 0xFFFFD600; }
+            if (f.shield > 0) { icons[n] = "Perisai"; cols[n++] = 0xFF29B6F6; }
+            if (f.dodging) { icons[n] = "Hindar"; cols[n++] = 0xFF66BB6A; }
+            for (int i = 0; i < n; i++) {
+                float ix = x + (i - (n - 1) / 2f) * 92;
+                float bob = (float) Math.sin(t / 200.0 + i) * 3;
+                roundRect(c, ix - 42, y - 16 + bob, 84, 32, 0xE62B1A0E);
+                strokeRound(c, ix - 42, y - 16 + bob, 84, 32, cols[i], 2.5f);
+                circle(c, ix - 28, y + bob, 7, cols[i]);
+                textCenter(c, icons[i], ix + 8, y + 7 + bob, 19, 0xFFFFF8E1, true);
+            }
+        }
+
         /** Tombol + panel chat PvP. Hanya tampil saat sesi WiFi aktif. */
         void drawChatOverlay(Canvas c) {
             if (session == null || (battleMode != 3 && screen != S_PVP)) return;
@@ -2306,8 +3056,7 @@ public class MainActivity extends Activity {
                             "Chat" + (chatUnread > 0 ? " (" + chatUnread + ")" : ""), "chatToggle", 0xFF1565C0);
                 return;
             }
-            roundRect(c, 290, 70, 700, 580, 0xF2FFF3D6);
-            strokeRound(c, 290, 70, 700, 580, 0xFF6D3B12, 5);
+            parchment(c, 290, 70, 700, 580);
             textCenter(c, "Chat dengan " + (foeName.isEmpty() ? "lawan" : foeName), 640, 118, 32, 0xFF4E2A12, true);
             button(c, 884, 86, 86, 44, "Tutup", "chatClose", 0xFF8E2424);
             float y = 168;
@@ -2355,86 +3104,141 @@ public class MainActivity extends Activity {
         }
 
         void drawShieldBubble(Canvas c, float x, float y, long t) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(6);
-            paint.setColor(0xAA4FC3F7);
             float r = 118 + (float) Math.sin(t / 240.0) * 6;
-            c.drawCircle(x, y - 20, r, paint);
-            paint.setStyle(Paint.Style.FILL);
+            circle(c, x, y - 20, r, 0x1A4FC3F7);
+            strokeCircle(c, x, y - 20, r, 0xAA4FC3F7, 6);
+            strokeCircle(c, x, y - 20, r * 0.86f, 0x664FC3F7, 3);
+            for (int i = 0; i < 6; i++) {
+                double a = t / 500.0 + i * Math.PI / 3;
+                circle(c, x + (float) Math.cos(a) * r, y - 20 + (float) Math.sin(a) * r, 7, 0xCCB3E5FC);
+            }
+            oval(c, x - r * 0.42f, y - 20 - r * 0.52f, r * 0.30f, r * 0.16f, 0x55FFFFFF);
         }
 
         void drawEffect(Canvas c, float x, float y, int kind, float frac, long t) {
             if (frac >= 1f || animActor < 0) return;
             float p = frac;
+            float fade = 1f - p * 0.55f;
             switch (kind) {
-                case 0: // Api: bola api + percikan
-                    circle(c, x, y - 40, 30 + p * 70, 0xAAFF6D00);
-                    circle(c, x, y - 40, 18 + p * 42, 0xCCFFD54F);
-                    for (int i = 0; i < 12; i++) {
-                        double a = i * 0.9 + p * 4;
-                        circle(c, x + (float) Math.cos(a) * (40 + p * 110),
-                                y - 40 + (float) Math.sin(a) * (30 + p * 80), 7, 0xFFFF9100);
+                case 0: { // Api: lidah api + bola + percikan + asap
+                    for (int i = -2; i <= 2; i++) {
+                        float fx = x + i * 42;
+                        float fh = (90 - Math.abs(i) * 18) * (0.5f + p);
+                        poly(c, 0xCCFF6D00, fx - 26, y + 96, fx, y + 96 - fh * 1.7f, fx + 26, y + 96);
+                        poly(c, 0xCCFFD54F, fx - 14, y + 96, fx, y + 96 - fh * 1.15f, fx + 14, y + 96);
                     }
+                    circle(c, x, y - 40, 30 + p * 70, 0x88FF6D00);
+                    circle(c, x, y - 40, 18 + p * 42, 0xAAFFD54F);
+                    for (int i = 0; i < 16; i++) {
+                        double a = i * 0.9 + p * 4;
+                        circle(c, x + (float) Math.cos(a) * (40 + p * 120),
+                                y - 40 + (float) Math.sin(a) * (30 + p * 90),
+                                4 + (i % 3) * 2.5f, i % 2 == 0 ? 0xFFFF9100 : 0xFFFFD54F);
+                    }
+                    for (int i = 0; i < 4; i++)
+                        circle(c, x - 40 + i * 28, y - 120 - p * 70 - i * 12, 14 + i * 5, 0x44616161);
                     break;
-                case 1: // Air/es: duri es dari tanah
+                }
+                case 1: { // Air/es: gelombang, tetes, duri es
                     for (int i = -2; i <= 2; i++) {
                         float bx = x + i * 46;
-                        float h = (120 - Math.abs(i) * 22) * Math.min(1f, p * 2);
-                        Path spike = new Path();
-                        spike.moveTo(bx - 20, y + 110);
-                        spike.lineTo(bx, y + 110 - h);
-                        spike.lineTo(bx + 20, y + 110);
-                        spike.close();
-                        paint.setColor(0xCC81D4FA);
-                        c.drawPath(spike, paint);
+                        float h = (130 - Math.abs(i) * 22) * Math.min(1f, p * 2);
+                        poly(c, 0xCC81D4FA, bx - 21, y + 112, bx, y + 112 - h, bx + 21, y + 112);
+                        poly(c, 0xEEFFFFFF, bx - 8, y + 112, bx, y + 112 - h, bx + 7, y + 112);
                     }
-                    break;
-                case 2: // Petir
-                    for (int i = 0; i < 3; i++) {
-                        float bx = x - 60 + i * 60;
-                        Path bolt = new Path();
-                        bolt.moveTo(bx, y - 260);
-                        bolt.lineTo(bx - 26, y - 130);
-                        bolt.lineTo(bx + 8, y - 130);
-                        bolt.lineTo(bx - 20, y + 40);
-                        bolt.lineTo(bx + 42, y - 110);
-                        bolt.lineTo(bx + 6, y - 110);
-                        bolt.close();
-                        paint.setColor(0xE6FFEB3B);
-                        c.drawPath(bolt, paint);
-                    }
-                    break;
-                case 3: // Tanah: batu beterbangan
-                    for (int i = 0; i < 8; i++) {
-                        float bx = x + ((i * 53) % 180) - 90;
-                        float by = y + 90 - p * (120 + (i % 3) * 50);
-                        circle(c, bx, by, 16 + (i % 3) * 7, 0xFF8D6E63);
-                    }
-                    break;
-                case 4: // Angin: pusaran hijau
-                    for (int ring = 0; ring < 4; ring++) {
+                    for (int ring = 0; ring < 3; ring++) {
                         paint.setStyle(Paint.Style.STROKE);
-                        paint.setStrokeWidth(10 - ring);
-                        paint.setColor(0xB366BB6A);
-                        float r = 34 + ring * 30 + p * 40;
-                        c.drawArc(new RectF(x - r, y - 60 - r * 0.7f, x + r, y - 60 + r * 0.7f),
-                                (t / 4 + ring * 70) % 360, 240, false, paint);
+                        paint.setStrokeWidth(8 - ring * 2);
+                        paint.setColor(0xAA29B6F6);
+                        float r = 46 + ring * 36 + p * 56;
+                        c.drawArc(new RectF(x - r, y + 58 - r * 0.32f, x + r, y + 58 + r * 0.32f),
+                                0, 360, false, paint);
                     }
                     paint.setStyle(Paint.Style.FILL);
-                    break;
-                case -3: // Sembuh: tanda + hijau naik
-                    for (int i = 0; i < 6; i++) {
-                        float bx = x - 70 + i * 28;
-                        float by = y + 40 - p * 150 - (i % 2) * 24;
-                        textCenter(c, "+", bx, by, 42, 0xFF66BB6A, true);
+                    for (int i = 0; i < 14; i++) {
+                        float dx = x + ((i * 61) % 220) - 110;
+                        float dy = y - 130 + ((i * 47) % 160) + p * 90;
+                        drawGlyph(c, dx, dy, 10 + (i % 3) * 3, 1, 0xCC4FC3F7);
                     }
                     break;
+                }
+                case 2: { // Petir: sambaran bercabang + kilat
+                    circle(c, x, y - 70, 90 + p * 60, 0x33FFEB3B);
+                    for (int i = 0; i < 3; i++) {
+                        float bx = x - 60 + i * 60;
+                        poly(c, 0x66FFEB3B, bx - 14, y - 262, bx + 16, y - 262, bx - 30, y + 44, bx + 6, y + 44);
+                        poly(c, 0xE6FFEB3B, bx, y - 260, bx - 26, y - 130, bx + 8, y - 130,
+                                bx - 20, y + 42, bx + 42, y - 110, bx + 6, y - 110);
+                        poly(c, 0xFFFFFFFF, bx - 2, y - 240, bx - 16, y - 132, bx + 2, y - 132,
+                                bx - 10, y + 10, bx + 24, y - 108, bx + 2, y - 108);
+                        line(c, bx - 8, y - 150, bx - 52, y - 104, 0xCCFFEB3B, 5);
+                        line(c, bx + 4, y - 84, bx + 48, y - 48, 0xCCFFEB3B, 5);
+                    }
+                    for (int i = 0; i < 10; i++)
+                        textCenter(c, "✦", x - 100 + (i * 43) % 200, y - 40 + (i * 37) % 130,
+                                24, 0xFFFFF59D, true);
+                    break;
+                }
+                case 3: { // Tanah: batu bersudut, retakan, debu
+                    for (int i = 0; i < 9; i++) {
+                        float bx = x + ((i * 53) % 200) - 100;
+                        float by = y + 96 - p * (130 + (i % 3) * 56);
+                        float r = 15 + (i % 3) * 8;
+                        poly(c, i % 2 == 0 ? 0xFF8D6E63 : 0xFF6D4C41,
+                                bx - r, by + r * 0.6f, bx - r * 0.4f, by - r, bx + r * 0.7f, by - r * 0.7f,
+                                bx + r, by + r * 0.5f, bx, by + r);
+                        poly(c, 0xFFA1887F, bx - r * 0.4f, by - r, bx + r * 0.7f, by - r * 0.7f, bx, by);
+                    }
+                    for (int i = 0; i < 5; i++)
+                        line(c, x, y + 108, x + (i - 2) * 62, y + 128 + Math.abs(i - 2) * 8,
+                                0xFF4E342E, 5);
+                    for (int i = 0; i < 6; i++)
+                        oval(c, x - 90 + i * 36, y + 104 - p * 26, 26, 12, 0x55BCAAA4);
+                    break;
+                }
+                case 4: { // Angin: pusaran + daun beterbangan
+                    for (int ring = 0; ring < 4; ring++) {
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(11 - ring * 2);
+                        paint.setStrokeCap(Paint.Cap.ROUND);
+                        paint.setColor(ring % 2 == 0 ? 0xB366BB6A : 0x99A5D6A7);
+                        float r = 36 + ring * 32 + p * 44;
+                        c.drawArc(new RectF(x - r, y - 56 - r * 0.72f, x + r, y - 56 + r * 0.72f),
+                                (t / 4 + ring * 70) % 360, 235, false, paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                    for (int i = 0; i < 12; i++) {
+                        double a = t / 190.0 + i * 0.85;
+                        float r = 52 + (i % 4) * 30 + p * 30;
+                        drawGlyph(c, x + (float) Math.cos(a) * r,
+                                y - 56 + (float) Math.sin(a) * r * 0.72f,
+                                11 + (i % 3) * 3, 4, i % 2 == 0 ? 0xFF66BB6A : 0xFFA5D6A7);
+                    }
+                    break;
+                }
+                case -3: { // Sembuh: tanda + dan daun naik
+                    circle(c, x, y - 30, 70 + p * 40, 0x2266BB6A);
+                    for (int i = 0; i < 7; i++) {
+                        float bx = x - 78 + i * 26;
+                        float by = y + 46 - p * 160 - (i % 2) * 26;
+                        textCenter(c, "+", bx, by, 44, 0xFF66BB6A, true);
+                        if (i % 2 == 0) drawGlyph(c, bx + 16, by - 26, 11, 4, 0xFFA5D6A7);
+                    }
+                    break;
+                }
                 case -4: // Perisai
                     drawShieldBubble(c, x, y + 20, t);
                     break;
-                default: // Fisik: garis tebas
-                    line(c, x - 80, y - 110 + p * 60, x + 80, y - 30 + p * 60, 0xFFFFFFFF, 10);
-                    line(c, x - 70, y - 70 + p * 60, x + 70, y + 10 + p * 60, 0xFFFFD54F, 6);
+                default: { // Fisik: tebasan berlapis + bintang benturan
+                    line(c, x - 92, y - 118 + p * 66, x + 92, y - 26 + p * 66, 0x88FFFFFF, 16);
+                    line(c, x - 84, y - 112 + p * 66, x + 84, y - 32 + p * 66, 0xFFFFFFFF, 8);
+                    line(c, x - 76, y - 66 + p * 66, x + 76, y + 14 + p * 66, 0xFFFFD54F, 6);
+                    for (int i = 0; i < 6; i++) {
+                        double a = i * Math.PI / 3 + p * 2;
+                        textCenter(c, "✦", x + (float) Math.cos(a) * (44 + p * 56),
+                                y - 50 + (float) Math.sin(a) * (36 + p * 44), 26, 0xFFFFD54F, true);
+                    }
+                }
             }
         }
     }

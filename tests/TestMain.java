@@ -459,6 +459,64 @@ public class TestMain {
                 && !UpdaterCore.isAllowedHost("contoh.com"));
         check("Format ukuran Indonesia", UpdaterCore.formatBytes(38 * 1024).equals("38 KB"));
 
+        System.out.println("== Aset grafis orisinal v1.2.0 (Art) ==");
+        boolean elOk = true;
+        java.util.Set<Integer> accents = new java.util.HashSet<>();
+        for (int e = 0; e < 5; e++) {
+            accents.add(Art.accent(e));
+            elOk &= Art.safeElement(e) == e
+                    && Art.light(e) != Art.accent(e) && Art.dark(e) != Art.accent(e)
+                    && Art.outfitTrim(e) == Art.accent(e);
+        }
+        check("5 elemen punya warna aksen berbeda", elOk && accents.size() == 5);
+        check("Elemen tidak sah jatuh ke umum",
+                Art.safeElement(-1) == -1 && Art.safeElement(99) == -1
+                        && Art.accent(99) == Art.GENERAL_ACCENT
+                        && Art.light(-7) == Art.GENERAL_LIGHT
+                        && Art.dark(42) == Art.GENERAL_DARK);
+        boolean skillOk = true;
+        java.util.Set<Integer> generalKinds = new java.util.HashSet<>();
+        for (GameData.Skill sk : GameData.SKILLS) {
+            int kind = Art.skillIconKind(sk.id);
+            int tier = Art.skillTier(sk.id);
+            skillOk &= tier >= 0 && tier <= 3;
+            if (sk.element >= 0) skillOk &= kind == sk.element && tier == sk.id % 4;
+            else { skillOk &= kind >= 5 && kind <= 16; generalKinds.add(kind); }
+        }
+        check("Ikon 32 jurus: elemen+tier benar, umum berbeda-beda",
+                skillOk && generalKinds.size() == 12);
+        check("Jurus tidak dikenal aman", Art.skillIconKind(999) == 5 && Art.skillTier(-3) == 0);
+        boolean petOk = true;
+        for (int i = 0; i < GameData.PETS.length; i++)
+            petOk &= Art.petBelly(i) != Art.petAccent(i);
+        check("6 hewan punya warna pendamping", petOk
+                && Art.petBelly(99) == 0xFFFFF3E0 && Art.petAccent(-1) == 0xFF6D4C41);
+        boolean bOk = true;
+        java.util.Set<Integer> roofs = new java.util.HashSet<>();
+        for (int i = 0; i < 10; i++) {
+            roofs.add(Art.buildingRoof(i));
+            bOk &= Art.buildingWall(i) != Art.buildingRoof(i)
+                    && Art.buildingTrim(i) != Art.buildingRoof(i);
+        }
+        check("10 bangunan: atap berbeda, indeks melingkar aman", bOk && roofs.size() == 10
+                && Art.buildingRoof(10) == Art.buildingRoof(0)
+                && Art.buildingRoof(-1) == Art.buildingRoof(9));
+        check("Campur warna ujung & tengah", Art.blend(0xFF000000, 0xFFFFFFFF, 0f) == 0xFF000000
+                && Art.blend(0xFF000000, 0xFFFFFFFF, 1f) == 0xFFFFFFFF
+                && Art.blend(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080
+                && Art.blend(0xFF102030, 0xFF405060, 7f) == 0xFF405060);
+        int base = 0xFF804020;
+        check("Shade terang/gelap menjaga alfa",
+                (Art.shade(base, 0.5f) >>> 24) == 0xFF && (Art.shade(base, -0.5f) >>> 24) == 0xFF
+                        && ((Art.shade(base, 0.5f) >> 16) & 0xFF) > 0x80
+                        && ((Art.shade(base, -0.5f) >> 16) & 0xFF) < 0x80
+                        && Art.shade(base, 0f) == base);
+        check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
+                && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
+                && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
+        check("Versi updater 1.2.0/code 4", UpdaterCore.CURRENT_VERSION_CODE == 4
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("1.2.0"));
+
         System.out.println();
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);

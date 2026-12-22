@@ -1,24 +1,24 @@
 {
-  "versionCode": 3,
-  "versionName": "1.1.0",
-  "notes": "Klan offline di Markas: gabung klan berisi anggota AI, tugas berhadiah, peringkat antar klan, diskon toko dan bonus emas misi. Chat saat PvP WiFi: frasa cepat dan pesan bebas antar dua HP di jaringan lokal.",
-  "apkSha256": "f6fa7cf00b4d3aeedf7965e71d83c3743fcd52aa9be24cef7be2b4a5775be46e",
-  "apkSize": 201537,
+  "versionCode": 4,
+  "versionName": "1.2.0",
+  "notes": "Aset grafis orisinal baru: karakter chibi bersyal elemen dengan pose serang/kena, hewan per jenis yang berbeda, bangunan desa beratap genteng berpapan lambang, latar berlapis, ikon jurus berlambang khas, efek jurus per elemen, panel perkamen, dan ikon launcher baru. Gameplay, save, klan, dan chat PvP tidak berubah.",
+  "apkSha256": "1f7ac8eb9deb9a1504dce5a226b45997b43057a461a0fc176b2cfbd127415d79",
+  "apkSize": 238401,
   "patches": [
     {
-      "fromVersionCode": 2,
+      "fromVersionCode": 3,
       "files": [
-        "patch-2-ke-3.gz.b64"
+        "patch-3-ke-4.gz.b64"
       ],
-      "sha256": "cbf3d78fe1a2b87385abe898e18e01431de5788e7fd98f0c451cb0aedf6b9cd6",
-      "downloadBytes": 88804
+      "sha256": "79acb1a2ad82eb578a106ced21371fbad123d7f41e57a0101f8f98671272f568",
+      "downloadBytes": 123564
     }
   ],
   "full": {
     "files": [
       "NinjaDesa.apk.gz.b64"
     ],
-    "sha256": "d630956dd911463fa92b23ed2d1ef576ee49daee69c973afa6bf139386a36d27",
-    "downloadBytes": 134560
+    "sha256": "30a4c7418a8c776b90dc068ac336805febb2344ac96bc0d006b84eba716908d8",
+    "downloadBytes": 167228
   }
 }
