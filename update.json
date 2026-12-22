@@ -1,55 +1,17 @@
 {
-  "versionCode": 10,
-  "versionName": "2.4.0",
-  "notes": "Tampilan baru aset gambar raster detail: latar desa & pertarungan 2560px, bangunan unik, karakter berlapis, ikon 512px. APK sekitar 20 MB.",
-  "apkSha256": "9b07e622902540a071861179354d0941fb0dbb51c1ab7a1ab178954200bfc7d5",
-  "apkSize": 20906872,
+  "versionCode": 11,
+  "versionName": "2.4.1",
+  "notes": "Perbaikan tampilan desa: tulisan tidak keluar objek, tanpa tombol Sembuh/Tas kiri, gerigi Pengaturan kanan bawah, pil event pendek kiri atas, HP & CP otomatis pulih penuh setelah pertempuran.",
+  "apkSha256": "689875a2e1611f029b91a6be200574aa8c99fe9c99cf6d4962c44d1510281616",
+  "apkSize": 20910968,
   "patches": [
     {
-      "fromVersionCode": 9,
+      "fromVersionCode": 10,
       "files": [
-        "patch-9-ke-10.gz.b64.000",
-        "patch-9-ke-10.gz.b64.001",
-        "patch-9-ke-10.gz.b64.002",
-        "patch-9-ke-10.gz.b64.003",
-        "patch-9-ke-10.gz.b64.004",
-        "patch-9-ke-10.gz.b64.005",
-        "patch-9-ke-10.gz.b64.006",
-        "patch-9-ke-10.gz.b64.007",
-        "patch-9-ke-10.gz.b64.008",
-        "patch-9-ke-10.gz.b64.009",
-        "patch-9-ke-10.gz.b64.010",
-        "patch-9-ke-10.gz.b64.011",
-        "patch-9-ke-10.gz.b64.012",
-        "patch-9-ke-10.gz.b64.013",
-        "patch-9-ke-10.gz.b64.014",
-        "patch-9-ke-10.gz.b64.015",
-        "patch-9-ke-10.gz.b64.016",
-        "patch-9-ke-10.gz.b64.017",
-        "patch-9-ke-10.gz.b64.018",
-        "patch-9-ke-10.gz.b64.019",
-        "patch-9-ke-10.gz.b64.020",
-        "patch-9-ke-10.gz.b64.021",
-        "patch-9-ke-10.gz.b64.022",
-        "patch-9-ke-10.gz.b64.023",
-        "patch-9-ke-10.gz.b64.024",
-        "patch-9-ke-10.gz.b64.025",
-        "patch-9-ke-10.gz.b64.026",
-        "patch-9-ke-10.gz.b64.027",
-        "patch-9-ke-10.gz.b64.028",
-        "patch-9-ke-10.gz.b64.029",
-        "patch-9-ke-10.gz.b64.030",
-        "patch-9-ke-10.gz.b64.031",
-        "patch-9-ke-10.gz.b64.032",
-        "patch-9-ke-10.gz.b64.033",
-        "patch-9-ke-10.gz.b64.034",
-        "patch-9-ke-10.gz.b64.035",
-        "patch-9-ke-10.gz.b64.036",
-        "patch-9-ke-10.gz.b64.037",
-        "patch-9-ke-10.gz.b64.038"
+        "patch-10-ke-11.gz.b64"
       ],
-      "sha256": "c80009120ef1fdc7bb299924e582a61f7933fe528f180897cc461205cd804073",
-      "downloadBytes": 26964204
+      "sha256": "a772b7c0c214f7b96e16f6ca04c57f347124bba189fc5036b3bf2073952e6481",
+      "downloadBytes": 176656
     }
   ],
   "full": {
@@ -94,7 +56,7 @@
       "NinjaDesa.apk.gz.b64.037",
       "NinjaDesa.apk.gz.b64.038"
     ],
-    "sha256": "0b196b80b38859110f37103860395b284965a76ea7bb440bfcb7721faba75449",
-    "downloadBytes": 27077268
+    "sha256": "a10630cddeae8e16263f01c39287dd2e3ff4bac66c1799a2ce93ef9105e49a46",
+    "downloadBytes": 27079568
   }
 }
