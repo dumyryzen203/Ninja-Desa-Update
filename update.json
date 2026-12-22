@@ -1,0 +1,24 @@
+{
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "notes": "Pembaruan di dalam aplikasi: patch delta hemat kuota dari repo GitHub publik, tanpa token.",
+  "apkSha256": "9cadea2dcbb97813379edff5545a1db2545f72bbe79958fb649976dae3e9c7e4",
+  "apkSize": 185153,
+  "patches": [
+    {
+      "fromVersionCode": 1,
+      "files": [
+        "patch-1-ke-2.gz.b64"
+      ],
+      "sha256": "3043d49822d8830ed9a7619cd82be4a1189e08a90912a4681d178d6f0a6ad753",
+      "downloadBytes": 115972
+    }
+  ],
+  "full": {
+    "files": [
+      "NinjaDesa.apk.gz.b64"
+    ],
+    "sha256": "c13cb7ec99666674ef95a85175f427968bc89518f5f1298107812da95024cd82",
+    "downloadBytes": 122352
+  }
+}

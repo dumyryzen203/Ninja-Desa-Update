@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="id.animasiid.ninjadesa"
+    android:versionCode="2"
+    android:versionName="1.0.1">
+
+    <!-- Izin jaringan untuk PvP WiFi lokal (socket ke HP teman di jaringan sama)
+         dan memeriksa/mengunduh pembaruan dari repo GitHub publik
+         dumyryzen203/Ninja-Desa-Update saat pengguna menekan Periksa Pembaruan
+         (cek otomatis maks 1x/hari). Game tetap full offline untuk bermain. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Memasang APK hasil pembaruan yang sudah diverifikasi hash+tanda tangan. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <application
+        android:label="Ninja Desa"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:supportsRtl="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- APK pembaruan untuk pemasang Android; hanya lewat izin URI. -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="id.animasiid.ninjadesa.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

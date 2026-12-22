@@ -1,0 +1,207 @@
+package id.animasiid.ninjadesa;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Data statis game: elemen, jurus, item, misi, hewan. Tanpa dependensi Android. */
+public final class GameData {
+    private GameData() {}
+
+    public static final String[] ELEMENTS = {"Api", "Air", "Petir", "Tanah", "Angin"};
+    public static final int[] ELEMENT_COLORS = {0xFFE65100, 0xFF1565C0, 0xFFF9A825, 0xFF6D4C41, 0xFF2E7D32};
+    // Api kuat atas Angin, Angin atas Petir, Petir atas Tanah, Tanah atas Air, Air atas Api.
+    private static final int[] STRONG_AGAINST = {4, 0, 3, 1, 2};
+
+    public static double elementMultiplier(int atkElement, int defElement) {
+        if (atkElement < 0 || defElement < 0 || atkElement > 4 || defElement > 4) return 1.0;
+        if (STRONG_AGAINST[atkElement] == defElement) return 1.35;
+        if (STRONG_AGAINST[defElement] == atkElement) return 0.75;
+        return 1.0;
+    }
+
+    public static final int SKILL_DAMAGE = 0, SKILL_HEAL = 1, SKILL_SHIELD = 2,
+            SKILL_STATUS = 3, SKILL_SUMMON = 4, SKILL_PASSIVE = 5;
+
+    public static final class Skill {
+        public final int id, element, type, power, cpCost, cooldown, unlockLevel, statusKind;
+        public final String name, desc;
+        Skill(int id, String name, int element, int type, int power, int cp, int cd,
+              int unlock, int statusKind, String desc) {
+            this.id = id; this.name = name; this.element = element; this.type = type;
+            this.power = power; this.cpCost = cp; this.cooldown = cd;
+            this.unlockLevel = unlock; this.statusKind = statusKind; this.desc = desc;
+        }
+    }
+
+    // statusKind: 0 none, 1 burn, 2 poison, 3 stun
+    public static final List<Skill> SKILLS = new ArrayList<>();
+    static {
+        String[][] elNames = {
+            {"Semburan Bara", "Lingkaran Api", "Hujan Meteor Kecil", "Naga Bara Desa"},
+            {"Pisau Air", "Duri Es Sungai", "Gelombang Pasang", "Naga Air Danau"},
+            {"Sengatan Kilat", "Rantai Petir", "Badai Halilintar", "Garuda Petir"},
+            {"Pukulan Batu", "Dinding Tanah", "Gempa Kecil", "Raksasa Batu"},
+            {"Pusaran Daun", "Tornado Hijau", "Ribuan Pisau Angin", "Elang Badai"},
+        };
+        String[] elDesc = {
+            "Serangan api yang dapat membakar lawan.",
+            "Serangan air/es yang dapat membekukan gerak lawan.",
+            "Serangan petir cepat yang dapat melumpuhkan lawan.",
+            "Serangan tanah berat dengan perisai batu.",
+            "Serangan angin berputar yang sulit dihindari.",
+        };
+        int id = 0;
+        for (int e = 0; e < 5; e++) {
+            for (int t = 0; t < 4; t++) {
+                int power = new int[]{34, 52, 78, 120}[t];
+                int cp = new int[]{12, 22, 38, 60}[t];
+                int cd = new int[]{0, 2, 3, 5}[t];
+                int unlock = new int[]{1, 5, 12, 22}[t];
+                int status = (t == 1) ? (e == 0 ? 1 : (e == 1 || e == 2 ? 3 : 0)) : 0;
+                int type = (t == 3) ? SKILL_SUMMON : SKILL_DAMAGE;
+                if (e == 3 && t == 1) type = SKILL_SHIELD;
+                SKILLS.add(new Skill(id++, elNames[e][t], e, type, power, cp, cd, unlock, status,
+                        elDesc[e] + " Kekuatan dasar " + power + "."));
+            }
+        }
+        // Jurus umum (20..25)
+        SKILLS.add(new Skill(20, "Lempar Kunai", -1, SKILL_DAMAGE, 26, 6, 0, 1, 0, "Lemparan kunai cepat dan murah chakra."));
+        SKILLS.add(new Skill(21, "Racun Hutan", -1, SKILL_STATUS, 18, 16, 3, 4, 2, "Meracuni lawan; HP lawan berkurang tiap giliran."));
+        SKILLS.add(new Skill(22, "Klon Bayangan", -1, SKILL_SHIELD, 45, 24, 4, 8, 0, "Klon menyerap sebagian serangan lawan."));
+        SKILLS.add(new Skill(23, "Napas Pemulihan", -1, SKILL_HEAL, 55, 26, 4, 6, 0, "Memulihkan HP sendiri."));
+        SKILLS.add(new Skill(24, "Pukulan Beruntun", -1, SKILL_DAMAGE, 64, 30, 3, 14, 0, "Rangkaian pukulan taijutsu jarak dekat."));
+        SKILLS.add(new Skill(25, "Segel Peledak", -1, SKILL_DAMAGE, 92, 44, 5, 18, 0, "Ledakan segel besar, tanpa darah, hanya membuat lawan pusing."));
+        // Pasif & mode alam (26..29)
+        SKILLS.add(new Skill(26, "Langkah Ringan", -1, SKILL_PASSIVE, 8, 0, 0, 3, 0, "Pasif: peluang menghindar bertambah."));
+        SKILLS.add(new Skill(27, "Tubuh Baja", -1, SKILL_PASSIVE, 10, 0, 0, 7, 0, "Pasif: pertahanan bertambah."));
+        SKILLS.add(new Skill(28, "Mode Alam Desa", -1, SKILL_HEAL, 90, 55, 6, 25, 0, "Memulihkan HP dan chakra sekaligus."));
+        SKILLS.add(new Skill(29, "Aura Penjaga", -1, SKILL_SHIELD, 90, 48, 6, 28, 0, "Aura besar yang melindungi dari serangan. Butuh 50 Energi Alam."));
+        SKILLS.add(new Skill(30, "Penghalang Gulungan", -1, SKILL_SHIELD, 70, 34, 5, 10, 0, "Penghalang kertas gulungan yang menahan serangan lawan."));
+        SKILLS.add(new Skill(31, "Fokus Alam", -1, SKILL_PASSIVE, 10, 0, 0, 9, 0, "Talent pasif: Energi Alam terisi lebih cepat tiap giliran."));
+    }
+
+    public static Skill skill(int id) {
+        for (Skill s : SKILLS) if (s.id == id) return s;
+        return null;
+    }
+
+    public static final String[] SLOTS = {"Senjata", "Pakaian", "Ikat Kepala", "Sarung Tangan", "Sepatu", "Jimat"};
+
+    public static final class Item {
+        public final int id, slot, atk, def, hp, price, tokenPrice, heal, chakra;
+        public final String name, desc;
+        Item(int id, String name, int slot, int atk, int def, int hp, int price, int tokenPrice,
+             int heal, int chakra, String desc) {
+            this.id = id; this.name = name; this.slot = slot; this.atk = atk; this.def = def;
+            this.hp = hp; this.price = price; this.tokenPrice = tokenPrice;
+            this.heal = heal; this.chakra = chakra; this.desc = desc;
+        }
+        public boolean consumable() { return slot < 0; }
+    }
+
+    public static final List<Item> ITEMS = new ArrayList<>();
+    static {
+        ITEMS.add(new Item(0, "Ramuan HP Kecil", -1, 0, 0, 0, 60, 0, 90, 0, "Memulihkan 90 HP."));
+        ITEMS.add(new Item(1, "Ramuan HP Besar", -1, 0, 0, 0, 160, 0, 240, 0, "Memulihkan 240 HP."));
+        ITEMS.add(new Item(2, "Pil Chakra", -1, 0, 0, 0, 70, 0, 0, 70, "Memulihkan 70 chakra."));
+        ITEMS.add(new Item(3, "Bekal Desa", -1, 0, 0, 0, 0, 4, 160, 80, "Memulihkan 160 HP dan 80 chakra."));
+        String[][] gear = {
+            {"Kunai Latihan", "Katana Bambu", "Pedang Sungai", "Pedang Penjaga Desa"},
+            {"Pakaian Latihan", "Rompi Hijau", "Jubah Festival", "Jubah Kepala Desa"},
+            {"Ikat Kain", "Ikat Kepala Biru", "Ikat Kepala Merah", "Ikat Kepala Emas"},
+            {"Sarung Tangan Kain", "Sarung Tangan Kulit", "Sarung Tangan Baja", "Sarung Tangan Petir"},
+            {"Sandal Kayu", "Sepatu Lari", "Sepatu Senyap", "Sepatu Angin"},
+            {"Jimat Daun", "Jimat Sungai", "Jimat Gunung", "Jimat Lima Elemen"},
+        };
+        int id = 10;
+        for (int slot = 0; slot < 6; slot++) {
+            for (int tier = 0; tier < 4; tier++) {
+                int atk = slot == 0 ? 4 + tier * 7 : (slot == 3 ? tier * 2 : tier);
+                int def = slot == 1 ? 3 + tier * 5 : (slot == 4 ? tier * 2 : tier);
+                int hp = slot == 2 || slot == 5 ? tier * 25 : tier * 8;
+                int price = 150 + tier * tier * 260 + tier * 200;
+                int token = tier == 3 ? 25 : 0;
+                ITEMS.add(new Item(id++, gear[slot][tier], slot, atk, def, hp, price, token, 0, 0,
+                        SLOTS[slot] + " tingkat " + (tier + 1) + ". Serang +" + atk + ", Tahan +" + def + ", HP +" + hp + "."));
+            }
+        }
+    }
+
+    public static Item item(int id) {
+        for (Item i : ITEMS) if (i.id == id) return i;
+        return null;
+    }
+
+    public static final class Pet {
+        public final int id, atkBonus, hpBonus, power, color, kind;
+        public final String name, desc;
+        Pet(int id, String name, int atk, int hp, int power, int color, int kind, String desc) {
+            this.id = id; this.name = name; this.atkBonus = atk; this.hpBonus = hp;
+            this.power = power; this.color = color; this.kind = kind; this.desc = desc;
+        }
+    }
+
+    // kind: 0 kucing, 1 burung, 2 katak, 3 rubah, 4 kura, 5 naga kecil
+    public static final Pet[] PETS = {
+        new Pet(0, "Kucing Bara", 3, 20, 10, 0xFFFF8A65, 0, "Kucing oranye lincah dari dapur desa."),
+        new Pet(1, "Burung Sungai", 4, 15, 12, 0xFF4FC3F7, 1, "Burung biru yang suka berputar di atas arena."),
+        new Pet(2, "Katak Daun", 3, 45, 9, 0xFF81C784, 2, "Katak hijau pembawa keberuntungan."),
+        new Pet(3, "Rubah Senja", 7, 30, 16, 0xFFFF7043, 3, "Rubah cepat dengan ekor berapi kecil."),
+        new Pet(4, "Kura Gunung", 2, 90, 8, 0xFFA1887F, 4, "Kura kuat, cangkangnya seperti perisai."),
+        new Pet(5, "Naga Kecil Awan", 10, 60, 22, 0xFFBA68C8, 5, "Naga kecil penjaga gerbang desa."),
+    };
+
+    public static final class Mission {
+        public final int id, level, enemyElement, petId;
+        public final String name, area, enemy, desc;
+        public final boolean boss;
+        Mission(int id, String name, String area, String enemy, int level, int enemyElement,
+                boolean boss, int petId, String desc) {
+            this.id = id; this.name = name; this.area = area; this.enemy = enemy;
+            this.level = level; this.enemyElement = enemyElement; this.boss = boss;
+            this.petId = petId; this.desc = desc;
+        }
+        public int xpReward() { return 40 + level * 22 + (boss ? 120 : 0); }
+        public int goldReward() { return 50 + level * 16 + (boss ? 180 : 0); }
+        public int tokenReward() { return boss ? 6 : (id % 4 == 3 ? 2 : 0); }
+    }
+
+    public static final List<Mission> MISSIONS = new ArrayList<>();
+    static {
+        String[] areas = {"Akademi Desa", "Hutan Bambu", "Sungai Jernih", "Gua Batu",
+                "Pasar Malam", "Gunung Kabut", "Danau Cermin", "Gerbang Terakhir"};
+        String[][] foes = {
+            {"Boneka Latihan", "Siswa Jahil", "Penjaga Gerbang", "Guru Bayangan", "Kepala Latihan"},
+            {"Serigala Bambu", "Pencuri Buah", "Ninja Ranting", "Beruang Madu", "Raja Hutan Kecil"},
+            {"Kepiting Sungai", "Ninja Arus", "Ular Air", "Penjaga Jembatan", "Ratu Arus"},
+            {"Kelelawar Gua", "Golem Kecil", "Ninja Batu", "Penambang Gelap", "Raksasa Gua"},
+            {"Copet Pasar", "Ninja Lentera", "Penjual Palsu", "Pengawal Gelap", "Bos Pasar Malam"},
+            {"Elang Kabut", "Ninja Puncak", "Kambing Gunung", "Penjaga Kuil", "Pertapa Kabut"},
+            {"Ikan Koi Raksasa", "Ninja Cermin", "Bayangan Danau", "Penjaga Dermaga", "Naga Danau Kecil"},
+            {"Penjaga Gerbang", "Ninja Lima Warna", "Klon Penjaga", "Komandan Bayangan", "Penjaga Terakhir"},
+        };
+        String[] tasks = {"Latihan dasar", "Jaga jalan desa", "Antar gulungan penting", "Usir pengganggu", "Ujian daerah"};
+        int id = 0;
+        for (int a = 0; a < 8; a++) {
+            for (int s = 0; s < 5; s++) {
+                int level = 1 + a * 5 + s;
+                boolean boss = s == 4;
+                int pet = (s == 2 && a < 6) ? a : -1;
+                MISSIONS.add(new Mission(id, tasks[s] + " " + (a + 1) + "-" + (s + 1), areas[a],
+                        foes[a][s], level, (a + s) % 5, boss, pet,
+                        "Kalahkan " + foes[a][s] + " di " + areas[a] + "." +
+                        (pet >= 0 ? " Hewan " + PETS[pet].name + " bisa ditangkap di misi ini." : "")));
+                id++;
+            }
+        }
+    }
+
+    public static final String[] ARENA_RANKS = {
+        "Pemula", "Siswa", "Penjaga", "Pemburu", "Ahli", "Master", "Legenda Desa"
+    };
+
+    public static String arenaRank(int points) {
+        int idx = Math.min(ARENA_RANKS.length - 1, Math.max(0, points / 100));
+        return ARENA_RANKS[idx];
+    }
+}

@@ -1,0 +1,6 @@
+# Jangan pernah unggah keystore / hasil build
+*.keystore
+*.apk
+*.idsig
+build/
+__pycache__/

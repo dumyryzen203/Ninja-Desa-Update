@@ -1,0 +1,173 @@
+package id.animasiid.ninjadesa;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Serialisasi save teks dengan checksum. Save rusak/terpotong ditolak dengan aman. */
+public final class SaveCodec {
+    private SaveCodec() {}
+    public static final String HEADER = "NINJADESA-SAVE-1";
+
+    public static String encode(Profile p) {
+        StringBuilder b = new StringBuilder();
+        b.append(HEADER).append('\n');
+        put(b, "name", p.name);
+        put(b, "gender", p.gender); put(b, "hair", p.hairColor);
+        put(b, "outfit", p.outfitColor); put(b, "headband", p.headbandColor);
+        put(b, "element", p.element); put(b, "level", p.level); put(b, "xp", p.xp);
+        put(b, "gold", p.gold); put(b, "token", p.token);
+        put(b, "hp", p.hp); put(b, "cp", p.cp);
+        put(b, "arena", p.arenaPoints); put(b, "pvpW", p.pvpWins); put(b, "pvpL", p.pvpLosses);
+        put(b, "missions", p.missionsDone);
+        put(b, "pet", p.petId); put(b, "petLevel", p.petLevel); put(b, "petsOwned", p.petsOwned); put(b, "petXp", p.petXp);
+        put(b, "forgeW", p.forgeWeapon); put(b, "forgeA", p.forgeArmor);
+        put(b, "created", p.createdAt);
+        StringBuilder eq = new StringBuilder();
+        for (int i = 0; i < 6; i++) { if (i > 0) eq.append(','); eq.append(p.equipped[i]); }
+        put(b, "equipped", eq.toString());
+        put(b, "skills", encodeMap(p.skills));
+        put(b, "inventory", encodeMap(p.inventory));
+        String body = b.toString();
+        return body + "checksum=" + checksum(body) + "\n";
+    }
+
+    private static void put(StringBuilder b, String k, Object v) {
+        b.append(k).append('=').append(v).append('\n');
+    }
+
+    private static String encodeMap(Map<Integer, Integer> m) {
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<Integer, Integer> e : m.entrySet()) {
+            if (b.length() > 0) b.append(',');
+            b.append(e.getKey()).append(':').append(e.getValue());
+        }
+        return b.toString();
+    }
+
+    public static String checksum(String body) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(body.getBytes(StandardCharsets.UTF_8));
+            StringBuilder h = new StringBuilder();
+            for (int i = 0; i < 8; i++) h.append(String.format("%02x", d[i] & 0xff));
+            return h.toString();
+        } catch (Exception e) {
+            return "0";
+        }
+    }
+
+    /** @throws IllegalArgumentException bila format/checksum/nilai tidak sah. */
+    public static Profile decode(String text) {
+        if (text == null || text.length() > 200_000) throw new IllegalArgumentException("Save kosong/terlalu besar");
+        int cut = text.lastIndexOf("checksum=");
+        if (cut < 0) throw new IllegalArgumentException("Checksum tidak ada");
+        String body = text.substring(0, cut);
+        String sum = text.substring(cut + 9).trim().split("\\s")[0];
+        if (!checksum(body).equals(sum)) throw new IllegalArgumentException("Checksum tidak cocok");
+        String[] lines = body.split("\n");
+        if (lines.length < 2 || !HEADER.equals(lines[0].trim()))
+            throw new IllegalArgumentException("Kepala save tidak dikenal");
+        Map<String, String> kv = new HashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            int eq = lines[i].indexOf('=');
+            if (eq > 0) kv.put(lines[i].substring(0, eq).trim(), lines[i].substring(eq + 1).trim());
+        }
+        Profile p = new Profile();
+        p.name = Profile.sanitizeName(req(kv, "name"));
+        p.gender = range(num(kv, "gender"), 0, 1);
+        p.hairColor = num(kv, "hair"); p.outfitColor = num(kv, "outfit"); p.headbandColor = num(kv, "headband");
+        p.element = range(num(kv, "element"), 0, 4);
+        p.level = range(num(kv, "level"), 1, 50);
+        p.xp = range(num(kv, "xp"), 0, 1_000_000);
+        p.gold = range(num(kv, "gold"), 0, 100_000_000);
+        p.token = range(num(kv, "token"), 0, 10_000_000);
+        p.hp = num(kv, "hp"); p.cp = num(kv, "cp");
+        p.arenaPoints = range(num(kv, "arena"), 0, 1_000_000);
+        p.pvpWins = range(num(kv, "pvpW"), 0, 1_000_000);
+        p.pvpLosses = range(num(kv, "pvpL"), 0, 1_000_000);
+        p.missionsDone = numL(kv, "missions") & ((1L << 40) - 1);
+        p.petId = range(num(kv, "pet"), -1, 5);
+        p.petLevel = range(num(kv, "petLevel"), 1, 50);
+        p.petsOwned = kv.containsKey("petsOwned") ? range(num(kv, "petsOwned"), 0, 63) : (p.petId >= 0 ? (1 << p.petId) : 0);
+        p.petXp = kv.containsKey("petXp") ? range(num(kv, "petXp"), 0, 1000000) : 0;
+        p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 10) : 0;
+        p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 10) : 0;
+        p.createdAt = numL(kv, "created");
+        String[] eq = req(kv, "equipped").split(",");
+        if (eq.length != 6) throw new IllegalArgumentException("Perlengkapan rusak");
+        for (int i = 0; i < 6; i++) {
+            int id = parse(eq[i]);
+            GameData.Item it = GameData.item(id);
+            p.equipped[i] = (it != null && it.slot == i) ? id : -1;
+        }
+        decodeMap(req(kv, "skills"), p.skills, 0, 31, 1, 5);
+        decodeMap(req(kv, "inventory"), p.inventory, 0, 99, 1, 9999);
+        if (p.skills.isEmpty()) p.skills.put(p.element * 4, 1);
+        p.clampVitals();
+        if (p.hp <= 0) p.hp = 1;
+        return p;
+    }
+
+    private static String req(Map<String, String> kv, String k) {
+        String v = kv.get(k);
+        if (v == null) throw new IllegalArgumentException("Kolom hilang: " + k);
+        return v;
+    }
+    private static int parse(String s) {
+        try { return Integer.parseInt(s.trim()); }
+        catch (Exception e) { throw new IllegalArgumentException("Angka rusak: " + s); }
+    }
+    private static int num(Map<String, String> kv, String k) { return parse(req(kv, k)); }
+    private static long numL(Map<String, String> kv, String k) {
+        try { return Long.parseLong(req(kv, k).trim()); }
+        catch (Exception e) { throw new IllegalArgumentException("Angka rusak: " + k); }
+    }
+    private static int range(int v, int lo, int hi) {
+        if (v < lo || v > hi) throw new IllegalArgumentException("Nilai di luar batas: " + v);
+        return v;
+    }
+    private static void decodeMap(String s, Map<Integer, Integer> out, int kLo, int kHi, int vLo, int vHi) {
+        if (s.isEmpty()) return;
+        for (String part : s.split(",")) {
+            String[] kv = part.split(":");
+            if (kv.length != 2) throw new IllegalArgumentException("Peta rusak");
+            int k = range(parse(kv[0]), kLo, kHi);
+            int v = range(parse(kv[1]), vLo, vHi);
+            out.put(k, v);
+        }
+    }
+
+    /** Gabungan cadangan semua slot + pengaturan. */
+    public static String encodeBackup(Profile[] slots, String settingsLine) {
+        StringBuilder b = new StringBuilder("NINJADESA-BACKUP-1\n");
+        b.append("settings=").append(settingsLine == null ? "" : settingsLine.replace('\n', ' ')).append('\n');
+        for (int i = 0; i < slots.length; i++) {
+            b.append("SLOT ").append(i).append('\n');
+            if (slots[i] != null) b.append(encode(slots[i]));
+            b.append("ENDSLOT\n");
+        }
+        return b.toString();
+    }
+
+    public static Profile[] decodeBackup(String text, String[] settingsOut) {
+        if (text == null || text.length() > 1_000_000 || !text.startsWith("NINJADESA-BACKUP-1"))
+            throw new IllegalArgumentException("Berkas cadangan tidak dikenal");
+        Profile[] out = new Profile[3];
+        for (String line : text.split("\n")) {
+            if (line.startsWith("settings=") && settingsOut != null && settingsOut.length > 0)
+                settingsOut[0] = line.substring(9);
+        }
+        for (int i = 0; i < 3; i++) {
+            String start = "SLOT " + i + "\n";
+            int a = text.indexOf(start);
+            if (a < 0) continue;
+            int b = text.indexOf("ENDSLOT", a);
+            if (b < 0) throw new IllegalArgumentException("Cadangan terpotong");
+            String chunk = text.substring(a + start.length(), b).trim();
+            if (!chunk.isEmpty()) out[i] = decode(chunk + "\n");
+        }
+        return out;
+    }
+}

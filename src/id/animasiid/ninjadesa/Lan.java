@@ -1,0 +1,839 @@
+package id.animasiid.ninjadesa;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * PvP WiFi LAN 1v1. Host otoritatif: tamu hanya mengirim aksi,
+ * host memvalidasi dan menyiarkan state hasil. Murni java.net agar
+ * bisa diuji loopback di desktop.
+ */
+public final class Lan {
+    private Lan() {}
+    public static final int TCP_PORT = 47474;
+    public static final int UDP_PORT = 47475;
+    public static final int MAX_LINE = 8192;
+    public static volatile long TURN_MS = 30_000;
+    public static volatile long RECONNECT_MS = 30_000;
+
+    // ---------- Snapshot petarung ----------
+    public static String encodeFighter(Battle.Fighter f) {
+        StringBuilder b = new StringBuilder();
+        b.append(enc(f.name)).append(';').append(f.level).append(';').append(f.element).append(';')
+         .append(f.gender).append(';').append(f.hairColor).append(';').append(f.outfitColor).append(';')
+         .append(f.headbandColor).append(';').append(f.maxHp).append(';').append(f.maxCp).append(';')
+         .append(f.hp).append(';').append(f.cp).append(';').append(f.atk).append(';').append(f.def)
+         .append(';').append(f.dodge).append(';').append(f.petId).append(';').append(f.petLevel).append(';');
+        b.append(encodeMap(f.skillLevels)).append(';').append(encodeMap(f.items));
+        return b.toString();
+    }
+
+    public static Battle.Fighter decodeFighter(String s) {
+        if (s == null || s.length() > 4000) throw new IllegalArgumentException("Snapshot terlalu besar");
+        String[] p = s.split(";", -1);
+        if (p.length != 18) throw new IllegalArgumentException("Snapshot rusak");
+        Battle.Fighter f = new Battle.Fighter();
+        f.name = Profile.sanitizeName(dec(p[0]));
+        f.level = range(parse(p[1]), 1, 50);
+        f.element = range(parse(p[2]), 0, 4);
+        f.gender = range(parse(p[3]), 0, 1);
+        f.hairColor = parse(p[4]); f.outfitColor = parse(p[5]); f.headbandColor = parse(p[6]);
+        f.maxHp = range(parse(p[7]), 50, 20000);
+        f.maxCp = range(parse(p[8]), 30, 10000);
+        f.hp = range(parse(p[9]), 1, f.maxHp);
+        f.cp = range(parse(p[10]), 0, f.maxCp);
+        f.atk = range(parse(p[11]), 1, 2000);
+        f.def = range(parse(p[12]), 0, 2000);
+        f.dodge = range(parse(p[13]), 0, 60);
+        f.petId = range(parse(p[14]), -1, 5);
+        f.petLevel = range(parse(p[15]), 1, 50);
+        decodeMap(p[16], f.skillLevels, 0, 31, 1, 5);
+        decodeMap(p[17], f.items, 0, 99, 0, 999);
+        if (f.skillLevels.isEmpty()) throw new IllegalArgumentException("Tidak ada jurus");
+        return f;
+    }
+
+    private static String encodeMap(Map<Integer, Integer> m) {
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<Integer, Integer> e : m.entrySet()) {
+            if (b.length() > 0) b.append(',');
+            b.append(e.getKey()).append(':').append(e.getValue());
+        }
+        return b.toString();
+    }
+    private static void decodeMap(String s, Map<Integer, Integer> out, int kLo, int kHi, int vLo, int vHi) {
+        if (s == null || s.isEmpty()) return;
+        if (s.length() > 2000) throw new IllegalArgumentException("Peta terlalu besar");
+        for (String part : s.split(",")) {
+            String[] kv = part.split(":");
+            if (kv.length != 2) throw new IllegalArgumentException("Peta rusak");
+            out.put(range(parse(kv[0]), kLo, kHi), range(parse(kv[1]), vLo, vHi));
+        }
+    }
+    private static int parse(String s) {
+        try { return Integer.parseInt(s.trim()); }
+        catch (Exception e) { throw new IllegalArgumentException("Angka rusak"); }
+    }
+    private static int range(int v, int lo, int hi) {
+        if (v < lo || v > hi) throw new IllegalArgumentException("Nilai di luar batas");
+        return v;
+    }
+    static String enc(String s) {
+        try { return URLEncoder.encode(s == null ? "" : s, "UTF-8"); }
+        catch (Exception e) { return ""; }
+    }
+    static String dec(String s) {
+        try { return URLDecoder.decode(s == null ? "" : s, "UTF-8"); }
+        catch (Exception e) { return ""; }
+    }
+
+    // ---------- State pertarungan ----------
+    public static final class State {
+        public int turn, winner, round, eventKind, damage, actor;
+        public long remainMs;
+        public String log = "";
+        public final int[] hp = new int[2], cp = new int[2], shield = new int[2];
+        public final int[] burn = new int[2], poison = new int[2], stun = new int[2];
+        public final boolean[] dodging = new boolean[2];
+        public final int[] nature = new int[2];
+        public final List<Map<Integer, Integer>> cooldowns = new ArrayList<>();
+        public final List<Map<Integer, Integer>> items = new ArrayList<>();
+        State() { cooldowns.add(new HashMap<>()); cooldowns.add(new HashMap<>()); items.add(new HashMap<>()); items.add(new HashMap<>()); }
+    }
+
+    static String encodeState(Battle b, long remainMs) {
+        StringBuilder s = new StringBuilder();
+        s.append(b.turn).append(';').append(b.winner).append(';').append(b.round).append(';')
+         .append(b.lastEventKind).append(';').append(b.lastDamage).append(';').append(b.lastActor)
+         .append(';').append(Math.max(0, remainMs)).append(';').append(enc(b.lastLog));
+        for (int i = 0; i < 2; i++) {
+            Battle.Fighter f = b.f[i];
+            s.append('|').append(f.hp).append(',').append(f.cp).append(',').append(f.shield).append(',')
+             .append(f.burnTurns).append(',').append(f.poisonTurns).append(',').append(f.stunTurns)
+             .append(',').append(f.dodging ? 1 : 0).append(',').append(encodeMap(f.cooldowns).replace(',', '/'))
+             .append(',').append(encodeMap(f.items).replace(',', '/')).append(',').append(f.nature);
+        }
+        return s.toString();
+    }
+
+    public static State decodeState(String s) {
+        if (s == null || s.length() > MAX_LINE) throw new IllegalArgumentException("State terlalu besar");
+        String[] parts = s.split("\\|", -1);
+        if (parts.length != 3) throw new IllegalArgumentException("State rusak");
+        String[] h = parts[0].split(";", -1);
+        if (h.length != 8) throw new IllegalArgumentException("State rusak");
+        State st = new State();
+        st.turn = range(parse(h[0]), 0, 1);
+        st.winner = range(parse(h[1]), -1, 2);
+        st.round = range(parse(h[2]), 1, 10000);
+        st.eventKind = range(parse(h[3]), -4, 4);
+        st.damage = range(parse(h[4]), 0, 100000);
+        st.actor = range(parse(h[5]), -1, 1);
+        st.remainMs = Math.max(0, Math.min(120000, Long.parseLong(h[6].trim())));
+        st.log = dec(h[7]);
+        if (st.log.length() > 500) st.log = st.log.substring(0, 500);
+        for (int i = 0; i < 2; i++) {
+            String[] p = parts[1 + i].split(",", -1);
+            if (p.length != 10) throw new IllegalArgumentException("State petarung rusak");
+            st.hp[i] = range(parse(p[0]), 0, 20000);
+            st.cp[i] = range(parse(p[1]), 0, 10000);
+            st.shield[i] = range(parse(p[2]), 0, 20000);
+            st.burn[i] = range(parse(p[3]), 0, 20);
+            st.poison[i] = range(parse(p[4]), 0, 20);
+            st.stun[i] = range(parse(p[5]), 0, 20);
+            st.dodging[i] = parse(p[6]) != 0;
+            decodeMap(p[7].replace('/', ','), st.cooldowns.get(i), 0, 31, 0, 20);
+            decodeMap(p[8].replace('/', ','), st.items.get(i), 0, 99, 0, 999);
+            st.nature[i] = range(parse(p[9]), 0, 100);
+        }
+        return st;
+    }
+
+    public static void applyStateTo(Battle.Fighter[] fighters, State st) {
+        for (int i = 0; i < 2; i++) {
+            Battle.Fighter f = fighters[i];
+            f.hp = Math.min(f.maxHp, st.hp[i]);
+            f.cp = Math.min(f.maxCp, st.cp[i]);
+            f.shield = st.shield[i];
+            f.burnTurns = st.burn[i]; f.poisonTurns = st.poison[i]; f.stunTurns = st.stun[i];
+            f.dodging = st.dodging[i];
+            f.nature = st.nature[i];
+            f.cooldowns.clear(); f.cooldowns.putAll(st.cooldowns.get(i));
+            f.items.clear(); f.items.putAll(st.items.get(i));
+        }
+    }
+
+    // ---------- Penemuan ruangan (UDP) ----------
+    public static final class Room {
+        public final String ip, hostName;
+        public final int port;
+        Room(String ip, String hostName, int port) { this.ip = ip; this.hostName = hostName; this.port = port; }
+    }
+
+    /** Penjawab discovery di sisi host. Tutup dengan close(). */
+    public static final class DiscoveryResponder implements Runnable {
+        private final String hostName;
+        private final int tcpPort, udpPort;
+        private volatile boolean running = true;
+        private DatagramSocket socket;
+        public DiscoveryResponder(String hostName, int tcpPort, int udpPort) {
+            this.hostName = hostName; this.tcpPort = tcpPort; this.udpPort = udpPort;
+        }
+        public void run() {
+            try {
+                socket = new DatagramSocket(udpPort);
+                socket.setBroadcast(true);
+                byte[] buf = new byte[256];
+                while (running) {
+                    DatagramPacket in = new DatagramPacket(buf, buf.length);
+                    socket.receive(in);
+                    String msg = new String(in.getData(), 0, in.getLength(), StandardCharsets.UTF_8);
+                    if (!"NDQ1".equals(msg.trim())) continue;
+                    String reply = "NDR1|" + enc(hostName) + "|" + tcpPort;
+                    byte[] out = reply.getBytes(StandardCharsets.UTF_8);
+                    socket.send(new DatagramPacket(out, out.length, in.getAddress(), in.getPort()));
+                }
+            } catch (Exception ignored) {
+                // Port sibuk / ditutup: discovery mati, IP manual tetap bisa.
+            }
+        }
+        public void close() {
+            running = false;
+            if (socket != null) socket.close();
+        }
+    }
+
+    /** Cari ruangan: broadcast + (opsional) alamat langsung untuk uji loopback. */
+    public static List<Room> discover(int udpPort, int waitMs, String directIp) {
+        Map<String, Room> found = new HashMap<>();
+        DatagramSocket socket = null;
+        try {
+            socket = new DatagramSocket();
+            socket.setBroadcast(true);
+            socket.setSoTimeout(300);
+            byte[] q = "NDQ1".getBytes(StandardCharsets.UTF_8);
+            try {
+                socket.send(new DatagramPacket(q, q.length,
+                        InetAddress.getByName("255.255.255.255"), udpPort));
+            } catch (Exception ignored) {}
+            if (directIp != null) {
+                try {
+                    socket.send(new DatagramPacket(q, q.length,
+                            InetAddress.getByName(directIp), udpPort));
+                } catch (Exception ignored) {}
+            }
+            long end = System.currentTimeMillis() + waitMs;
+            byte[] buf = new byte[512];
+            while (System.currentTimeMillis() < end) {
+                try {
+                    DatagramPacket in = new DatagramPacket(buf, buf.length);
+                    socket.receive(in);
+                    String msg = new String(in.getData(), 0, in.getLength(), StandardCharsets.UTF_8);
+                    String[] p = msg.split("\\|", -1);
+                    if (p.length == 3 && "NDR1".equals(p[0])) {
+                        int port = parse(p[2]);
+                        if (port > 0 && port < 65536) {
+                            String ip = in.getAddress().getHostAddress();
+                            found.put(ip + ":" + port, new Room(ip, Profile.sanitizeName(dec(p[1])), port));
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (socket != null) socket.close();
+        }
+        return new ArrayList<>(found.values());
+    }
+
+    // ---------- Sesi PvP ----------
+    public interface Callback {
+        void onStatus(String msg);
+        void onLobby(String guestName, boolean hostReady, boolean guestReady);
+        void onBattleStart(int myIndex, Battle.Fighter me, Battle.Fighter foe);
+        void onState(State state);
+        void onError(String msg);
+        void onDisconnected(String msg, boolean iWinByDisconnect);
+        void onRematchRequest();
+    }
+
+    public static final class Session {
+        private final Callback cb;
+        private final boolean host;
+        private final Profile myProfile;
+        private final String code;
+        private final int port;
+        private volatile boolean closed = false;
+        private ServerSocket server;
+        private Socket socket;
+        private Runnable transportCloser;
+        private BufferedReader in;
+        private BufferedWriter out;
+        private final Object writeLock = new Object();
+        private final Object battleLock = new Object();
+
+        private Battle battle;
+        private Battle.Fighter myFighter, foeFighter;
+        private boolean myReady = false, foeReady = false;
+        private String foeName = "";
+        private String token = "";
+        private String hostIp = "";
+        private volatile long turnDeadline = 0;
+        private volatile long guestGoneSince = 0;
+        private boolean rematchMine = false, rematchFoe = false;
+        private boolean resultReported = false;
+        private DiscoveryResponder responder;
+        private Thread timerThread;
+
+        private Session(Callback cb, boolean host, Profile profile, String code, int port) {
+            this.cb = cb; this.host = host; this.myProfile = profile; this.code = code; this.port = port;
+        }
+
+        public static Session host(Callback cb, Profile profile, String code, int port) {
+            Session s = new Session(cb, true, profile, code, port);
+            s.token = UUID.randomUUID().toString();
+            Thread t = new Thread(s::hostLoop, "nd-host");
+            t.setDaemon(true); t.start();
+            s.startTimer();
+            return s;
+        }
+
+        public static Session guest(Callback cb, Profile profile, String ip, int port, String code) {
+            Session s = new Session(cb, false, profile, code, port);
+            s.hostIp = ip;
+            Thread t = new Thread(s::guestConnect, "nd-guest");
+            t.setDaemon(true); t.start();
+            return s;
+        }
+
+        public boolean isHost() { return host; }
+        public String foeName() { return foeName; }
+
+        private void status(String m) { try { cb.onStatus(m); } catch (Exception ignored) {} }
+        private void error(String m) { try { cb.onError(m); } catch (Exception ignored) {} }
+
+        private void send(String line) {
+            synchronized (writeLock) {
+                if (out == null || closed) return;
+                try {
+                    out.write(line);
+                    out.write('\n');
+                    out.flush();
+                } catch (IOException ignored) {}
+            }
+        }
+
+        private String readLimited() throws IOException {
+            StringBuilder b = new StringBuilder();
+            int c;
+            while ((c = in.read()) != -1) {
+                if (c == '\n') return b.toString().trim();
+                if (c != '\r') {
+                    b.append((char) c);
+                    if (b.length() > MAX_LINE) throw new IOException("Pesan terlalu besar");
+                }
+            }
+            return b.length() == 0 ? null : b.toString().trim();
+        }
+
+        private void attach(Socket s) throws IOException {
+            socket = s;
+            s.setTcpNoDelay(true);
+            attachStreams(s.getInputStream(), s.getOutputStream(), () -> {
+                try { s.close(); } catch (Exception ignored) {}
+            });
+        }
+
+        private void attachStreams(InputStream input, OutputStream output, Runnable closer) {
+            transportCloser = closer;
+            in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+            out = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
+        }
+
+        /**
+         * Sesi host/tamu di atas aliran pipa dalam satu proses.
+         * Dipakai uji desktop di lingkungan yang memblokir socket;
+         * protokol dan logika otoritatifnya sama persis dengan jalur socket.
+         */
+        static Session hostOverStreams(Callback cb, Profile profile, String code,
+                                       InputStream input, OutputStream output, Runnable closer) {
+            Session s = new Session(cb, true, profile, code, TCP_PORT);
+            s.token = UUID.randomUUID().toString();
+            s.attachStreams(input, output, closer);
+            s.startTimer();
+            Thread t = new Thread(() -> {
+                try {
+                    String first = s.readLimited();
+                    if (first == null) return;
+                    String[] p = first.split("\\|", 4);
+                    if (!"HELLO".equals(p[0]) || p.length < 3 || !code.equals(p[1])) {
+                        s.send("ERROR|" + enc("Kode ruangan salah."));
+                        return;
+                    }
+                    Battle.Fighter guestFighter = decodeFighter(p[2]);
+                    synchronized (s.battleLock) {
+                        s.foeFighter = guestFighter;
+                        s.foeName = guestFighter.name;
+                        s.send("WELCOME|" + s.token + "|" + enc(profile.name));
+                        s.lobbyUpdate();
+                    }
+                    s.readGuestLoop();
+                } catch (Exception e) {
+                    s.send("ERROR|" + enc("Data karakter tidak sah."));
+                }
+            }, "nd-host-pipe");
+            t.setDaemon(true); t.start();
+            return s;
+        }
+
+        static Session guestOverStreams(Callback cb, Profile profile, String code,
+                                        InputStream input, OutputStream output, Runnable closer) {
+            Session s = new Session(cb, false, profile, code, TCP_PORT);
+            s.attachStreams(input, output, closer);
+            Battle.Fighter me = Battle.fromProfile(profile, true);
+            s.send("HELLO|" + code + "|" + encodeFighter(me));
+            Thread t = new Thread(s::readHostLoop, "nd-guest-pipe");
+            t.setDaemon(true); t.start();
+            return s;
+        }
+
+        // ----- Host -----
+        private void hostLoop() {
+            try {
+                server = new ServerSocket(port);
+                responder = new DiscoveryResponder(myProfile.name, port, UDP_PORT);
+                Thread rt = new Thread(responder, "nd-discovery");
+                rt.setDaemon(true); rt.start();
+                status("Ruangan dibuat. Kode: " + code + ". Menunggu lawan…");
+                while (!closed) {
+                    Socket s = server.accept();
+                    Thread t = new Thread(() -> handleGuestSocket(s), "nd-guest-conn");
+                    t.setDaemon(true); t.start();
+                }
+            } catch (Exception e) {
+                if (!closed) error("Tidak bisa membuat ruangan: " + e.getMessage());
+            }
+        }
+
+        private void handleGuestSocket(Socket s) {
+            BufferedReader rin = null;
+            try {
+                s.setSoTimeout(15000);
+                rin = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+                String first = readLimitedFrom(rin);
+                if (first == null) { s.close(); return; }
+                String[] p = first.split("\\|", 4);
+                if ("REJOIN".equals(p[0]) && p.length >= 2) {
+                    synchronized (battleLock) {
+                        if (battle != null && !battle.finished() && token.equals(p[1])) {
+                            attach(s);
+                            s.setSoTimeout(0);
+                            guestGoneSince = 0;
+                            turnDeadline = System.currentTimeMillis() + TURN_MS;
+                            send("START|1|" + encodeFighter(battle.f[1]) + "|" + encodeFighter(battle.f[0]));
+                            broadcastState();
+                            status(foeName + " tersambung kembali.");
+                            readGuestLoop();
+                            return;
+                        }
+                    }
+                    writeRaw(s, "ERROR|Sesi tidak ditemukan.");
+                    s.close();
+                    return;
+                }
+                if (!"HELLO".equals(p[0]) || p.length < 3) {
+                    writeRaw(s, "ERROR|Pesan tidak dikenal.");
+                    s.close();
+                    return;
+                }
+                if (!code.equals(p[1])) {
+                    writeRaw(s, "ERROR|Kode ruangan salah.");
+                    s.close();
+                    return;
+                }
+                Battle.Fighter guestFighter;
+                try {
+                    guestFighter = decodeFighter(p[2]);
+                } catch (Exception e) {
+                    writeRaw(s, "ERROR|Data karakter tidak sah.");
+                    s.close();
+                    return;
+                }
+                synchronized (battleLock) {
+                    if (foeFighter != null && battle == null) {
+                        writeRaw(s, "ERROR|Ruangan sudah penuh.");
+                        s.close();
+                        return;
+                    }
+                    foeFighter = guestFighter;
+                    foeName = guestFighter.name;
+                    foeReady = false;
+                    attach(s);
+                    s.setSoTimeout(0);
+                    send("WELCOME|" + token + "|" + enc(myProfile.name));
+                    status(foeName + " masuk ruangan.");
+                    lobbyUpdate();
+                }
+                readGuestLoop();
+            } catch (Exception e) {
+                try { s.close(); } catch (Exception ignored) {}
+            }
+        }
+
+        private String readLimitedFrom(BufferedReader r) throws IOException {
+            StringBuilder b = new StringBuilder();
+            int c;
+            while ((c = r.read()) != -1) {
+                if (c == '\n') return b.toString().trim();
+                if (c != '\r') {
+                    b.append((char) c);
+                    if (b.length() > MAX_LINE) throw new IOException("Pesan terlalu besar");
+                }
+            }
+            return b.length() == 0 ? null : b.toString().trim();
+        }
+
+        private void writeRaw(Socket s, String line) {
+            try {
+                BufferedWriter w = new BufferedWriter(
+                        new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
+                w.write(line); w.write('\n'); w.flush();
+            } catch (Exception ignored) {}
+        }
+
+        private void lobbyUpdate() {
+            send("LOBBY|" + (myReady ? 1 : 0) + "|" + (foeReady ? 1 : 0));
+            try { cb.onLobby(foeName, myReady, foeReady); } catch (Exception ignored) {}
+        }
+
+        private void readGuestLoop() {
+            try {
+                String line;
+                while (!closed && (line = readLimited()) != null) {
+                    handleGuestMessage(line);
+                }
+            } catch (Exception ignored) {
+            }
+            onGuestGone();
+        }
+
+        private void onGuestGone() {
+            if (closed) return;
+            synchronized (battleLock) {
+                if (battle != null && !battle.finished()) {
+                    guestGoneSince = System.currentTimeMillis();
+                    status("Koneksi lawan terputus. Menunggu sambung lagi 30 detik…");
+                    return; // timer akan memutuskan
+                }
+                if (battle == null) {
+                    foeFighter = null; foeName = ""; foeReady = false;
+                    status("Lawan keluar. Menunggu lawan lain… Kode: " + code);
+                    try { cb.onLobby("", myReady, false); } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        private void handleGuestMessage(String line) {
+            if (line.length() > MAX_LINE) return;
+            String[] p = line.split("\\|", 3);
+            try {
+                switch (p[0]) {
+                    case "READY":
+                        synchronized (battleLock) {
+                            foeReady = true;
+                            lobbyUpdate();
+                            maybeStartBattle();
+                        }
+                        break;
+                    case "ACTION": {
+                        Battle.Action a = p.length > 1 ? Battle.Action.decode(p[1]) : null;
+                        synchronized (battleLock) {
+                            if (battle == null) { send("ERROR|Pertarungan belum mulai."); break; }
+                            String err = battle.apply(1, a);
+                            if (err != null) send("ERROR|" + enc(err));
+                            else afterAction();
+                        }
+                        break;
+                    }
+                    case "REMATCH":
+                        synchronized (battleLock) {
+                            rematchFoe = true;
+                            try { cb.onRematchRequest(); } catch (Exception ignored) {}
+                            maybeRematch();
+                        }
+                        break;
+                    case "BYE":
+                        throw new IOException("Lawan keluar");
+                    case "PING":
+                        send("PONG");
+                        break;
+                    default:
+                        send("ERROR|Pesan tidak dikenal.");
+                }
+            } catch (Exception e) {
+                send("ERROR|Pesan tidak sah.");
+            }
+        }
+
+        private void maybeStartBattle() {
+            if (!host || battle != null || !myReady || !foeReady || foeFighter == null) return;
+            myFighter = Battle.fromProfile(myProfile, true);
+            Battle.Fighter guest = foeFighter;
+            guest.hp = guest.maxHp; guest.cp = guest.maxCp;
+            battle = new Battle(myFighter, guest, System.nanoTime(), false);
+            battle.lastLog = "Duel dimulai! " + myFighter.name + " melawan " + guest.name + ".";
+            resultReported = false;
+            rematchMine = rematchFoe = false;
+            turnDeadline = System.currentTimeMillis() + TURN_MS;
+            send("START|1|" + encodeFighter(guest) + "|" + encodeFighter(myFighter));
+            try { cb.onBattleStart(0, myFighter, guest); } catch (Exception ignored) {}
+            broadcastState();
+        }
+
+        private void maybeRematch() {
+            if (!host || battle == null || !battle.finished() || !rematchMine || !rematchFoe) return;
+            Battle.Fighter a = battle.f[0], b = battle.f[1];
+            for (Battle.Fighter f : new Battle.Fighter[]{a, b}) {
+                f.hp = f.maxHp; f.cp = f.maxCp; f.shield = 0;
+                f.burnTurns = f.poisonTurns = f.stunTurns = 0; f.dodging = false;
+                f.cooldowns.clear();
+            }
+            battle = new Battle(a, b, System.nanoTime(), false);
+            battle.turn = 1; // tamu mulai duluan pada tanding ulang
+            battle.lastLog = "Tanding ulang dimulai!";
+            resultReported = false;
+            rematchMine = rematchFoe = false;
+            turnDeadline = System.currentTimeMillis() + TURN_MS;
+            send("START|1|" + encodeFighter(b) + "|" + encodeFighter(a));
+            try { cb.onBattleStart(0, a, b); } catch (Exception ignored) {}
+            broadcastState();
+        }
+
+        private void afterAction() {
+            turnDeadline = System.currentTimeMillis() + TURN_MS;
+            broadcastState();
+        }
+
+        private void broadcastState() {
+            if (battle == null) return;
+            long remain = Math.max(0, turnDeadline - System.currentTimeMillis());
+            String payload = encodeState(battle, remain);
+            send("STATE|" + payload);
+            try { cb.onState(decodeState(payload)); } catch (Exception ignored) {}
+        }
+
+        private void startTimer() {
+            timerThread = new Thread(() -> {
+                while (!closed) {
+                    try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+                    synchronized (battleLock) {
+                        if (battle == null || battle.finished()) continue;
+                        long now = System.currentTimeMillis();
+                        if (guestGoneSince > 0 && now - guestGoneSince > RECONNECT_MS) {
+                            battle.winner = 0;
+                            battle.lastLog = foeName + " tidak tersambung kembali. " +
+                                    myProfile.name + " menang.";
+                            guestGoneSince = 0;
+                            try { cb.onState(decodeState(encodeState(battle, 0))); }
+                            catch (Exception ignored) {}
+                            try { cb.onDisconnected("Lawan tidak tersambung kembali.", true); }
+                            catch (Exception ignored) {}
+                            continue;
+                        }
+                        if (guestGoneSince == 0 && turnDeadline > 0 && now > turnDeadline) {
+                            int idx = battle.turn;
+                            String err = battle.apply(idx, new Battle.Action(Battle.ACT_CHARGE, -1));
+                            if (err == null) {
+                                battle.lastLog = "Waktu habis! " + battle.f[idx].name +
+                                        " otomatis mengisi chakra.";
+                                afterAction();
+                            } else {
+                                turnDeadline = now + TURN_MS;
+                            }
+                        }
+                    }
+                }
+            }, "nd-timer");
+            timerThread.setDaemon(true);
+            timerThread.start();
+        }
+
+        // ----- Guest -----
+        private void guestConnect() {
+            try {
+                Socket s = new Socket();
+                s.connect(new java.net.InetSocketAddress(hostIp, port), 8000);
+                attach(s);
+                Battle.Fighter me = Battle.fromProfile(myProfile, true);
+                send("HELLO|" + code + "|" + encodeFighter(me));
+                status("Menghubungi ruangan…");
+                readHostLoop();
+            } catch (Exception e) {
+                if (!closed) error("Tidak bisa terhubung ke " + hostIp + ": " + e.getMessage());
+            }
+        }
+
+        private void readHostLoop() {
+            boolean battleActive = false;
+            try {
+                String line;
+                while (!closed && (line = readLimited()) != null) {
+                    String[] p = line.split("\\|", 4);
+                    try {
+                        switch (p[0]) {
+                            case "WELCOME":
+                                token = p.length > 1 ? p[1] : "";
+                                foeName = p.length > 2 ? dec(p[2]) : "";
+                                status("Masuk ruangan " + foeName + ". Tekan Siap.");
+                                break;
+                            case "LOBBY": {
+                                boolean hr = p.length > 1 && "1".equals(p[1]);
+                                boolean gr = p.length > 2 && "1".equals(p[2]);
+                                try { cb.onLobby(foeName, hr, gr); } catch (Exception ignored) {}
+                                break;
+                            }
+                            case "START": {
+                                Battle.Fighter me = decodeFighter(p[2]);
+                                Battle.Fighter foe = decodeFighter(p[3]);
+                                myFighter = me; foeFighter = foe;
+                                battleActive = true;
+                                resultReported = false;
+                                rematchMine = rematchFoe = false;
+                                try { cb.onBattleStart(1, me, foe); } catch (Exception ignored) {}
+                                break;
+                            }
+                            case "STATE": {
+                                State st = decodeState(line.substring(6));
+                                if (st.winner != -1) battleActive = false;
+                                try { cb.onState(st); } catch (Exception ignored) {}
+                                break;
+                            }
+                            case "ERROR":
+                                error(p.length > 1 ? dec(p[1]) : "Kesalahan ruangan.");
+                                if (!battleActive && token.isEmpty()) return;
+                                break;
+                            case "REMATCH_REQ":
+                                try { cb.onRematchRequest(); } catch (Exception ignored) {}
+                                break;
+                            case "PONG":
+                                break;
+                            case "BYE":
+                                throw new IOException("Ruangan ditutup");
+                            default:
+                                break;
+                        }
+                    } catch (Exception e) {
+                        error("Pesan ruangan tidak sah, diabaikan.");
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            if (closed) return;
+            if (battleActive && !token.isEmpty()) {
+                reconnectLoop();
+            } else {
+                try { cb.onDisconnected("Koneksi ke ruangan terputus.", false); }
+                catch (Exception ignored) {}
+            }
+        }
+
+        private void reconnectLoop() {
+            status("Koneksi terputus. Mencoba sambung lagi…");
+            long end = System.currentTimeMillis() + RECONNECT_MS;
+            while (!closed && System.currentTimeMillis() < end) {
+                try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+                try {
+                    Socket s = new Socket();
+                    s.connect(new java.net.InetSocketAddress(hostIp, port), 3000);
+                    attach(s);
+                    send("REJOIN|" + token);
+                    status("Tersambung kembali!");
+                    readHostLoop();
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
+            if (!closed) {
+                try { cb.onDisconnected("Gagal tersambung kembali dalam 30 detik.", false); }
+                catch (Exception ignored) {}
+            }
+        }
+
+        // ----- Aksi dari UI -----
+        public void setReady() {
+            myReady = true;
+            if (host) {
+                synchronized (battleLock) {
+                    lobbyUpdate();
+                    maybeStartBattle();
+                }
+            } else {
+                send("READY");
+            }
+        }
+
+        /** @return pesan kesalahan bila aksi ditolak lokal (host), null bila terkirim/diterapkan. */
+        public String submitAction(Battle.Action a) {
+            if (host) {
+                synchronized (battleLock) {
+                    if (battle == null) return "Pertarungan belum mulai.";
+                    String err = battle.apply(0, a);
+                    if (err != null) return err;
+                    afterAction();
+                    return null;
+                }
+            } else {
+                send("ACTION|" + a.encode());
+                return null;
+            }
+        }
+
+        public void requestRematch() {
+            rematchMine = true;
+            if (host) {
+                send("REMATCH_REQ");
+                synchronized (battleLock) { maybeRematch(); }
+            } else {
+                send("REMATCH");
+            }
+        }
+
+        /** Untuk uji: putuskan socket tanpa menutup sesi (simulasi WiFi putus). */
+        void simulateDropForTest() {
+            try { if (transportCloser != null) transportCloser.run(); } catch (Exception ignored) {}
+            try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+        }
+
+        public void close() {
+            if (closed) return;
+            closed = true;
+            try { send("BYE"); } catch (Exception ignored) {}
+            if (responder != null) responder.close();
+            try { if (transportCloser != null) transportCloser.run(); } catch (Exception ignored) {}
+            try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+            try { if (server != null) server.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    public static final List<String> KNOWN_TYPES = new CopyOnWriteArrayList<>(
+            java.util.Arrays.asList("HELLO", "REJOIN", "READY", "ACTION", "REMATCH", "BYE", "PING"));
+}
