@@ -41,6 +41,14 @@ public final class SaveCodec {
         put(b, "equipped", eq.toString());
         put(b, "skills", encodeMap(p.skills));
         put(b, "inventory", encodeMap(p.inventory));
+        // Atur Jurus Pertarungan v2.3.0: 6 slot, -1 kosong. Selalu ditulis
+        // (termasuk semua kosong) agar pilihan pengguna tidak ditimpa migrasi.
+        StringBuilder lo = new StringBuilder();
+        for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
+            if (i > 0) lo.append(',');
+            lo.append(p.loadout[i]);
+        }
+        put(b, "loadout", lo.toString());
         String body = b.toString();
         return body + "checksum=" + checksum(body) + "\n";
     }
@@ -172,6 +180,20 @@ public final class SaveCodec {
         }
         p.rankRuleVersion = 2;
         if (p.skills.isEmpty()) p.skills.put(p.element * 4, 1);
+        // Loadout v2.3.0. Save lama tanpa kolom ini: isi otomatis 6 jurus
+        // dimiliki terkuat agar tidak ada yang kehilangan akses bertarung.
+        // Save baru dihormati apa adanya (termasuk slot kosong pilihan
+        // pengguna), hanya dibersihkan dari dobel/tak dimiliki/pasif.
+        if (kv.containsKey("loadout")) {
+            String[] parts = kv.get("loadout").split(",", -1);
+            for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
+                int id = i < parts.length ? parse(parts[i]) : -1;
+                p.loadout[i] = range(id, -1, 45);
+            }
+            p.sanitizeLoadout();
+        } else {
+            p.autoFillLoadout();
+        }
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;
         return p;

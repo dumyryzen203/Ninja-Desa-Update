@@ -127,6 +127,51 @@ public final class Lan {
         }
     }
 
+    /**
+     * Loadout Atur Jurus v2.3.0 dikirim sebagai pesan LOADOUT terpisah
+     * ("LOADOUT|id/id/..."), bukan mengubah format ekstensi lama, agar
+     * lawan v2.2.0 tetap bisa membaca ekstensi event dan chat. Host
+     * mengumumkan dukungan dengan mengirim LOADOUT lebih dulu; tamu
+     * hanya membalas LOADOUT bila host mendukung, jadi host lama tidak
+     * pernah menerima pesan tak dikenal.
+     */
+    public static String encodeLoadout(Battle.Fighter f) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
+            if (i > 0) b.append('/');
+            b.append(f.loadout[i]);
+        }
+        return b.toString();
+    }
+
+    /**
+     * Terapkan loadout lawan dengan validasi host: hanya jurus yang
+     * benar-benar dimiliki lawan, bukan pasif, tanpa dobel. Entri tidak
+     * sah dikosongkan. @return false bila format rusak total.
+     */
+    public static boolean applyLoadout(Battle.Fighter f, String text) {
+        if (f == null || text == null || text.isEmpty() || text.length() > 200) return false;
+        String[] parts = text.split("/", -1);
+        if (parts.length != Profile.LOADOUT_SLOTS) return false;
+        int[] values = new int[Profile.LOADOUT_SLOTS];
+        try {
+            for (int i = 0; i < parts.length; i++) values[i] = range(parse(parts[i]), -1, 45);
+        } catch (Exception e) {
+            return false;
+        }
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < values.length; i++) {
+            int id = values[i];
+            GameData.Skill s = GameData.skill(id);
+            boolean ok = id >= 0 && s != null
+                    && s.type != GameData.SKILL_PASSIVE
+                    && f.skillLevel(id) > 0 && seen.add(id);
+            f.loadout[i] = ok ? id : -1;
+        }
+        f.loadoutRestricted = true;
+        return true;
+    }
+
     public static Battle.Fighter decodeFighter(String s) {
         if (s == null || s.length() > 4000) throw new IllegalArgumentException("Snapshot terlalu besar");
         String[] p = s.split(";", -1);
@@ -477,6 +522,8 @@ public final class Lan {
         private boolean rematchMine = false, rematchFoe = false;
         private volatile boolean peerChat = false; // lawan mendukung chat (versi >= 1.1.0)
         private volatile boolean peerEvent = false; // lawan mendukung jurus event v2.2.0
+        private volatile boolean peerLoadout = false; // lawan mendukung Atur Jurus v2.3.0
+        private volatile String peerLoadoutText = "";
         private volatile String peerExt = "";
         private volatile String localExt = "";
         private volatile long lastMyChatAt = 0, lastGuestChatAt = 0;
@@ -509,9 +556,14 @@ public final class Lan {
         public String foeName() { return foeName; }
 
         private String localExtension() {
-            if (localExt == null || localExt.isEmpty())
-                localExt = encodeFighterExt(Battle.fromProfile(myProfile, true));
+            // Selalu hitung ulang: pengguna bisa mengubah Atur Jurus /
+            // perlengkapan di lobi sebelum menekan Siap.
+            localExt = encodeFighterExt(Battle.fromProfile(myProfile, true));
             return localExt;
+        }
+
+        private String localLoadout() {
+            return encodeLoadout(Battle.fromProfile(myProfile, true));
         }
 
         private void status(String m) { try { cb.onStatus(m); } catch (Exception ignored) {} }
@@ -638,6 +690,7 @@ public final class Lan {
                             guestGoneSince = 0;
                             turnDeadline = System.currentTimeMillis() + TURN_MS;
                             send("LOBBY|1|1|event1|" + localExtension());
+                            send("LOADOUT|" + encodeLoadout(battle.f[0]));
                             send("START|1|" + encodeFighter(battle.f[1]) + "|" + encodeFighter(battle.f[0]));
                             broadcastState();
                             status(foeName + " tersambung kembali.");
@@ -715,6 +768,8 @@ public final class Lan {
             // dua field siap), tetapi memberi tamu baru data host lengkap.
             send("LOBBY|" + (myReady ? 1 : 0) + "|" + (foeReady ? 1 : 0)
                     + "|event1|" + localExtension());
+            // Pengumuman dukungan Atur Jurus; tamu lama mengabaikan pesan ini.
+            send("LOADOUT|" + localLoadout());
             try { cb.onLobby(foeName, myReady, foeReady); } catch (Exception ignored) {}
         }
 
@@ -764,6 +819,21 @@ public final class Lan {
                             foeReady = true;
                             lobbyUpdate();
                             maybeStartBattle();
+                        }
+                        break;
+                    case "LOADOUT":
+                        // Loadout tamu versi baru; divalidasi host saat
+                        // pertarungan dimulai (hanya jurus dimiliki, tanpa dobel).
+                        synchronized (battleLock) {
+                            peerLoadout = true;
+                            peerLoadoutText = p.length > 1 ? p[1] : "";
+                            // Tamu menekan Siap sebelum pengumuman loadout
+                            // tiba: duel bisa sudah mulai. Terapkan ke duel
+                            // berjalan hanya bila belum terbatas; perubahan
+                            // loadout di tengah duel tetap berlaku duel
+                            // berikutnya.
+                            if (battle != null && !battle.f[1].loadoutRestricted)
+                                applyLoadout(battle.f[1], peerLoadoutText);
                         }
                         break;
                     case "ACTION": {
@@ -817,6 +887,9 @@ public final class Lan {
             localExt = encodeFighterExt(myFighter);
             Battle.Fighter guest = foeFighter;
             if (peerEvent) applyFighterExt(guest, peerExt);
+            // Tamu versi baru: tegakkan loadout-nya. Tamu lama: tanpa
+            // batasan loadout, aturan lama (event terkunci) tetap berlaku.
+            if (peerLoadout) applyLoadout(guest, peerLoadoutText);
             guest.hp = guest.maxHp; guest.cp = guest.maxCp;
             battle = new Battle(myFighter, guest, System.nanoTime(), false);
             battle.eventSkillsAllowed = peerEvent;
@@ -834,6 +907,9 @@ public final class Lan {
             Battle.Fighter a = battle.f[0], b = battle.f[1];
             Battle.resetForRematch(a);
             Battle.resetForRematch(b);
+            // Loadout terbaru dari lobi berlaku pada tanding ulang.
+            applyLoadout(a, localLoadout());
+            if (peerLoadout) applyLoadout(b, peerLoadoutText);
             battle = new Battle(a, b, System.nanoTime(), false);
             battle.eventSkillsAllowed = peerEvent;
             battle.turn = 1; // tamu mulai duluan pada tanding ulang
@@ -938,11 +1014,27 @@ public final class Lan {
                                 try { cb.onLobby(foeName, hr, gr); } catch (Exception ignored) {}
                                 break;
                             }
+                            case "LOADOUT":
+                                // Host mendukung Atur Jurus v2.3.0.
+                                boolean firstLoadout = !peerLoadout;
+                                peerLoadout = true;
+                                peerLoadoutText = p.length > 1 ? p[1] : "";
+                                if (firstLoadout && myReady && !battleActive) {
+                                    // Siap ditekan sebelum pengumuman tiba:
+                                    // kirim loadout lalu READY ulang agar host
+                                    // menegakkannya sejak duel dimulai.
+                                    send("LOADOUT|" + localLoadout());
+                                    send("READY|event1|" + localExtension());
+                                }
+                                break;
                             case "START": {
                                 Battle.Fighter me = decodeFighter(p[2]);
                                 Battle.Fighter foe = decodeFighter(p[3]);
-                                applyFighterExt(me, localExt);
+                                applyFighterExt(me, localExtension());
+                                // Loadout sendiri dari profil (bisa berubah di lobi).
+                                applyLoadout(me, localLoadout());
                                 if (peerEvent) applyFighterExt(foe, peerExt);
+                                if (peerLoadout) applyLoadout(foe, peerLoadoutText);
                                 myFighter = me; foeFighter = foe;
                                 battleActive = true;
                                 resultReported = false;
@@ -1024,6 +1116,11 @@ public final class Lan {
                     maybeStartBattle();
                 }
             } else {
+                // Loadout hanya dikirim bila host mengumumkan dukungan
+                // (pesan LOADOUT), agar host lama tidak menerima pesan
+                // tak dikenal. Urutan socket menjamin host menerimanya
+                // sebelum READY.
+                if (peerLoadout) send("LOADOUT|" + localLoadout());
                 // Host lama mengabaikan field tambahan ini; host baru
                 // memakainya untuk negosiasi jurus event.
                 send("READY|event1|" + localExtension());
@@ -1046,8 +1143,24 @@ public final class Lan {
             }
         }
 
+        /**
+         * Pengguna mengubah Atur Jurus di lobi: umumkan loadout terbaru.
+         * Host menyiarkan ulang; tamu mengirim ulang hanya bila host
+         * mendukung. Duel yang sedang berjalan tidak berubah; loadout
+         * baru berlaku pada duel/tanding ulang berikutnya.
+         */
+        public void refreshLoadout() {
+            if (closed) return;
+            if (host) {
+                synchronized (battleLock) { lobbyUpdate(); }
+            } else if (peerLoadout) {
+                send("LOADOUT|" + localLoadout());
+            }
+        }
+
         public boolean peerSupportsChat() { return peerChat; }
         public boolean peerSupportsEvent() { return peerEvent; }
+        public boolean peerSupportsLoadout() { return peerLoadout; }
 
         /**
          * Kirim pesan chat ke lawan. Hanya antar dua HP sesi ini.
@@ -1103,5 +1216,5 @@ public final class Lan {
 
     public static final List<String> KNOWN_TYPES = new CopyOnWriteArrayList<>(
             java.util.Arrays.asList("HELLO", "REJOIN", "READY", "ACTION", "REMATCH", "BYE", "PING", "CHAT",
-                    "WELCOME", "LOBBY", "START", "STATE", "ERROR", "REMATCH_REQ", "PONG"));
+                    "WELCOME", "LOBBY", "START", "STATE", "ERROR", "REMATCH_REQ", "PONG", "LOADOUT"));
 }

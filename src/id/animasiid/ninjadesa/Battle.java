@@ -49,6 +49,19 @@ public final class Battle {
         // perlengkapan terpasang per slot dan jenis musuh misi.
         public final int[] gear = {-1, -1, -1, -1, -1, -1};
         public int enemyKind = -1; // id misi untuk gambar musuh, -1 = manusia
+        /**
+         * Atur Jurus v2.3.0: 6 jurus yang dibawa. Hanya ditegakkan bila
+         * loadoutRestricted (pemain dari profil / lawan PvP versi baru yang
+         * mengirim loadout). Musuh AI dan lawan PvP versi lama tidak
+         * dibatasi agar aturan lama mereka tetap jalan.
+         */
+        public final int[] loadout = {-1, -1, -1, -1, -1, -1};
+        public boolean loadoutRestricted = false;
+
+        public boolean loadoutContains(int skillId) {
+            for (int id : loadout) if (id == skillId) return true;
+            return false;
+        }
 
         public boolean alive() { return hp > 0; }
         public int skillLevel(int id) { Integer v = skillLevels.get(id); return v == null ? 0 : v; }
@@ -67,6 +80,9 @@ public final class Battle {
         f.atk = p.attack(); f.def = p.defense(); f.dodge = p.dodgeChance();
         f.petId = p.petId; f.petLevel = p.petLevel;
         System.arraycopy(p.equipped, 0, f.gear, 0, 6);
+        p.sanitizeLoadout();
+        System.arraycopy(p.loadout, 0, f.loadout, 0, Profile.LOADOUT_SLOTS);
+        f.loadoutRestricted = true;
         f.skillLevels.putAll(p.skills);
         for (Map.Entry<Integer, Integer> e : p.inventory.entrySet()) {
             GameData.Item it = GameData.item(e.getKey());
@@ -226,6 +242,8 @@ public final class Battle {
                 if (s == null) return "Jurus tidak dikenal.";
                 if (me.skillLevel(a.arg) <= 0) return "Jurus belum dipelajari.";
                 if (s.type == GameData.SKILL_PASSIVE) return "Jurus pasif tidak bisa dipakai langsung.";
+                if (me.loadoutRestricted && !me.loadoutContains(a.arg))
+                    return "Jurus itu tidak dibawa bertarung. Pasang dulu di menu Atur Jurus.";
                 if (s.event && !eventSkillsAllowed)
                     return "Jurus event terkunci melawan versi lama. "
                             + "Minta lawan memperbarui game agar jurus mematikan bisa dipakai.";

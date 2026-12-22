@@ -42,6 +42,40 @@ di-upgrade. Cheat developer ditambah **Buka Event Sekarang** untuk tes.
 Melawan PvP versi lama jurus event terkunci dengan penjelasan dan duel
 tetap jalan; melawan versi baru status event disinkronkan host.
 
+Sejak 2.3.0 ada menu **Atur Jurus Pertarungan**: pengguna memilih
+sendiri **6 jurus yang dibawa bertarung** per karakter (tersimpan per
+slot karakter). Menu dibuka dari tombol ungu di desa, Markas/profil,
+dan jalan pintas sebelum misi/ujian (layar pilihan Easy/Hard), arena,
+latihan, dan lobi PvP. Ketuk slot lalu ketuk jurus dari grid bergambar
+semua jurus yang dimiliki (biasa, eksklusif ujian, event) untuk
+memasangnya; jurus yang sama tidak bisa dobel (memasang yang sudah
+terpasang memindahkannya), ada tombol Kosongkan Slot, **Isi Otomatis
+Terkuat**, detail jurus + pratinjau animasi + latihan sebelum memilih,
+dan tombol **Pasang ke Pertarungan** di Akademi/event bila ada slot
+kosong. Menu jurus di pertarungan (misi, ujian, arena, PvP) hanya
+menampilkan 6 jurus terpilih itu; serangan senjata dasar, hewan, dan
+ramuan tetap tombol tetap. Bila semua slot kosong pertarungan tetap
+bisa jalan dengan serangan dasar dan ada pengingat atur jurus. Save
+lama dimigrasi terisi otomatis 6 jurus dimiliki terkuat; pilihan
+pengguna sesudah itu tersimpan dan tidak ditimpa update (termasuk
+pilihan semua kosong). Di PvP WiFi loadout dikirim dan divalidasi host
+(hanya jurus yang benar-benar dimiliki, tanpa dobel); melawan versi
+lama aturan lama tetap (jurus event terkunci dengan penjelasan, jurus
+lain dari loadout tetap bisa dipakai) dan chat tidak terganggu.
+Tampilan juga diperbagus dan dibuat lebih detail di 2.3.0: karakter
+(rambut berlapis + highlight, iris elemen, bulu mata, telinga dalam,
+syal berumbai bermotif, jahitan kerah, lipatan baju, kantong berjahit,
+buku jari sarung tangan, tali sepatu, jimat bercahaya), musuh (gigi,
+sisik perut, cakar, jubah + pelat dada boss), bangunan (tekstur papan
+dinding, retak fondasi, garis genteng vertikal, lampion pintu, pot
+bunga, tangga masuk, paku papan nama), langit (burung terbang, garis
+punggungan gunung, kelopak sakura beterbangan, kunang-kunang arena),
+latar pertarungan berlapis per daerah misi (target latihan, bambu
+beruas, sungai, kristal gua, kios pasar malam, kabut gunung, danau
+cermin, gerbang terakhir) dengan partikel daun/salju/abu, dan ikon
+katalog dengan gradasi kertas, kilau diagonal, dan paku sudut emas.
+Keseimbangan, harga, aturan pangkat, dan aturan event tidak berubah.
+
 Aturan pangkat juga dikoreksi di 2.2.0: **pangkat tidak terpaku level**.
 Level/XP naik bebas 1–100 dari semua sumber tanpa gerbang XP, jadi
 karakter Lv.100 yang belum lulus Ujian Chunin tetap **Genin**. Pangkat

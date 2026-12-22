@@ -86,7 +86,8 @@ public class TestMain {
         System.out.println("== Pertarungan ==");
         Profile a = Profile.newCharacter("Api", 0, 0, 0, 0, 0);
         a.level = 20; a.skills.put(1, 3); a.skills.put(21, 2); a.skills.put(23, 2);
-        a.skills.put(28, 1); a.hp = a.maxHp(); a.cp = a.maxCp();
+        a.skills.put(28, 1); a.autoFillLoadout();
+        a.hp = a.maxHp(); a.cp = a.maxCp();
         Battle.Fighter fa = Battle.fromProfile(a, true);
         Battle.Fighter fb = Battle.enemyForMission(GameData.MISSIONS.get(14));
         Battle b = new Battle(fa, fb, 42L, true);
@@ -520,8 +521,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.2.0/code 8", UpdaterCore.CURRENT_VERSION_CODE == 8
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.2.0"));
+        check("Versi updater 2.3.0/code 9", UpdaterCore.CURRENT_VERSION_CODE == 9
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.3.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -574,7 +575,11 @@ public class TestMain {
         for (int id = 20; id < 38; id++) skillsOk &= itemDev.skillLevel(id) == 5;
         for (int id = 38; id <= 45; id++) skillsOk &= itemDev.skillLevel(id) == 0;
         check("Cheat semua jurus biasa/eksklusif Lv.5, jurus event tidak gratis",
-                skillsOk && itemDev.skillLevel(0) == 0 && itemDev.battleSkills().length == 8);
+                skillsOk && itemDev.skillLevel(0) == 0
+                        && itemDev.battleSkills().length == 2); // loadout awal tidak ditimpa cheat
+        itemDev.autoFillLoadout();
+        check("Isi otomatis setelah cheat: 6 jurus terkuat terpasang",
+                itemDev.battleSkills().length == 6 && itemDev.loadoutCount() == 6);
         DevCheat.apply(itemDev, DevCheat.PETS_MAX);
         check("Semua hewan terbuka, pendamping Lv.100",
                 itemDev.petsOwned == 63 && itemDev.petId >= 0 && itemDev.petLevel == 100);
@@ -731,8 +736,13 @@ public class TestMain {
                 gate.rankTier == 4 && gate.rankName().equals("Kage")
                         && hardKage.token == 1600 && gate.itemCount(77) == 1
                         && gate.itemCount(81) == 1 && gate.skillLevel(35) == 1);
-        check("Jurus eksklusif tampil di menu pertarungan",
-                java.util.Arrays.stream(gate.battleSkills()).anyMatch(id -> id == 35));
+        check("Jurus eksklusif bisa dipasang ke pertarungan",
+                gate.skillLevel(35) == 1
+                        && (gate.loadoutContains(35)
+                                || gate.equipSkillToLoadout(35) >= 0
+                                || gate.setLoadoutSkill(0, 35))
+                        && java.util.Arrays.stream(gate.battleSkills())
+                                .anyMatch(id -> id == 35));
         Profile lowRank = Profile.newCharacter("Rendah", 0, 0, 0, 0, 0);
         check("Pangkat tidak bisa loncat urutan",
                 !lowRank.passExam(1) && !lowRank.passExam(3)
@@ -947,9 +957,10 @@ public class TestMain {
                         && SaveCodec.decode(SaveCodec.encode(cheatEvent)).skillLevel(39) == 1);
         Profile priority = eventProfile();
         int[] prioritySkills = priority.battleSkills();
-        check("Jurus event prioritas di menu pertarungan (maks 8)",
-                prioritySkills.length == 8 && prioritySkills[0] == 38
-                        && prioritySkills[7] == 45);
+        boolean onlyEvent = prioritySkills.length == 6;
+        for (int id : prioritySkills) onlyEvent &= id >= 38 && id <= 45;
+        check("Isi otomatis memilih 6 jurus event terkuat untuk pertarungan",
+                onlyEvent && priority.loadoutCount() == 6);
         java.util.Set<Integer> eventMotifs = new java.util.HashSet<>();
         java.util.Set<Integer> eventIcons = new java.util.HashSet<>();
         boolean eventCostsOk = true;
@@ -1122,6 +1133,140 @@ public class TestMain {
         evGuest.close(); evHost.close();
         Thread.sleep(200);
 
+        // ---------- Atur Jurus Pertarungan (loadout v2.3.0) ----------
+        System.out.println("== Atur Jurus Pertarungan ==");
+        Profile lo = Profile.newCharacter("Loadout", 0, 1, 2, 3, 0);
+        check("Karakter baru: loadout awal jurus elemen + Lempar Kunai",
+                lo.loadout[0] == 0 && lo.loadout[1] == 20 && lo.loadoutCount() == 2);
+        lo.skills.put(1, 3); lo.skills.put(23, 2); lo.skills.put(26, 5);
+        lo.skills.put(32, 1); lo.skills.put(38, 1);
+        check("Pasang jurus dimiliki ke slot",
+                lo.setLoadoutSkill(2, 38) && lo.loadout[2] == 38);
+        check("Jurus sama tidak dobel: memasang lagi memindahkannya",
+                lo.setLoadoutSkill(4, 38) && lo.loadout[4] == 38
+                        && lo.loadout[2] == -1 && lo.loadoutCount() == 3);
+        check("Tolak jurus belum dimiliki dan jurus pasif",
+                !lo.setLoadoutSkill(2, 39) && !lo.setLoadoutSkill(2, 26)
+                        && lo.loadout[2] == -1);
+        check("Kosongkan slot", lo.clearLoadoutSlot(4) && lo.loadout[4] == -1);
+        check("Pasang ke Pertarungan mengisi slot kosong pertama",
+                lo.equipSkillToLoadout(32) == 2 && lo.loadoutContains(32)
+                        && lo.equipSkillToLoadout(32) == -1);
+        lo.autoFillLoadout();
+        check("Isi otomatis terkuat: hanya jurus aktif dimiliki, tanpa dobel",
+                lo.loadoutCount() == 6 && lo.loadoutContains(38)
+                        && !lo.loadoutContains(26));
+        // Pertarungan hanya menampilkan/mengizinkan jurus terpasang
+        Profile loBattle = Profile.newCharacter("LoBattle", 0, 1, 2, 3, 0);
+        loBattle.level = 30;
+        loBattle.skills.put(1, 5); loBattle.skills.put(24, 5);
+        loBattle.loadout[0] = 1; loBattle.loadout[1] = -1;
+        for (int i = 2; i < 6; i++) loBattle.loadout[i] = -1;
+        Battle loB = new Battle(Battle.fromProfile(loBattle, true),
+                Battle.arenaOpponent(30, 0, new Random(7)), 7L, true);
+        loB.f[0].cp = loB.f[0].maxCp;
+        check("Pertarungan: jurus terpasang boleh, jurus tak dibawa ditolak",
+                loBattle.battleSkills().length == 1
+                        && loB.validate(0, new Battle.Action(Battle.ACT_SKILL, 1)) == null
+                        && loB.validate(0, new Battle.Action(Battle.ACT_SKILL, 24)) != null
+                        && loB.validate(0, new Battle.Action(Battle.ACT_ATTACK, -1)) == null);
+        // Slot kosong semua: serangan dasar tetap jalan
+        Profile loEmpty = Profile.newCharacter("LoKosong", 0, 1, 2, 3, 0);
+        for (int i = 0; i < 6; i++) loEmpty.clearLoadoutSlot(i);
+        Battle loEB = new Battle(Battle.fromProfile(loEmpty, true),
+                Battle.arenaOpponent(5, 0, new Random(8)), 8L, true);
+        check("Loadout kosong semua: menu jurus kosong, serangan dasar jalan",
+                loEmpty.battleSkills().length == 0
+                        && loEB.apply(0, new Battle.Action(Battle.ACT_ATTACK, -1)) == null);
+        // Tersimpan per karakter + pilihan kosong tidak ditimpa
+        Profile loSave = Profile.newCharacter("LoSave", 1, 1, 2, 3, 2);
+        loSave.skills.put(9, 4); loSave.skills.put(41, 2);
+        loSave.setLoadoutSkill(0, 41); loSave.clearLoadoutSlot(1);
+        Profile loLoaded = SaveCodec.decode(SaveCodec.encode(loSave));
+        check("Loadout tersimpan dan termuat persis (termasuk slot kosong)",
+                loLoaded.loadout[0] == 41 && loLoaded.loadout[1] == -1
+                        && loLoaded.loadoutCount() == 1);
+        Profile loAllEmpty = Profile.newCharacter("LoAllEmpty", 0, 1, 2, 3, 0);
+        for (int i = 0; i < 6; i++) loAllEmpty.clearLoadoutSlot(i);
+        check("Loadout semua kosong pilihan pengguna tidak diisi ulang saat muat",
+                SaveCodec.decode(SaveCodec.encode(loAllEmpty)).loadoutCount() == 0);
+        // Migrasi save lama tanpa kolom loadout: terisi 6 terkuat
+        Profile loOld = Profile.newCharacter("LoOld", 0, 1, 2, 3, 0);
+        loOld.level = 50;
+        for (int id = 0; id < 4; id++) loOld.skills.put(id, 5);
+        for (int id = 20; id < 32; id++) loOld.skills.put(id, 5);
+        loOld.skills.put(38, 3);
+        String oldText = SaveCodec.encode(loOld);
+        StringBuilder strippedOld = new StringBuilder();
+        for (String line : oldText.split("\n")) {
+            if (line.startsWith("loadout=") || line.startsWith("checksum=")) continue;
+            strippedOld.append(line).append('\n');
+        }
+        String oldBody = strippedOld.toString();
+        Profile loMigrated = SaveCodec.decode(
+                oldBody + "checksum=" + SaveCodec.checksum(oldBody) + "\n");
+        check("Migrasi save lama: loadout terisi otomatis 6 jurus terkuat",
+                loMigrated.loadoutCount() == 6 && loMigrated.loadoutContains(38)
+                        && !loMigrated.loadoutContains(26));
+        // Loadout rusak/dobel di save dibersihkan
+        Profile loDirty = Profile.newCharacter("LoDirty", 0, 1, 2, 3, 0);
+        loDirty.loadout[0] = 20; loDirty.loadout[1] = 20;
+        loDirty.loadout[2] = 45; loDirty.loadout[3] = 26;
+        Profile loClean = SaveCodec.decode(SaveCodec.encode(loDirty));
+        check("Loadout dobel/tak dimiliki/pasif dibersihkan saat muat",
+                loClean.loadout[0] == 20 && loClean.loadout[1] == -1
+                        && loClean.loadout[2] == -1 && loClean.loadout[3] == -1);
+        // Validasi loadout lawan PvP oleh host
+        Battle.Fighter foeLo = Battle.fromProfile(eventProfile(), true);
+        boolean foeOk = Lan.applyLoadout(foeLo, "38/38/45/24/-1/-1");
+        check("Host memvalidasi loadout lawan: dobel/tak dimiliki dikosongkan",
+                foeOk && foeLo.loadoutRestricted && foeLo.loadout[0] == 38
+                        && foeLo.loadout[1] == -1 && foeLo.loadout[2] == 45
+                        && foeLo.loadout[3] == -1);
+        check("Format loadout rusak ditolak",
+                !Lan.applyLoadout(foeLo, "abc") && !Lan.applyLoadout(foeLo, "1/2/3"));
+
+        // PvP dua versi baru: loadout terkirim dan ditegakkan host.
+        Profile loHostP = eventProfile(); loHostP.name = "LoHost";
+        Profile loGuestP = eventProfile(); loGuestP.name = "LoTamu";
+        // Tamu hanya membawa jurus 39; jurus event lain harus ditolak host.
+        for (int i = 0; i < 6; i++) loGuestP.loadout[i] = i == 0 ? 39 : -1;
+        java.io.PipedInputStream loHostIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream loGuestOut = new java.io.PipedOutputStream(loHostIn);
+        java.io.PipedInputStream loGuestIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream loHostOut = new java.io.PipedOutputStream(loGuestIn);
+        Rec loHostRec = new Rec(), loGuestRec = new Rec();
+        Lan.Session loHost = Lan.Session.hostOverStreams(loHostRec, loHostP, "3333",
+                loHostIn, loHostOut,
+                () -> { try { loHostOut.close(); } catch (Exception ignored) {} });
+        Lan.Session loGuest = Lan.Session.guestOverStreams(loGuestRec, loGuestP, "3333",
+                loGuestIn, loGuestOut,
+                () -> { try { loGuestOut.close(); } catch (Exception ignored) {} });
+        loHost.setReady(); loGuest.setReady();
+        check("PvP versi baru: kedua sisi mendukung Atur Jurus",
+                waitFor(() -> loHostRec.starts >= 1 && loGuestRec.starts >= 1, 5000)
+                        && loHost.peerSupportsLoadout() && loGuest.peerSupportsLoadout());
+        loHost.submitAction(new Battle.Action(Battle.ACT_CHARGE, -1));
+        waitFor(() -> loGuestRec.last() != null && loGuestRec.last().turn == 1, 5000);
+        int loErrBefore = loGuestRec.errors.size();
+        loGuest.submitAction(new Battle.Action(Battle.ACT_SKILL, 42)); // tidak dibawa tamu
+        check("Host menolak jurus tamu yang tidak ada di loadout-nya",
+                waitFor(() -> loGuestRec.errors.size() > loErrBefore, 5000)
+                        && loHostRec.last().turn == 1);
+        loGuest.submitAction(new Battle.Action(Battle.ACT_SKILL, 39)); // dibawa tamu
+        check("Jurus loadout tamu jalan dan chat tetap bisa",
+                waitFor(() -> loHostRec.last() != null && loHostRec.last().turn == 0
+                        && loHostRec.last().actionArg == 39, 5000));
+        Lan.CHAT_MIN_INTERVAL_MS = 50;
+        Thread.sleep(80);
+        check("Chat PvP tetap jalan bersama loadout",
+                loGuest.sendChat("Loadout siap!") == null
+                        && waitFor(() -> loHostRec.chats.contains("LoTamu: Loadout siap!"),
+                                5000));
+        Lan.CHAT_MIN_INTERVAL_MS = 700;
+        loGuest.close(); loHost.close();
+        Thread.sleep(200);
+
         System.out.println();
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);
@@ -1131,12 +1276,14 @@ public class TestMain {
         Profile p = Profile.newCharacter("Event", 0, 1, 2, 3, 0);
         p.level = 100; p.rankTier = 4; p.petId = -1; p.petsOwned = 0;
         for (int id = 38; id <= 45; id++) p.skills.put(id, 5);
+        p.autoFillLoadout();
         p.hp = p.maxHp(); p.cp = p.maxCp();
         return p;
     }
 
     static Battle eventBattle(long seed) {
         Battle.Fighter me = Battle.fromProfile(eventProfile(), true);
+        me.loadoutRestricted = false; // uji mekanik 8 jurus; loadout diuji terpisah
         me.hp = me.maxHp; me.cp = me.maxCp; me.nature = 100;
         me.dodge = 0; me.def = 0; me.petId = -1;
         Battle.Fighter foe = Battle.arenaOpponent(100, 1000, new Random(seed));

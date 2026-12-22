@@ -160,6 +160,11 @@ public class MainActivity extends Activity {
         int previewKind = -1; // 0 jurus, 1 senjata
         int previewId = -1;
         long previewStart = 0;
+        // Atur Jurus Pertarungan v2.3.0: slot terpilih + tujuan kembali.
+        int loadoutSlotSel = 0;
+        String loadoutReturnPanel = "";
+        boolean loadoutReturnPvp = false;
+        int trainingSkillId = -1;
         int pendingPvpActionType = -1, pendingPvpActionArg = -1;
         float dragStartY = -1, dragScrollStart = 0;
         boolean dragged = false;
@@ -463,7 +468,10 @@ public class MainActivity extends Activity {
         boolean handleBack() {
             switch (screen) {
                 case S_CREATE: screen = S_SLOTS; break;
-                case S_PANEL: screen = S_VILLAGE; break;
+                case S_PANEL:
+                    if (panel.equals("aturjurus")) closeLoadout();
+                    else screen = S_VILLAGE;
+                    break;
                 case S_VILLAGE: saveCurrent(); screen = S_SLOTS; profile = null; break;
                 case S_PVP: closeSession(); screen = S_VILLAGE; break;
                 case S_BATTLE:
@@ -532,7 +540,43 @@ public class MainActivity extends Activity {
                 panelArg = profile.element * 4;
             }
             if (name.equals("event")) panelArg = Event.FIRST_SKILL_ID;
+            if (name.equals("aturjurus") && profile != null) {
+                loadoutSlotSel = Math.max(0, profile.firstEmptyLoadoutSlot());
+                panelArg = profile.loadout[loadoutSlotSel] >= 0
+                        ? profile.loadout[loadoutSlotSel]
+                        : profile.ownedBattleSkills().isEmpty() ? -1
+                                : profile.ownedBattleSkills().get(0);
+            }
             screen = S_PANEL;
+        }
+
+        /** Buka Atur Jurus mengingat layar asal (desa/panel mode/lobi PvP). */
+        void openLoadout() {
+            loadoutReturnPvp = screen == S_PVP;
+            loadoutReturnPanel = screen == S_PANEL ? panel : "";
+            openPanel("aturjurus");
+        }
+
+        void closeLoadout() {
+            previewKind = -1; previewId = -1;
+            if (loadoutReturnPvp) {
+                loadoutReturnPvp = false;
+                screen = S_PVP;
+            } else if (!loadoutReturnPanel.isEmpty()) {
+                panel = loadoutReturnPanel;
+                loadoutReturnPanel = "";
+                panelScroll = 0;
+                screen = S_PANEL;
+            } else {
+                screen = S_VILLAGE;
+            }
+        }
+
+        /** Simpan loadout + beri tahu sesi PvP bila sedang di lobi. */
+        void loadoutChanged(String msg) {
+            saveCurrent();
+            if (session != null) session.refreshLoadout();
+            if (msg != null) toast(msg);
         }
 
         void handleButton(String id) {
@@ -564,8 +608,71 @@ public class MainActivity extends Activity {
                 Sound.sfx(4);
                 return;
             }
+            if (id.equals("openLoadout")) { openLoadout(); return; }
+            if (id.equals("loadoutBack")) { closeLoadout(); return; }
+            if (id.startsWith("loadoutSlot:")) {
+                loadoutSlotSel = Integer.parseInt(id.substring(12));
+                int cur = profile.loadout[loadoutSlotSel];
+                if (cur >= 0) panelArg = cur;
+                return;
+            }
+            if (id.startsWith("loadoutPick:")) {
+                int skillId = Integer.parseInt(id.substring(12));
+                panelArg = skillId;
+                if (profile.setLoadoutSkill(loadoutSlotSel, skillId)) {
+                    Sound.sfx(6); buzz(25);
+                    loadoutChanged(GameData.skill(skillId).name
+                            + " terpasang di Slot " + (loadoutSlotSel + 1) + ".");
+                    int next = profile.firstEmptyLoadoutSlot();
+                    if (next >= 0) loadoutSlotSel = next;
+                } else toast("Jurus itu belum dimiliki.");
+                return;
+            }
+            if (id.startsWith("loadoutDetail:")) {
+                panelArg = Integer.parseInt(id.substring(14));
+                previewKind = -1; previewId = -1;
+                return;
+            }
+            if (id.equals("loadoutEquip")) {
+                if (profile.setLoadoutSkill(loadoutSlotSel, panelArg)) {
+                    Sound.sfx(6); buzz(25);
+                    loadoutChanged(GameData.skill(panelArg).name
+                            + " terpasang di Slot " + (loadoutSlotSel + 1) + ".");
+                    int next = profile.firstEmptyLoadoutSlot();
+                    if (next >= 0) loadoutSlotSel = next;
+                } else toast("Jurus itu belum dimiliki.");
+                return;
+            }
+            if (id.startsWith("loadoutEquipSkill:")) {
+                int skillId = Integer.parseInt(id.substring(18));
+                int slot = profile.equipSkillToLoadout(skillId);
+                if (slot >= 0) {
+                    Sound.sfx(6); buzz(25);
+                    loadoutChanged(GameData.skill(skillId).name
+                            + " dipasang ke pertarungan (Slot " + (slot + 1) + ").");
+                } else if (profile.loadoutContains(skillId)) {
+                    toast("Jurus itu sudah terpasang di Slot "
+                            + (profile.loadoutSlotOf(skillId) + 1) + ".");
+                } else toast("6 slot jurus penuh. Atur di menu Atur Jurus.");
+                return;
+            }
+            if (id.equals("loadoutClear")) {
+                profile.clearLoadoutSlot(loadoutSlotSel);
+                loadoutChanged("Slot " + (loadoutSlotSel + 1) + " dikosongkan.");
+                return;
+            }
+            if (id.equals("loadoutAuto")) {
+                profile.autoFillLoadout();
+                Sound.sfx(6);
+                loadoutChanged("6 slot diisi jurus terkuat yang kamu miliki.");
+                return;
+            }
             if (id.startsWith("building:")) { openPanel(id.substring(9)); return; }
-            if (id.equals("toVillage")) { screen = S_VILLAGE; return; }
+            if (id.equals("toVillage")) {
+                if (panel.equals("aturjurus")) closeLoadout();
+                else screen = S_VILLAGE;
+                return;
+            }
             if (id.equals("scrollUp")) { panelScroll = Math.max(0, panelScroll - 320); return; }
             if (id.equals("scrollDown")) { panelScroll += 320; return; }
             if (id.startsWith("mission:")) {
@@ -1089,6 +1196,15 @@ public class MainActivity extends Activity {
             dummy.atk = 1; dummy.def = 0; dummy.dodge = 0;
             dummy.skillLevels.put(20, 1);
             if (skillId >= 0 && me.skillLevel(skillId) <= 0) me.skillLevels.put(skillId, 1);
+            trainingSkillId = skillId;
+            if (skillId >= 0 && !me.loadoutContains(skillId)) {
+                // Hanya salinan petarung latihan: jurus pratinjau bisa dicoba
+                // sebelum dipasang, loadout tersimpan tidak berubah.
+                int slot = 0;
+                for (int i = 0; i < me.loadout.length; i++)
+                    if (me.loadout[i] < 0) { slot = i; break; }
+                me.loadout[slot] = skillId;
+            }
             battle = new Battle(me, dummy, rng.nextLong(), true);
             battle.lastLog = "Latihan bebas. Coba jurusmu pada target!";
             beginBattleUi();
@@ -1765,8 +1881,30 @@ public class MainActivity extends Activity {
             }
             circle(c, 142, 128, 9, 0xFFFFD54F);
             line(c, 142, 150, 142, 136, 0xFFFFD54F, 5);
+            // Burung jauh + garis punggung gunung
+            for (int i = 0; i < 5; i++) {
+                float bx = 300 + i * 150 + (t / 60 + i * 40) % 70;
+                float by = 120 + (i % 3) * 34;
+                float flap = (float) Math.sin(t / 160.0 + i) * 5;
+                line(c, bx - 13, by + flap, bx, by - 4, 0xAA2B1A3E, 3.5f);
+                line(c, bx, by - 4, bx + 13, by + flap, 0xAA2B1A3E, 3.5f);
+            }
+            line(c, 230, 238, 120, 360, 0x665A6BA8, 4);
+            line(c, 1030, 212, 900, 356, 0x665A6BA8, 4);
+            line(c, 560, 318, 430, 404, 0x556E8C40, 4);
             drawTree(c, 1196, 448, 1.15f, 0xFF2E6B34);
             drawTree(c, 1128, 462, 0.8f, 0xFF3E7D3A);
+            // Kelopak sakura beterbangan (desa) / kunang-kunang (arena)
+            for (int i = 0; i < 22; i++) {
+                float px = (i * 173 + t / 14) % 1300 - 10;
+                float py = 180 + (i * 61 + t / 30) % 430;
+                if (arena) {
+                    circle(c, px, py, 3.2f, 0xCCFFD54F);
+                } else {
+                    oval(c, px, py, 7, 4.5f, 0xCCF8BBD0);
+                    oval(c, px - 2, py - 2, 3.5f, 2.5f, 0xFFFCE4EC);
+                }
+            }
             // Tanah / panggung arena
             paint.setColor(arena ? 0xFF7A4A21 : 0xFF55702F);
             c.drawRect(0, 430, DW, DH - 430, paint);
@@ -1820,7 +1958,10 @@ public class MainActivity extends Activity {
         }
 
         void drawTree(Canvas c, float x, float y, float s, int leaf) {
+            oval(c, x, y + 4 * s, 44 * s, 9 * s, 0x33000000);
             line(c, x, y, x - 6 * s, y - 92 * s, 0xFF5D4037, 17 * s);
+            line(c, x - 4 * s, y - 8 * s, x - 8 * s, y - 70 * s, 0xFF795548, 5 * s);
+            line(c, x + 4 * s, y - 20 * s, x - 2 * s, y - 58 * s, 0xFF4E342E, 4 * s);
             line(c, x - 4 * s, y - 58 * s, x - 44 * s, y - 104 * s, 0xFF5D4037, 10 * s);
             line(c, x - 4 * s, y - 70 * s, x + 40 * s, y - 118 * s, 0xFF5D4037, 10 * s);
             circle(c, x - 46 * s, y - 118 * s, 42 * s, Art.shade(leaf, -0.12f));
@@ -1829,6 +1970,15 @@ public class MainActivity extends Activity {
             circle(c, x - 20 * s, y - 176 * s, 30 * s, Art.shade(leaf, 0.22f));
             for (int i = 0; i < 7; i++)
                 circle(c, x + ((i * 37) % 90 - 45) * s, y - (112 + (i * 23) % 70) * s, 6 * s, 0xFFF48FB1);
+            // Daun kecil berlapis + titik cahaya di tajuk
+            for (int i = 0; i < 14; i++) {
+                float lx = x + ((i * 41) % 116 - 58) * s;
+                float ly = y - (104 + (i * 29) % 86) * s;
+                oval(c, lx, ly, 10 * s, 7 * s,
+                        Art.shade(leaf, i % 3 == 0 ? 0.32f : i % 3 == 1 ? 0.14f : -0.08f));
+            }
+            circle(c, x - 30 * s, y - 150 * s, 5 * s, 0xFFFFD54F);
+            circle(c, x + 36 * s, y - 122 * s, 5 * s, 0xFFFFD54F);
         }
 
         void drawBush(Canvas c, float x, float y, float s) {
@@ -1905,6 +2055,14 @@ public class MainActivity extends Activity {
                     x - (48 * s + sway) * facing, y - 18 * s + sway * 0.6f,
                     x - 52 * s * facing, y + 2 * s + sway * 0.6f,
                     x - 14 * s * facing, y - 2 * s);
+            // Rumbai + titik motif di ujung syal berkibar
+            for (int i = 0; i < 4; i++) {
+                float fx = x - (58 * s + sway - i * 3 * s) * facing;
+                line(c, fx, y + 8 * s + sway, fx - 6 * s * facing, y + 24 * s + sway,
+                        Art.shade(trim, -0.25f), 3.5f * s);
+                circle(c, x - (30 + i * 9) * s * facing, y - 16 * s + sway * 0.6f,
+                        2.6f * s, 0xAAFFFFFF);
+            }
             // Kaki: celana, balutan, sandal
             float step = pose == 1 ? 16f * s : 0f;
             line(c, x - 13 * s, y + 36 * s, x - 22 * s, y + 68 * s, 0xFF37474F, 16 * s);
@@ -1914,6 +2072,17 @@ public class MainActivity extends Activity {
                     0xFFECEFF1, 13 * s);
             oval(c, x - 24 * s, y + 73 * s, 15 * s, 6 * s, 0xFF6D4C41);
             oval(c, x + (29 * s + step) * facing, y + 73 * s, 15 * s, 6 * s, 0xFF6D4C41);
+            // Balutan bersilang + tali sandal + lipatan celana
+            line(c, x - 27 * s, y + 56 * s, x - 17 * s, y + 68 * s, 0xFFB0BEC5, 3 * s);
+            line(c, x - 17 * s, y + 56 * s, x - 27 * s, y + 68 * s, 0xFFB0BEC5, 3 * s);
+            line(c, x + (20 * s + step) * facing, y + 56 * s,
+                    x + (30 * s + step) * facing, y + 68 * s, 0xFFB0BEC5, 3 * s);
+            line(c, x + (30 * s + step) * facing, y + 56 * s,
+                    x + (20 * s + step) * facing, y + 68 * s, 0xFFB0BEC5, 3 * s);
+            line(c, x - 24 * s, y + 70 * s, x - 18 * s, y + 62 * s, 0xFF8D5A2B, 3.5f * s);
+            line(c, x - 18 * s, y + 44 * s, x - 22 * s, y + 56 * s, 0xFF263238, 3 * s);
+            line(c, x + 18 * s, y + 44 * s, x + (22 * s + step) * facing, y + 56 * s,
+                    0xFF263238, 3 * s);
             // Badan: jubah luar, rompi dalam, kerah V
             poly(c, outfitDark,
                     x - 37 * s + lean * 0.4f, y + 48 * s, x - 29 * s + lean, y - 24 * s,
@@ -1927,6 +2096,22 @@ public class MainActivity extends Activity {
                     x + lean, y - 2 * s, x - 14 * s + lean, y - 22 * s);
             poly(c, 0xFFFFF3D6,
                     x - 13 * s + lean, y - 22 * s, x + lean, y + 4 * s, x + 13 * s + lean, y - 22 * s);
+            // Jahitan kerah V + lipatan kain + bayangan sisi baju
+            for (int i = 0; i < 4; i++) {
+                line(c, x - (12 - i * 3) * s + lean, y + (-19 + i * 6) * s,
+                        x - (8 - i * 3) * s + lean, y + (-17 + i * 6) * s, trim, 3 * s);
+                line(c, x + (12 - i * 3) * s + lean, y + (-19 + i * 6) * s,
+                        x + (8 - i * 3) * s + lean, y + (-17 + i * 6) * s, trim, 3 * s);
+            }
+            poly(c, (outfitDark & 0x00FFFFFF) | 0x55000000,
+                    x + 18 * s + lean, y - 20 * s, x + 33 * s + lean * 0.4f, y + 44 * s,
+                    x + 22 * s + lean * 0.4f, y + 44 * s, x + 12 * s + lean, y - 6 * s);
+            line(c, x - 20 * s + lean, y + 8 * s, x - 24 * s + lean, y + 40 * s,
+                    outfitDark, 3.5f * s);
+            line(c, x + 20 * s + lean, y + 8 * s, x + 24 * s + lean, y + 40 * s,
+                    outfitDark, 3.5f * s);
+            line(c, x - 33 * s + lean * 0.4f, y + 42 * s, x + 33 * s + lean * 0.4f,
+                    y + 42 * s, trim, 4.5f * s);
             // Lambang elemen kecil di dada
             drawGlyph(c, x + lean, y + 2 * s, 9 * s, element, trim);
             // Ikat pinggang + knot + kantong gulungan
@@ -1935,11 +2120,17 @@ public class MainActivity extends Activity {
             circle(c, x + lean, y + 20 * s, 7 * s, 0xFFFFD54F);
             roundRect(c, x - 34 * s, y + 24 * s, 20 * s, 24 * s, 0xFF8D5A2B);
             roundRect(c, x - 34 * s, y + 24 * s, 20 * s, 8 * s, 0xFF6D3B12);
+            circle(c, x - 24 * s, y + 36 * s, 3.5f * s, 0xFFFFD54F);
+            line(c, x - 31 * s, y + 44 * s, x - 17 * s, y + 44 * s, 0xFFFFD54F, 2.5f * s);
             oval(c, x + 26 * s, y + 30 * s, 8 * s, 13 * s, 0xFFFFF3D6);
+            oval(c, x + 26 * s, y + 21 * s, 6 * s, 4 * s, 0xFFE8DCC4);
+            strokeCircle(c, x + 26 * s, y + 21 * s, 3.5f * s, 0xFFC89B5A, 2 * s);
             line(c, x + 26 * s, y + 20 * s, x + 26 * s, y + 40 * s, 0xFFC62828, 4 * s);
+            circle(c, x + lean, y + 20 * s, 3.5f * s, 0xFF8D6E00);
             // Lengan belakang + pelindung
             line(c, x - 24 * s * facing + lean, y - 12 * s, x - 46 * s * facing, y + 18 * s, outfitDark, 16 * s);
             line(c, x - 40 * s * facing, y + 8 * s, x - 46 * s * facing, y + 18 * s, 0xFF90A4AE, 13 * s);
+            line(c, x - 38 * s * facing, y + 4 * s, x - 44 * s * facing, y + 14 * s, trim, 5 * s);
             circle(c, x - 48 * s * facing, y + 21 * s, 9 * s, 0xFFFFCC99);
             // Lengan depan (terangkat saat menyerang) + kunai bercincin
             float hx = x + (pose == 1 ? 66 : 54) * s * facing + lean;
@@ -2012,6 +2203,20 @@ public class MainActivity extends Activity {
             drawGlyph(c, cx, y - 78 * s, 7.5f * s, element, Art.dark(element));
             circle(c, cx - 13 * s, y - 78 * s, 2.2f * s, 0xFF78909C);
             circle(c, cx + 13 * s, y - 78 * s, 2.2f * s, 0xFF78909C);
+            line(c, cx - 15 * s, y - 84 * s, cx + 15 * s, y - 84 * s, 0x88FFFFFF, 2.5f * s);
+            // Telinga dalam, bayangan leher, helai rambut lepas berayun
+            oval(c, cx - 45 * s, y - 56 * s, 4.5f * s, 6 * s, 0xFFE8A87C);
+            oval(c, cx + 45 * s, y - 56 * s, 4.5f * s, 6 * s, 0xFFE8A87C);
+            oval(c, cx, y - 18 * s, 20 * s, 7 * s, 0x33D89A62);
+            float hairSway = (float) Math.sin(t / 300.0 + x) * 3f * s;
+            line(c, cx - 40 * s, y - 82 * s, cx - 46 * s + hairSway, y - 48 * s,
+                    Art.shade(hair, 0.18f), 5 * s);
+            line(c, cx + 40 * s, y - 82 * s, cx + 46 * s + hairSway, y - 48 * s,
+                    Art.shade(hair, 0.18f), 5 * s);
+            line(c, cx - 24 * s, y - 96 * s, cx - 30 * s + hairSway, y - 74 * s,
+                    Art.shade(hair, 0.38f), 4 * s);
+            line(c, cx + 22 * s, y - 98 * s, cx + 28 * s + hairSway, y - 76 * s,
+                    Art.shade(hair, 0.38f), 4 * s);
             // Wajah
             float ex = 7 * s * facing;
             if (hurt) {
@@ -2027,8 +2232,18 @@ public class MainActivity extends Activity {
                 // Alis, mata besar ber-highlight, hidung, mulut
                 line(c, cx - 23 * s + ex, y - 60 * s, cx - 8 * s + ex, y - 62 * s, 0xFF4E342E, 4 * s);
                 line(c, cx + 8 * s + ex, y - 62 * s, cx + 23 * s + ex, y - 60 * s, 0xFF4E342E, 4 * s);
-                oval(c, cx - 16 * s + ex, y - 48 * s, 7 * s, 10 * s, 0xFF263238);
-                oval(c, cx + 16 * s + ex, y - 48 * s, 7 * s, 10 * s, 0xFF263238);
+                oval(c, cx - 16 * s + ex, y - 48 * s, 8 * s, 11 * s, 0xFFFFFFFF);
+                oval(c, cx + 16 * s + ex, y - 48 * s, 8 * s, 11 * s, 0xFFFFFFFF);
+                oval(c, cx - 16 * s + ex, y - 48 * s, 6 * s, 9.5f * s, Art.accent(element));
+                oval(c, cx + 16 * s + ex, y - 48 * s, 6 * s, 9.5f * s, Art.accent(element));
+                oval(c, cx - 16 * s + ex, y - 48 * s, 3.6f * s, 6.5f * s, 0xFF263238);
+                oval(c, cx + 16 * s + ex, y - 48 * s, 3.6f * s, 6.5f * s, 0xFF263238);
+                if (gender == 1) { // bulu mata
+                    line(c, cx - 23 * s + ex, y - 54 * s, cx - 27 * s + ex, y - 58 * s,
+                            0xFF263238, 3.5f * s);
+                    line(c, cx + 23 * s + ex, y - 54 * s, cx + 27 * s + ex, y - 58 * s,
+                            0xFF263238, 3.5f * s);
+                }
                 circle(c, cx - 18 * s + ex, y - 52 * s, 2.6f * s, 0xFFFFFFFF);
                 circle(c, cx + 14 * s + ex, y - 52 * s, 2.6f * s, 0xFFFFFFFF);
                 circle(c, cx - 13 * s + ex, y - 43 * s, 1.6f * s, 0xFFB3E5FC);
@@ -2507,12 +2722,23 @@ public class MainActivity extends Activity {
         /** Bingkai kartu katalog dengan warna kelangkaan + kilau. */
         void catalogFrame(Canvas c, float x, float y, float w, float h, int rarity, boolean sel) {
             roundRect(c, x + 3, y + 5, w, h, 0x55000000);
+            // Gradasi kertas tiga tingkat + kilau diagonal agar tidak datar
             roundRect(c, x, y, w, h, sel ? 0xFFFFE082 : 0xFFFFFBEB);
+            roundRect(c, x + 4, y + h * 0.55f, w - 8, h * 0.42f,
+                    sel ? 0xFFFFD54F : 0xFFF7E7C3);
             roundRect(c, x + 6, y + 6, w - 12, h * 0.52f, 0xFFF3E5C8);
+            poly(c, 0x33FFFFFF, x + 10, y + h - 10, x + w * 0.42f, y + 8,
+                    x + w * 0.62f, y + 8, x + w * 0.3f, y + h - 10);
             strokeRound(c, x, y, w, h, sel ? 0xFFC62828 : CatalogArt.RARITY_COLORS[rarity], sel ? 5 : 4);
             strokeRound(c, x + 6, y + 6, w - 12, h - 12, 0xFFBCAAA4, 2);
-            for (int i = 0; i <= rarity; i++)
+            // Rivet emas di sudut + titik kelangkaan
+            circle(c, x + 13, y + h - 13, 4, 0xFFC89B5A);
+            circle(c, x + w - 13, y + h - 13, 4, 0xFFC89B5A);
+            circle(c, x + w - 13, y + 13, 4, 0xFFC89B5A);
+            for (int i = 0; i <= rarity; i++) {
                 circle(c, x + 16 + i * 16, y + 16, 5, CatalogArt.RARITY_COLORS[rarity]);
+                circle(c, x + 14 + i * 16, y + 14, 2, 0xCCFFFFFF);
+            }
         }
 
         /** Pola hiasan pakaian/item: garis, titik, gelombang, bintang, api. */
@@ -3724,7 +3950,9 @@ public class MainActivity extends Activity {
                 GameData.Item amu = GameData.item(gear[5]);
                 line(c, x - 14 * s + lean, yy - 18 * s, x + lean, yy + 6 * s, 0xFF6D4C41, 3.5f * s);
                 line(c, x + 14 * s + lean, yy - 18 * s, x + lean, yy + 6 * s, 0xFF6D4C41, 3.5f * s);
+                circle(c, x + lean, yy + 12 * s, 16 * s, 0x33FFD54F);
                 circle(c, x + lean, yy + 12 * s, 10 * s, CatalogArt.primary(amu));
+                oval(c, x - 3 * s + lean, yy + 8 * s, 4 * s, 6 * s, 0x99FFFFFF);
                 drawGlyph(c, x + lean, yy + 12 * s, 7 * s, CatalogArt.variantOf(amu) % 5,
                         CatalogArt.secondary(amu));
             }
@@ -3735,6 +3963,14 @@ public class MainActivity extends Activity {
                 float hy = yy + (pose == 1 ? -26 : 13) * s;
                 circle(c, hx, hy, 12 * s, gc);
                 circle(c, x - 48 * s * facing, yy + 21 * s, 11 * s, gc);
+                // Buku jari + pelat sarung tangan
+                for (int f = 0; f < 3; f++) {
+                    circle(c, hx + (f - 1) * 7 * s * facing, hy - 8 * s, 3.6f * s,
+                            Art.shade(gc, 0.35f));
+                    circle(c, x - 48 * s * facing + (f - 1) * 6 * s, yy + 14 * s,
+                            3.2f * s, Art.shade(gc, 0.35f));
+                }
+                drawGlyph(c, hx, hy + 2 * s, 6 * s, element, 0xFFFFD54F);
             }
             // Sepatu terpasang
             if (gear.length > 4 && GameData.item(gear[4]) != null) {
@@ -3742,6 +3978,13 @@ public class MainActivity extends Activity {
                 float step = pose == 1 ? 16f * s : 0f;
                 oval(c, x - 24 * s, yy + 73 * s, 17 * s, 7 * s, sc);
                 oval(c, x + (29 * s + step) * facing, yy + 73 * s, 17 * s, 7 * s, sc);
+                // Sol + tali silang sepatu
+                line(c, x - 40 * s, yy + 78 * s, x - 8 * s, yy + 78 * s, 0xFF4E342E, 4 * s);
+                line(c, x + (13 * s + step) * facing, yy + 78 * s,
+                        x + (45 * s + step) * facing, yy + 78 * s, 0xFF4E342E, 4 * s);
+                line(c, x - 32 * s, yy + 68 * s, x - 16 * s, yy + 74 * s, 0xFFFFF3D6, 3 * s);
+                line(c, x + (21 * s + step) * facing, yy + 68 * s,
+                        x + (37 * s + step) * facing, yy + 74 * s, 0xFFFFF3D6, 3 * s);
             }
             // Senjata terpasang di tangan depan (bentuk sesuai katalog)
             if (gear.length > 0 && CatalogArt.isWeapon(gear[0])) {
@@ -3850,9 +4093,26 @@ public class MainActivity extends Activity {
                         circle(c, x - 24 * s, y - 26 * s, 5 * s, 0xFFC62828);
                         line(c, x - 46 * s, y - 6 * s, x - 22 * s, y - 6 * s, 0xFF6D3B12, 5 * s);
                 }
+                // Gigi kecil, cakar, sisik perut, kilau mata
+                for (int i = 0; i < 3; i++)
+                    poly(c, 0xFFFFFFFF, x - 56 * s + i * 13 * s, y + 4 * s,
+                            x - 50 * s + i * 13 * s, y + 16 * s,
+                            x - 44 * s + i * 13 * s, y + 4 * s);
+                for (int i = 0; i < 4; i++)
+                    oval(c, x - 24 * s + (i % 2) * 30 * s, y + 30 * s + (i / 2) * 20 * s,
+                            15 * s, 9 * s, (light & 0x00FFFFFF) | 0x66000000);
+                circle(c, x - 48 * s, y - 26 * s, 2.2f * s, 0xFFFFFFFF);
+                circle(c, x - 24 * s, y - 28 * s, 2 * s, 0xFFFFFFFF);
+                oval(c, x - 58 * s, y - 8 * s, 8 * s, 5 * s, 0x55FF8A80);
                 // Kaki/ekor
                 oval(c, x - 30 * s, y + 70 * s, 17 * s, 9 * s, dark);
                 oval(c, x + 28 * s, y + 70 * s, 17 * s, 9 * s, dark);
+                for (int i = 0; i < 3; i++) {
+                    poly(c, 0xFFFFECB3, x - 42 * s + i * 12 * s, y + 74 * s,
+                            x - 36 * s + i * 12 * s, y + 84 * s, x - 30 * s + i * 12 * s, y + 74 * s);
+                    poly(c, 0xFFFFECB3, x + 16 * s + i * 12 * s, y + 74 * s,
+                            x + 22 * s + i * 12 * s, y + 84 * s, x + 28 * s + i * 12 * s, y + 74 * s);
+                }
                 line(c, x + 48 * s, y + 34 * s, x + 76 * s, y + 2 * s + (float) Math.sin(t / 180.0) * 8 * s,
                         body, 13 * s);
                 drawGlyph(c, x + 12 * s, y + 34 * s, 16 * s, element, acc);
@@ -3887,6 +4147,16 @@ public class MainActivity extends Activity {
                 drawWeaponArt(c, 0, 0, s * 0.8f, CatalogArt.variantOf(bw),
                         CatalogArt.primary(bw), CatalogArt.secondary(bw));
                 c.restore();
+                // Pelat zirah dada + jubah belakang + sabuk permata
+                poly(c, dark, x - 52 * s, y - 10 * s, x - 78 * s, y + 78 * s,
+                        x - 30 * s, y + 84 * s, x - 26 * s, y + 10 * s);
+                poly(c, dark, x + 52 * s, y - 10 * s, x + 78 * s, y + 78 * s,
+                        x + 30 * s, y + 84 * s, x + 26 * s, y + 10 * s);
+                for (int i = 0; i < 3; i++)
+                    oval(c, x, y + 14 * s + i * 20 * s, 34 * s - i * 5 * s, 12 * s,
+                            (dark & 0x00FFFFFF) | 0x55000000);
+                line(c, x - 40 * s, y + 66 * s, x + 40 * s, y + 66 * s, 0xFF4E342E, 10 * s);
+                drawGlyph(c, x, y + 66 * s, 11 * s, element, 0xFFFFD54F);
                 drawGlyph(c, x, y + 38 * s, 24 * s, element, acc);
                 oval(c, x - 34 * s, y + 82 * s, 22 * s, 10 * s, dark);
                 oval(c, x + 34 * s, y + 82 * s, 22 * s, 10 * s, dark);
@@ -4026,6 +4296,11 @@ public class MainActivity extends Activity {
                 oval(c, 640 + rw, ry, 30 + i * 4, 10 + i, 0xFFB89B62);
                 oval(c, 640, ry + 16, 34 + i * 5, 11 + i, 0xFFD8BC7E);
             }
+            for (int i = 0; i < 18; i++) {
+                float gx = 180 + (i * 67) % 920, gy = 470 + (i * 43) % 220;
+                line(c, gx, gy, gx + 16, gy + 7, 0xFF9C7B4A, 3);
+                line(c, gx + 30, gy + 18, gx + 44, gy + 12, 0xFF9C7B4A, 3);
+            }
             // Pohon, semak, pagar, lentera batu di antara bangunan
             drawTree(c, 118, 420, 0.85f, 0xFF2E6B34);
             drawTree(c, 1168, 420, 0.85f, 0xFF7A4A8C);
@@ -4084,6 +4359,13 @@ public class MainActivity extends Activity {
                 textCenter(c, left[i][1], 58, y + 9, 24, 0xFFFFD54F, true);
                 buttons.add(new Btn(8, y - 50, 100, 100, "building:" + left[i][0]));
             }
+            // Atur Jurus Pertarungan: 6 jurus yang dibawa bertarung
+            circle(c, 58, 398, 46, 0xE66A1B9A);
+            strokeCircle(c, 58, 398, 46, 0xFFFFD54F, 3);
+            drawSkillIcon(c, 58, 384, 22, GameData.skill(profile.loadout[0] >= 0
+                    ? profile.loadout[0] : profile.element * 4));
+            textCenter(c, "Atur Jurus", 58, 427, 17, 0xFFFFFFFF, true);
+            buttons.add(new Btn(6, 346, 104, 104, "openLoadout"));
             circle(c, 1222, 190, 44, 0xE62E7D32);
             textCenter(c, "Sembuh", 1222, 199, 22, 0xFFFFFFFF, true);
             buttons.add(new Btn(1172, 140, 100, 100, "healFree"));
@@ -4173,6 +4455,16 @@ public class MainActivity extends Activity {
             line(c, x + 78, y + 2, x + 78, y + 60, 0xFF79502A, 7);
             line(c, x - 78, y + 30, x, y + 62, 0x668D5A2B, 5);
             line(c, x, y + 62, x + 78, y + 30, 0x6679502A, 5);
+            // Tekstur papan dinding + retak fondasi batu
+            for (int i = 1; i <= 3; i++) {
+                line(c, x - 78 + i * 19, y + 8 + i * 8, x - 78 + i * 19, y + 52 + i * 8,
+                        0x338D5A2B, 3);
+                line(c, x + i * 19, y + 42 - i * 8, x + i * 19, y + 86 - i * 8,
+                        0x3379502A, 3);
+            }
+            line(c, x - 44, y + 76, x - 30, y + 88, 0xFF5A5A52, 3);
+            line(c, x + 26, y + 84, x + 42, y + 74, 0xFF5A5A52, 3);
+            oval(c, x, y + 100, 30, 7, 0xFF9E9E94);
             // Jendela kisi menyala
             drawWindow(c, x - 52, y + 34);
             drawWindow(c, x + 40, y + 34);
@@ -4182,6 +4474,14 @@ public class MainActivity extends Activity {
             line(c, x - 7, y + 42, x - 7, y + 60, Art.shade(trim, -0.3f), 3);
             line(c, x + 7, y + 42, x + 7, y + 60, Art.shade(trim, -0.3f), 3);
             circle(c, x + 13, y + 74, 4, 0xFFFFD54F);
+            // Lampion gantung di sisi pintu + pot bunga + anak tangga
+            drawLantern(c, x + 38, y + 52);
+            poly(c, 0xFFB5533C, x - 52, y + 84, x - 34, y + 84, x - 38, y + 100, x - 48, y + 100);
+            circle(c, x - 48, y + 78, 8, 0xFF43A047);
+            circle(c, x - 38, y + 76, 8, 0xFF66BB6A);
+            circle(c, x - 43, y + 72, 5, 0xFFF48FB1);
+            roundRect(c, x - 28, y + 94, 56, 9, 0xFFA1887F);
+            roundRect(c, x - 34, y + 103, 68, 9, 0xFF8D7B6B);
             // Atap genteng berlapis + bubungan + ujung melengkung
             poly(c, Art.shade(roof, -0.28f), x - 100, y + 8, x, y - 58, x + 100, y + 8,
                     x, y + 46);
@@ -4194,7 +4494,15 @@ public class MainActivity extends Activity {
                 line(c, x - 96 * (1 - f), y + 2 + 38 * f, x + 96 * (1 - f), y + 2 + 38 * f,
                         Art.shade(roof, -0.18f), 3f);
             }
+            // Garis genteng vertikal mengikuti lereng atap
+            for (int i = -3; i <= 3; i++) {
+                if (i == 0) continue;
+                line(c, x + i * 13, y - 48 + Math.abs(i) * 4, x + i * 26, y + 16,
+                        Art.shade(roof, -0.16f), 3);
+            }
             line(c, x - 30, y - 42, x + 30, y - 42, Art.shade(roof, -0.35f), 10);
+            for (int i = -2; i <= 2; i++)
+                circle(c, x + i * 13, y - 42, 4.5f, Art.shade(roof, 0.22f));
             circle(c, x - 34, y - 44, 8, trim);
             circle(c, x + 34, y - 44, 8, trim);
             circle(c, x, y - 66, 9, 0xFFFFD54F);
@@ -4218,6 +4526,11 @@ public class MainActivity extends Activity {
             roundRect(c, x - w / 2 + 4, y - 102, w - 8, 17, 0xFF7A4A21);
             strokeRound(c, x - w / 2, y - 106, w, 46, 0xFFFFD54F, 3);
             drawBuildingGlyph(c, x - w / 2 + 27, y - 83, 17, idx);
+            circle(c, x - w / 2 + 8, y - 98, 3.5f, 0xFFFFD54F);
+            circle(c, x + w / 2 - 8, y - 98, 3.5f, 0xFFFFD54F);
+            circle(c, x - w / 2 + 8, y - 68, 3.5f, 0xFFFFD54F);
+            circle(c, x + w / 2 - 8, y - 68, 3.5f, 0xFFFFD54F);
+            textCenter(c, label, x + 17, y - 73, 27, 0x55000000, true);
             textCenter(c, label, x + 16, y - 74, 27, 0xFFFFF8E1, true);
             line(c, x - 30, y - 60, x - 18, y - 42, 0xFF5D4037, 4);
             line(c, x + 30, y - 60, x + 18, y - 42, 0xFF5D4037, 4);
@@ -4351,6 +4664,7 @@ public class MainActivity extends Activity {
                 case "akademi": return "Akademi Jurus";
                 case "event": return "Acara Terbatas — " + Event.NAME;
                 case "jurus": return "Detail Jurus";
+                case "aturjurus": return "Atur Jurus Pertarungan";
                 case "toko": return "Toko Desa";
                 case "tas": return "Tas & Perlengkapan";
                 case "arena": return "Arena & PvP WiFi";
@@ -4479,6 +4793,10 @@ public class MainActivity extends Activity {
                             "Menang PvP WiFi: " + profile.pvpWins + " • Kalah: " + profile.pvpLosses, "", ""));
                     rows.add(new Row("Lawan Ninja AI", "Duel arena offline, hadiah emas + token.", "Bertarung ▶", "arenaAi"));
                     rows.add(new Row("PvP WiFi Lokal", "Duel 1 lawan 1 dengan teman di WiFi/hotspot yang sama.", "Buka ▶", "pvpOpen"));
+                    rows.add(new Row("Atur Jurus Pertarungan",
+                            "Pilih 6 jurus yang dibawa ke arena/PvP. Sekarang terpasang "
+                                    + profile.loadoutCount() + "/6.",
+                            "Atur ▶", "openLoadout"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra sebelum bertarung.", "Sembuh", "healFree"));
                     break;
                 case "hewan":
@@ -4497,6 +4815,10 @@ public class MainActivity extends Activity {
                 case "latihan":
                     rows.add(new Row("Latihan Bebas", "Uji jurus pada target latihan tanpa risiko.", "Mulai ▶", "training"));
                     rows.add(new Row("Pratinjau Jurus", "Buka Akademi, pilih jurus, tekan Lihat Efek.", "Akademi", "building:akademi"));
+                    rows.add(new Row("Atur Jurus Pertarungan",
+                            "Pilih 6 jurus yang dibawa bertarung. Sekarang terpasang "
+                                    + profile.loadoutCount() + "/6.",
+                            "Atur ▶", "openLoadout"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
                 case "markas": {
@@ -4512,6 +4834,10 @@ public class MainActivity extends Activity {
                                     : "Kontribusimu " + profile.clanContribution + " poin • "
                                             + Clan.tierName(Clan.memberTier(profile)) + ". " + Clan.benefitText(profile),
                             "Buka ▶", "building:klan"));
+                    rows.add(new Row("Atur Jurus Pertarungan",
+                            "Pilih 6 jurus yang dibawa ke misi/ujian/arena/PvP. Terpasang "
+                                    + profile.loadoutCount() + "/6.",
+                            "Atur ▶", "openLoadout"));
                     rows.add(new Row("Rumah Sakit Desa", "Sembuh HP & chakra, selalu gratis.", "Sembuh", "healFree"));
                     rows.add(new Row("Pengaturan & Cadangan", "Musik, suara, getaran, ekspor/impor save.", "Buka", "building:pengaturan"));
                     rows.add(new Row("Keluar ke Slot Karakter", "Progres tersimpan otomatis.", "Keluar", "backSlots"));
@@ -5084,7 +5410,154 @@ public class MainActivity extends Activity {
             }
             button(c, x + 138, by, 112, 52, "▶ Pratinjau",
                     "previewSkillAnim:" + s.id, 0xFF6A1B9A);
-            button(c, x + w - 126, by, 112, 52, "Latihan", "previewSkill", 0xFF1565C0);
+            boolean canPasang = lv > 0 && s.type != GameData.SKILL_PASSIVE
+                    && !profile.loadoutContains(s.id)
+                    && profile.firstEmptyLoadoutSlot() >= 0;
+            if (canPasang) {
+                button(c, x + w - 126, by, 112, 52, "Pasang ke Pertarungan",
+                        "loadoutEquipSkill:" + s.id, 0xFF2E7D32);
+            } else if (lv > 0 && profile.loadoutContains(s.id)) {
+                button(c, x + w - 126, by, 112, 52,
+                        "Di Slot " + (profile.loadoutSlotOf(s.id) + 1) + " ✓",
+                        "openLoadout", 0xFF2E7D32);
+            } else {
+                button(c, x + w - 126, by, 112, 52, "Latihan", "previewSkill", 0xFF1565C0);
+            }
+        }
+
+        String skillFocusText(GameData.Skill s) {
+            if (s.event) return Event.def(s.id).focus;
+            if (s.exclusive) return "Eksklusif hadiah";
+            return s.element >= 0 ? "Elemen " + GameData.ELEMENTS[s.element] : "Jurus umum";
+        }
+
+        /**
+         * Atur Jurus Pertarungan v2.3.0: 6 slot di atas, grid semua jurus
+         * dimiliki di kiri (ketuk kartu = pasang ke slot terpilih, ketuk
+         * ⓘ = detail + pratinjau dulu), detail jurus di kanan.
+         */
+        void drawLoadoutPanel(Canvas c) {
+            profile.sanitizeLoadout();
+            text(c, "Ketuk slot, lalu ketuk jurus untuk memasangnya. Hanya 6 jurus ini "
+                            + "yang tampil saat bertarung.",
+                    84, 134, 23, 0xFF5D4037, false);
+            // Enam slot jurus pertarungan
+            float slotW = 176, slotH = 128, gap = 10;
+            for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
+                float x = 84 + i * (slotW + gap);
+                float y = 146;
+                int skillId = profile.loadout[i];
+                GameData.Skill s = GameData.skill(skillId);
+                boolean sel = i == loadoutSlotSel;
+                catalogFrame(c, x, y, slotW, slotH,
+                        s == null ? 0 : s.event ? 3 : Math.min(3, Art.skillTier(skillId)), sel);
+                textCenter(c, "SLOT " + (i + 1), x + slotW / 2, y + 26, 20,
+                        sel ? 0xFFC62828 : 0xFF6D4C41, true);
+                if (s != null) {
+                    drawSkillArt(c, x + slotW / 2, y + 62, 0.62f, skillId);
+                    textCenter(c, trimTo(s.name, 18, slotW - 14), x + slotW / 2, y + 104,
+                            18, 0xFF3E2723, true);
+                    textCenter(c, "Lv." + profile.skillLevel(skillId) + " • " + s.cpCost
+                                    + " CP" + (s.natureCost > 0 ? " • Alam " + s.natureCost : "")
+                                    + " • Tunggu " + s.cooldown,
+                            x + slotW / 2, y + 124, 16, 0xFF1565C0, true);
+                } else {
+                    textCenter(c, "— kosong —", x + slotW / 2, y + 72, 24, 0xFFBCAAA4, true);
+                    textCenter(c, "ketuk jurus di bawah", x + slotW / 2, y + 102, 17,
+                            0xFF8D6E63, false);
+                }
+                buttons.add(new Btn(x, y, slotW, slotH, "loadoutSlot:" + i));
+            }
+            // Grid jurus dimiliki
+            java.util.List<Integer> owned = profile.ownedBattleSkills();
+            float top = 298, cardW = 164, cardH = 138;
+            int cols = 4;
+            int rowsN = (owned.size() + cols - 1) / cols;
+            int maxScroll = Math.max(0, rowsN * (int) (cardH + gap) - 304);
+            panelScroll = Math.max(0, Math.min(panelScroll, maxScroll));
+            text(c, "Jurus yang kamu miliki (" + owned.size() + ") — terpasang "
+                            + profile.loadoutCount() + "/6",
+                    84, top - 8, 23, 0xFF4E2A12, true);
+            c.save();
+            c.clipRect(80, top, 792, top + 304);
+            for (int i = 0; i < owned.size(); i++) {
+                int skillId = owned.get(i);
+                GameData.Skill s = GameData.skill(skillId);
+                float x = 84 + (i % cols) * (cardW + gap);
+                float y = top + (i / cols) * (cardH + gap) - panelScroll;
+                if (y + cardH < top || y > top + 304) continue;
+                int inSlot = profile.loadoutSlotOf(skillId);
+                catalogFrame(c, x, y, cardW, cardH,
+                        s.event ? 3 : Math.min(3, Art.skillTier(skillId)),
+                        skillId == panelArg);
+                drawSkillArt(c, x + cardW / 2, y + 50, 0.66f, skillId);
+                textCenter(c, trimTo(s.name, 18, cardW - 12), x + cardW / 2, y + 98,
+                        18, 0xFF3E2723, true);
+                textCenter(c, "Lv." + profile.skillLevel(skillId) + " • "
+                                + trimTo(skillFocusText(s), 16, 92),
+                        x + cardW / 2, y + 120, 16,
+                        s.event ? 0xFF6A1B9A : 0xFF6D4C41, s.event);
+                if (inSlot >= 0) {
+                    roundRect(c, x + 8, y + 8, 74, 30, 0xFF2E7D32);
+                    textCenter(c, "Slot " + (inSlot + 1) + " ✓", x + 45, y + 30, 18,
+                            0xFFFFFFFF, true);
+                }
+                buttons.add(new Btn(x, Math.max(top, y), cardW,
+                        Math.min(cardH, top + 304 - Math.max(top, y)),
+                        "loadoutPick:" + skillId));
+                // Tombol detail ⓘ di pojok kanan atas kartu (menang sentuhan).
+                circle(c, x + cardW - 24, y + 24, 19, 0xFF1565C0);
+                textCenter(c, "i", x + cardW - 24, y + 32, 24, 0xFFFFFFFF, true);
+                buttons.add(new Btn(x + cardW - 48, Math.max(top, y), 48, 48,
+                        "loadoutDetail:" + skillId));
+            }
+            c.restore();
+            if (maxScroll > 0) {
+                button(c, 752, 300, 40, 70, "▲", "scrollUp", 0xFF6D4C41);
+                button(c, 752, 520, 40, 70, "▼", "scrollDown", 0xFF6D4C41);
+            }
+            // Detail jurus terpilih + pratinjau sebelum memasang
+            float dx = 804, dy = 298, dw = 386, dh = 304;
+            GameData.Skill s = GameData.skill(panelArg);
+            roundRect(c, dx, dy, dw, dh, 0xFFFFFBEB);
+            strokeRound(c, dx, dy, dw, dh,
+                    s != null && s.event ? 0xFF6A1B9A : 0xFFC89B5A, 3);
+            if (s == null || profile.skillLevel(s.id) <= 0) {
+                textCenter(c, "Pilih jurus", dx + dw / 2, dy + 80, 28, 0xFF6D4C41, true);
+            } else {
+                if (previewKind == 0 && previewId == s.id) {
+                    drawPreviewStage(c, dx + 12, dy + 10, dw - 24, 128);
+                } else {
+                    catalogFrame(c, dx + 12, dy + 10, dw - 24, 128,
+                            s.event ? 3 : Math.min(3, Art.skillTier(s.id)), false);
+                    drawSkillArt(c, dx + dw / 2, dy + 72, 0.92f, s.id);
+                }
+                textCenter(c, trimTo(s.name, 27, dw - 26), dx + dw / 2, dy + 168,
+                        27, 0xFF3E2723, true);
+                textCenter(c, trimTo(skillFocusText(s) + " • Lv."
+                                + profile.skillLevel(s.id) + "/5 • " + s.cpCost + " CP"
+                                + (s.natureCost > 0 ? " • Alam " + s.natureCost : "")
+                                + " • Tunggu " + s.cooldown, 20, dw - 26),
+                        dx + dw / 2, dy + 196, 20,
+                        s.event ? 0xFF6A1B9A : 0xFF6D4C41, s.event);
+                wrapText(c, s.event
+                                ? Event.effectText(s.id, profile.skillLevel(s.id)) : s.desc,
+                        dx + 22, dy + 224, dw - 44, 19, 0xFF5D4037, 2);
+                int inSlot = profile.loadoutSlotOf(s.id);
+                button(c, dx + 12, dy + dh - 54, 176, 46,
+                        inSlot >= 0 ? "Terpasang Slot " + (inSlot + 1)
+                                : "Pasang ke Slot " + (loadoutSlotSel + 1),
+                        "loadoutEquip", inSlot >= 0 ? 0xFF2E7D32 : 0xFF6A1B9A);
+                button(c, dx + 198, dy + dh - 54, 84, 46, "▶ Lihat",
+                        "previewSkillAnim:" + s.id, 0xFF6A1B9A);
+                button(c, dx + 292, dy + dh - 54, 82, 46, "Latihan",
+                        "previewSkill", 0xFF1565C0);
+            }
+            // Tombol bawah
+            button(c, 84, 616, 300, 54, "✦ Isi Otomatis Terkuat", "loadoutAuto", 0xFF2E7D32);
+            button(c, 398, 616, 300, 54, "Kosongkan Slot " + (loadoutSlotSel + 1),
+                    "loadoutClear", 0xFF8E2424);
+            button(c, 804, 616, 386, 54, "✓ Selesai — Kembali", "loadoutBack", 0xFF1565C0);
         }
 
         /** Hewan: grid kartu bergambar + detail. */
@@ -5206,8 +5679,9 @@ public class MainActivity extends Activity {
                     myClan == null ? "Klan Desa (Offline)" : myClan.name + " — Peringkat "
                             + Clan.rank(profile, myClan.id),
                     "building:klan", 0xFFAD1457);
-            button(c, 846, 588, 164, 56, "Sembuh", "healFree", 0xFF2E7D32);
-            button(c, 1026, 588, 164, 56, "Pengaturan", "building:pengaturan", 0xFF6D4C41);
+            button(c, 846, 588, 104, 56, "Sembuh", "healFree", 0xFF2E7D32);
+            button(c, 958, 588, 116, 56, "Atur Jurus", "openLoadout", 0xFF6A1B9A);
+            button(c, 1082, 588, 108, 56, "Pengaturan", "building:pengaturan", 0xFF6D4C41);
         }
 
         void drawSkyMini(Canvas c, float x, float y, float w, float h) {
@@ -5403,9 +5877,11 @@ public class MainActivity extends Activity {
                 button(c, x + 330, 508, 170, 62, hard ? "Mulai Hard ▶" : "Mulai Easy ▶",
                         "startMode:" + diff, hard ? 0xFFC62828 : 0xFF2E7D32);
             }
-            button(c, 92, 612, 240, 58, "◀ Kembali", "backMisi", 0xFF6D4C41);
+            button(c, 92, 612, 220, 58, "◀ Kembali", "backMisi", 0xFF6D4C41);
+            button(c, 328, 612, 250, 58, "⚔ Atur Jurus (" + profile.loadoutCount() + "/6)",
+                    "openLoadout", 0xFF6A1B9A);
             text(c, "Hadiah eksklusif hanya sekali per mode; lulus Easy tetap bisa mengambil hadiah Hard.",
-                    360, 650, 23, 0xFF6D4C41, false);
+                    600, 650, 22, 0xFF6D4C41, false);
         }
 
         void drawPanel(Canvas c) {
@@ -5424,6 +5900,7 @@ public class MainActivity extends Activity {
             if (panel.equals("jurus")) { drawSkillDetail(c); return; }
             if (panel.equals("toko") || panel.equals("tas")) { drawItemCatalog(c); return; }
             if (panel.equals("akademi")) { drawSkillCatalog(c); return; }
+            if (panel.equals("aturjurus")) { drawLoadoutPanel(c); return; }
             if (panel.equals("event")) { drawEventPanel(c); return; }
             if (panel.equals("hewan")) { drawPetCatalog(c); return; }
             if (panel.equals("markas")) { drawProfilePanel(c); return; }
@@ -5546,9 +6023,19 @@ public class MainActivity extends Activity {
                     s.event && lv > 0 ? "eventUpgrade"
                             : s.event ? "building:event" : "learnSkill",
                     s.event || s.exclusive ? 0xFF6A1B9A : 0xFF2E7D32);
-            button(c, x + 172, 616, 156, 56, "▶ Pratinjau",
+            button(c, x + 166, 616, 110, 56, "▶ Pratinjau",
                     "previewSkillAnim:" + s.id, 0xFF6A1B9A);
-            button(c, x + 344, 616, 156, 56, "Latihan", "previewSkill", 0xFF1565C0);
+            button(c, x + 286, 616, 104, 56, "Latihan", "previewSkill", 0xFF1565C0);
+            if (lv > 0 && s.type != GameData.SKILL_PASSIVE
+                    && !profile.loadoutContains(s.id)
+                    && profile.firstEmptyLoadoutSlot() >= 0) {
+                button(c, x + 400, 616, 100, 56, "Pasang ke Pertarungan",
+                        "loadoutEquipSkill:" + s.id, 0xFF2E7D32);
+            } else if (lv > 0 && profile.loadoutContains(s.id)) {
+                button(c, x + 400, 616, 100, 56,
+                        "Di Slot " + (profile.loadoutSlotOf(s.id) + 1) + " ✓",
+                        "openLoadout", 0xFF2E7D32);
+            }
         }
 
         void drawPvp(Canvas c) {
@@ -5580,17 +6067,133 @@ public class MainActivity extends Activity {
                 button(c, 460, 486, 360, 84, myReady ? "Menunggu lawan…" : "SIAP!", "pvpReady",
                         myReady ? 0xFF8D6E63 : 0xFF2E7D32);
             }
-            button(c, 190, 580, 220, 62, "Batal", "pvpCancel", 0xFF8E2424);
+            button(c, 190, 580, 200, 62, "Batal", "pvpCancel", 0xFF8E2424);
+            button(c, 404, 580, 250, 62,
+                    "⚔ Atur Jurus (" + profile.loadoutCount() + "/6)", "openLoadout", 0xFF6A1B9A);
             if (session != null)
-                button(c, 440, 580, 220, 62,
+                button(c, 668, 580, 200, 62,
                         "Chat" + (chatUnread > 0 ? " (" + chatUnread + ")" : ""), "chatToggle", 0xFF1565C0);
             drawChatOverlay(c);
-            text(c, "Tanpa internet: cukup WiFi/hotspot yang sama.", 720, 620, 24, 0xFF6D4C41, false);
+            text(c, "Tanpa internet: cukup WiFi/hotspot yang sama.", 884, 620, 22, 0xFF6D4C41, false);
         }
 
 
+        /**
+         * Latar pertarungan berlapis per daerah misi (v2.3.0): siluet khas
+         * daerah di belakang petarung + partikel daun/salju/abu/bara.
+         * Arena/PvP/latihan memakai festival; ujian memakai tema elemen.
+         */
+        void drawBattleBackdrop(Canvas c) {
+            long t = System.currentTimeMillis();
+            int area = battleMode == 0 && curMission != null ? curMission.id / 5 : -1;
+            if (area < 0) return; // festival arena sudah berlapis
+            switch (area) {
+                case 1: // Hutan Bambu: rumpun bambu beruas
+                    for (int i = 0; i < 12; i++) {
+                        float bx = 40 + i * 108 + (i % 3) * 18;
+                        line(c, bx, 560, bx + 8, 250, i % 2 == 0 ? 0xFF2E7D32 : 0xFF43A047, 13);
+                        for (int r = 0; r < 4; r++)
+                            line(c, bx - 8, 500 - r * 62, bx + 16, 500 - r * 62, 0xFF1B5E20, 5);
+                        poly(c, 0xFF66BB6A, bx + 6, 268, bx + 52, 240, bx + 14, 292);
+                        poly(c, 0xFF43A047, bx + 4, 330, bx - 40, 306, bx - 2, 352);
+                    }
+                    break;
+                case 2: // Sungai Jernih: aliran + batu + riak
+                    poly(c, 0xFF29B6F6, 0, 520, 420, 470, 900, 520, 1280, 480, 1280, 620, 0, 620);
+                    poly(c, 0xFF81D4FA, 0, 545, 460, 500, 920, 545, 1280, 510, 1280, 560, 0, 575);
+                    for (int i = 0; i < 9; i++) {
+                        float rx = 90 + i * 140 + (t / 18 + i * 30) % 46;
+                        oval(c, rx, 540 + (i % 3) * 26, 34, 8, 0xAAFFFFFF);
+                        oval(c, 120 + i * 135, 500 + (i % 2) * 18, 30, 15, 0xFF78909C);
+                    }
+                    break;
+                case 3: // Gua Batu: stalaktit + kristal bercahaya
+                    for (int i = 0; i < 10; i++) {
+                        float sx = 30 + i * 132;
+                        poly(c, 0xFF455A64, sx, 150, sx + 34, 150, sx + 17, 250 + (i % 3) * 44);
+                        poly(c, 0xFF607D8B, sx + 6, 150, sx + 20, 150, sx + 17, 232 + (i % 3) * 44);
+                    }
+                    for (int i = 0; i < 7; i++) {
+                        float kx = 110 + i * 175;
+                        poly(c, 0xFFB3E5FC, kx, 560, kx + 20, 478, kx + 42, 560);
+                        poly(c, 0xFFE1F5FE, kx + 20, 478, kx + 42, 560, kx + 22, 560);
+                        circle(c, kx + 20, 500, 22, 0x3381D4FA);
+                    }
+                    break;
+                case 4: // Pasar Malam: kios + lentera gantung
+                    for (int i = 0; i < 4; i++) {
+                        float sx = 130 + i * 330;
+                        drawStall(c, sx, 520, new int[]{0xFFC62828, 0xFF1565C0,
+                                0xFF2E7D32, 0xFF6A1B9A}[i]);
+                    }
+                    drawLanternString(c, 300);
+                    break;
+                case 5: // Gunung Kabut: punggung bersalju + kabut bergeser
+                    poly(c, 0xFF546E7A, -60, 560, 300, 300, 660, 560);
+                    poly(c, 0xFFECEFF1, 248, 348, 300, 300, 354, 350, 326, 338, 300, 362, 274, 336);
+                    poly(c, 0xFF455A64, 620, 560, 980, 280, 1340, 560);
+                    poly(c, 0xFFECEFF1, 922, 332, 980, 280, 1040, 334, 1008, 320, 980, 346, 950, 318);
+                    for (int i = 0; i < 6; i++) {
+                        float fx = (i * 260 + t / 24) % 1400 - 80;
+                        oval(c, fx, 452 + (i % 3) * 42, 150, 30, 0x55ECEFF1);
+                    }
+                    break;
+                case 6: // Danau Cermin: danau + teratai + pantulan bulan
+                    poly(c, 0xFF4FC3F7, 0, 500, 1280, 470, 1280, 640, 0, 640);
+                    poly(c, 0xFFB3E5FC, 0, 530, 1280, 505, 1280, 545, 0, 565);
+                    oval(c, 1085, 560, 52, 12, 0x99FFF8E1);
+                    for (int i = 0; i < 8; i++) {
+                        float lx = 100 + i * 155, ly = 545 + (i % 3) * 30;
+                        oval(c, lx, ly, 30, 11, 0xFF43A047);
+                        if (i % 2 == 0) circle(c, lx + 8, ly - 8, 8, 0xFFF48FB1);
+                    }
+                    break;
+                case 7: // Gerbang Terakhir: gerbang raksasa + obor
+                    roundRect(c, 520, 250, 34, 300, 0xFF8E2424);
+                    roundRect(c, 726, 250, 34, 300, 0xFF8E2424);
+                    roundRect(c, 470, 214, 340, 40, 0xFFB23A3A);
+                    roundRect(c, 500, 300, 280, 28, 0xFF8E2424);
+                    poly(c, 0xFF6D1B1B, 450, 218, 640, 168, 830, 218, 790, 238, 490, 238);
+                    drawGlyph(c, 640, 234, 17, 4, 0xFFFFD54F);
+                    drawLantern(c, 470, 380);
+                    drawLantern(c, 810, 380);
+                    break;
+                default: // Akademi Desa: papan latihan + target
+                    for (int i = 0; i < 3; i++) {
+                        float tx = 180 + i * 460;
+                        line(c, tx, 560, tx, 420, 0xFF8D5A2B, 12);
+                        circle(c, tx, 396, 42, 0xFFFFFFFF);
+                        circle(c, tx, 396, 30, 0xFFC62828);
+                        circle(c, tx, 396, 17, 0xFFFFFFFF);
+                        circle(c, tx, 396, 8, 0xFFC62828);
+                    }
+            }
+            // Partikel daerah: daun / salju / abu / bara / kelopak
+            for (int i = 0; i < 26; i++) {
+                float px = (i * 149 + t / (area == 5 ? 26 : 15)) % 1300 - 10;
+                float py = 200 + (i * 53 + t / (area == 5 ? 34 : 22)) % 400;
+                switch (area) {
+                    case 1: case 6:
+                        oval(c, px, py, 8, 5, area == 1 ? 0xCC66BB6A : 0xCCF8BBD0);
+                        break;
+                    case 5:
+                        circle(c, px, py, 4, 0xEEFFFFFF);
+                        break;
+                    case 3:
+                        circle(c, px, py, 3, 0xAAFFD54F);
+                        break;
+                    case 7:
+                        circle(c, px, py, 3.6f, i % 2 == 0 ? 0xCCFF7043 : 0xCCFFD54F);
+                        break;
+                    default:
+                        oval(c, px, py, 7, 4.5f, 0xCCF8BBD0);
+                }
+            }
+        }
+
         void drawBattle(Canvas c) {
             drawSkyFestival(c, true);
+            drawBattleBackdrop(c);
             if (battle == null) {
                 textCenter(c, "Memuat pertarungan…", 640, 360, 36, 0xFFFFFFFF, true);
                 return;
@@ -5770,7 +6373,25 @@ public class MainActivity extends Activity {
 
             // Menu jurus radial di tengah
             Battle.Fighter me = battle.f[battleMode == 3 ? myPvpIndex : 0];
+            // Hanya 6 jurus terpasang di Atur Jurus yang tampil.
             int[] skillIds = profile != null ? profile.battleSkills() : new int[0];
+            if (battleMode == 2 && trainingSkillId >= 0) {
+                boolean shown = false;
+                for (int id : skillIds) if (id == trainingSkillId) shown = true;
+                if (!shown) {
+                    int[] withTraining = new int[skillIds.length + 1];
+                    withTraining[0] = trainingSkillId;
+                    System.arraycopy(skillIds, 0, withTraining, 1, skillIds.length);
+                    skillIds = withTraining;
+                }
+            }
+            if (skillIds.length == 0) {
+                roundRect(c, 340, 238, 600, 64, 0xE64A148C);
+                strokeRound(c, 340, 238, 600, 64, 0xFFFFD54F, 3);
+                textCenter(c, "Belum ada jurus terpasang!", 640, 268, 28, 0xFFFFFFFF, true);
+                textCenter(c, "Serangan dasar tetap bisa. Atur di menu Atur Jurus sebelum bertarung.",
+                        640, 294, 21, 0xFFFFD54F, false);
+            }
             float cx = 640, cy = 392, radius = 118;
             circle(c, cx, cy, 56, 0xD94E2A12);
             strokeCircle(c, cx, cy, 56, 0xFFFFD54F, 4);

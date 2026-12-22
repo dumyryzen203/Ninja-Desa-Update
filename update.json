@@ -1,17 +1,17 @@
 {
-  "versionCode": 8,
-  "versionName": "2.2.0",
-  "notes": "Acara Terbatas Festival Segel Langit: 8 jurus mematikan hanya dibeli dengan token mahal saat event buka dan di-upgrade di Akademi juga dengan token. Pangkat tidak terpaku level: XP bebas sampai Lv.100, Lv.100 tanpa lulus Ujian Chunin tetap Genin; ujian berurutan dan boss berskala.",
-  "apkSha256": "5ecf623c8b91d35ce1203a1dfbbe22076726d8a903b37db806a1b5c9fde1dfa8",
-  "apkSize": 385857,
+  "versionCode": 9,
+  "versionName": "2.3.0",
+  "notes": "Atur Jurus Pertarungan: pilih 6 jurus yang dibawa bertarung. Karakter, bangunan, musuh, dan latar pertarungan lebih detail.",
+  "apkSha256": "a0c5cfd806ea26543e4e9f083c36388658a882489d1ce1da802902fa5ff5dbd0",
+  "apkSize": 406337,
   "patches": [
     {
-      "fromVersionCode": 7,
+      "fromVersionCode": 8,
       "files": [
-        "patch-7-ke-8.gz.b64"
+        "patch-8-ke-9.gz.b64"
       ],
-      "sha256": "366c2ee29fb3a9eaa86752aac999a69d05a7166a06fe98859b3bf7b5d3a6424e",
-      "downloadBytes": 161308
+      "sha256": "a23ad655f7ee53779b7ed4df507f89fd681aff14057eac84b9bc39d2e7648b92",
+      "downloadBytes": 160100
     }
   ],
   "full": {
@@ -19,7 +19,7 @@
       "NinjaDesa.apk.gz.b64.000",
       "NinjaDesa.apk.gz.b64.001"
     ],
-    "sha256": "49f17759c4f637ec7c67c7a19dbd25376eb9258604a016941b1d22394d29b4e3",
-    "downloadBytes": 260164
+    "sha256": "20e136f7c214952d72265a261768a0c4d3bfc5ab68d0d0469ae17fca26becd63",
+    "downloadBytes": 273672
   }
 }

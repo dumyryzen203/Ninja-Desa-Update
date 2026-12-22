@@ -55,9 +55,19 @@ public final class Profile {
      * dimigrasi dari bukti lulus sungguhan di SaveCodec.
      */
     public int rankRuleVersion = 2;
+    /**
+     * Atur Jurus Pertarungan (v2.3.0): 6 slot jurus yang dibawa bertarung,
+     * tersimpan per karakter. -1 = slot kosong. Serangan senjata dasar,
+     * hewan, dan ramuan adalah tombol tetap dan tidak memakan slot.
+     * Save lama tanpa kolom loadout diisi otomatis 6 jurus terkuat oleh
+     * SaveCodec; pilihan pengguna sesudah itu tidak ditimpa update.
+     */
+    public static final int LOADOUT_SLOTS = 6;
+    public final int[] loadout = new int[LOADOUT_SLOTS];
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
+        for (int i = 0; i < LOADOUT_SLOTS; i++) loadout[i] = -1;
     }
 
     public static Profile newCharacter(String name, int gender, int hair, int outfit, int headband, int element) {
@@ -68,6 +78,8 @@ public final class Profile {
         p.element = Math.max(0, Math.min(4, element));
         p.skills.put(p.element * 4, 1);      // jurus elemen pertama
         p.skills.put(20, 1);                  // Lempar Kunai
+        p.loadout[0] = p.element * 4;
+        p.loadout[1] = 20;
         p.inventory.put(0, 3);
         p.inventory.put(2, 2);
         p.hp = p.maxHp(); p.cp = p.maxCp();
@@ -273,28 +285,115 @@ public final class Profile {
         return rankName();
     }
 
-    /** Daftar jurus aktif yang sudah dipelajari (maks 8 untuk menu radial), elemen dulu. */
+    // ---------- Atur Jurus Pertarungan (loadout v2.3.0) ----------
+
+    /** Jurus boleh dipasang: dimiliki dan bukan pasif. */
+    public boolean canEquipSkill(int skillId) {
+        GameData.Skill s = GameData.skill(skillId);
+        return s != null && s.type != GameData.SKILL_PASSIVE && skillLevel(skillId) > 0;
+    }
+
+    /** Semua jurus dimiliki yang bisa dipasang (biasa, eksklusif, event). */
+    public java.util.List<Integer> ownedBattleSkills() {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        for (GameData.Skill s : GameData.SKILLS)
+            if (canEquipSkill(s.id)) out.add(s.id);
+        return out;
+    }
+
+    /** Skor kekuatan untuk "Isi Otomatis Terkuat" dan migrasi save lama. */
+    public int skillStrength(int skillId) {
+        GameData.Skill s = GameData.skill(skillId);
+        if (s == null) return 0;
+        int lv = Math.max(1, skillLevel(skillId));
+        int score = (int) (s.power * (1.0 + (lv - 1) * 0.22));
+        if (s.event) score += 160;
+        else if (s.exclusive) score += 70;
+        if (s.element == element) score += 24;
+        if (s.type == GameData.SKILL_HEAL || s.type == GameData.SKILL_SHIELD) score += 18;
+        return score;
+    }
+
+    public int loadoutSlotOf(int skillId) {
+        for (int i = 0; i < LOADOUT_SLOTS; i++) if (loadout[i] == skillId) return i;
+        return -1;
+    }
+
+    public boolean loadoutContains(int skillId) { return loadoutSlotOf(skillId) >= 0; }
+
+    public int firstEmptyLoadoutSlot() {
+        for (int i = 0; i < LOADOUT_SLOTS; i++) if (loadout[i] < 0) return i;
+        return -1;
+    }
+
+    public int loadoutCount() {
+        int n = 0;
+        for (int id : loadout) if (canEquipSkill(id)) n++;
+        return n;
+    }
+
+    /**
+     * Pasang jurus ke slot. Jurus yang sama tidak bisa dobel: memasang
+     * jurus yang sudah terpasang di slot lain memindahkannya ke slot ini.
+     * @return false bila slot/jurus tidak sah atau jurus belum dimiliki.
+     */
+    public boolean setLoadoutSkill(int slot, int skillId) {
+        if (slot < 0 || slot >= LOADOUT_SLOTS || !canEquipSkill(skillId)) return false;
+        int old = loadoutSlotOf(skillId);
+        if (old == slot) return true;
+        if (old >= 0) loadout[old] = -1;
+        loadout[slot] = skillId;
+        return true;
+    }
+
+    public boolean clearLoadoutSlot(int slot) {
+        if (slot < 0 || slot >= LOADOUT_SLOTS) return false;
+        loadout[slot] = -1;
+        return true;
+    }
+
+    /**
+     * Pasang jurus baru dipelajari/dibeli ke slot kosong pertama
+     * (tombol "Pasang ke Pertarungan" di Akademi/event).
+     * @return nomor slot, atau -1 bila penuh/sudah terpasang/tidak sah.
+     */
+    public int equipSkillToLoadout(int skillId) {
+        if (!canEquipSkill(skillId) || loadoutContains(skillId)) return -1;
+        int slot = firstEmptyLoadoutSlot();
+        if (slot < 0) return -1;
+        loadout[slot] = skillId;
+        return slot;
+    }
+
+    /** Isi 6 slot dengan jurus dimiliki terkuat (event/eksklusif didahulukan skornya). */
+    public void autoFillLoadout() {
+        java.util.List<Integer> owned = ownedBattleSkills();
+        owned.sort((a, b) -> {
+            int d = skillStrength(b) - skillStrength(a);
+            return d != 0 ? d : a - b;
+        });
+        for (int i = 0; i < LOADOUT_SLOTS; i++)
+            loadout[i] = i < owned.size() ? owned.get(i) : -1;
+    }
+
+    /** Bersihkan loadout dari jurus tak dimiliki/pasif/dobel (save rusak/editan). */
+    public void sanitizeLoadout() {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < LOADOUT_SLOTS; i++) {
+            int id = loadout[i];
+            if (!canEquipSkill(id) || !seen.add(id)) loadout[i] = -1;
+        }
+    }
+
+    /**
+     * Jurus yang dibawa bertarung: hanya isi 6 slot Atur Jurus, urut slot.
+     * Jurus dimiliki lain tidak tampil di menu pertarungan.
+     */
     public int[] battleSkills() {
         java.util.List<Integer> list = new java.util.ArrayList<>();
-        // Jurus event mematikan tampil paling depan, lalu jurus eksklusif
-        // hadiah, agar selalu bisa dipakai walau menu radial hanya 8 jurus.
-        for (GameData.Skill s : GameData.SKILLS)
-            if (s.event && skillLevel(s.id) > 0)
-                list.add(s.id);
-        for (GameData.Skill s : GameData.SKILLS)
-            if (s.exclusive && s.type != GameData.SKILL_PASSIVE && skillLevel(s.id) > 0)
-                list.add(s.id);
-        for (int i = 0; i < 4; i++) {
-            int id = element * 4 + i;
-            if (skillLevel(id) > 0) list.add(id);
-        }
-        for (int id = 20; id < 32; id++) {
-            GameData.Skill s = GameData.skill(id);
-            if (s.type != GameData.SKILL_PASSIVE && skillLevel(id) > 0) list.add(id);
-        }
-        int n = Math.min(8, list.size());
-        int[] out = new int[n];
-        for (int i = 0; i < n; i++) out[i] = list.get(i);
+        for (int id : loadout) if (canEquipSkill(id)) list.add(id);
+        int[] out = new int[list.size()];
+        for (int i = 0; i < out.length; i++) out[i] = list.get(i);
         return out;
     }
 }
