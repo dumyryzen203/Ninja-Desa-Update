@@ -107,7 +107,7 @@ public final class Lan {
             int petLevel = range(parse(p[2]), 1, Profile.MAX_LEVEL);
             Map<Integer, Integer> skills = new HashMap<>();
             Map<Integer, Integer> items = new HashMap<>();
-            decodeMap(p[3].replace("/", ","), skills, 0, 57, 1, 10);
+            decodeMap(p[3].replace("/", ","), skills, 0, 65, 1, 10);
             decodeMap(p[4].replace('/', ','), items, 0, 199, 0, 999);
             if (skills.isEmpty()) return false;
             String[] gear = p[5].split("/", -1);
@@ -155,7 +155,7 @@ public final class Lan {
         if (parts.length != Profile.LOADOUT_SLOTS) return false;
         int[] values = new int[Profile.LOADOUT_SLOTS];
         try {
-            for (int i = 0; i < parts.length; i++) values[i] = range(parse(parts[i]), -1, 57);
+            for (int i = 0; i < parts.length; i++) values[i] = range(parse(parts[i]), -1, 65);
         } catch (Exception e) {
             return false;
         }
@@ -170,6 +170,45 @@ public final class Lan {
         }
         f.loadoutRestricted = true;
         return true;
+    }
+
+    /** Ekstensi v2.8.0: talenta, punggung, enchant, cabang hewan, poin elemen. */
+    public static String encodeV28(Battle.Fighter f) {
+        StringBuilder b = new StringBuilder();
+        b.append(f.talentPath).append('/').append(f.secretPath);
+        for (int v : f.talentLevels) b.append('/').append(v);
+        for (int v : f.secretLevels) b.append('/').append(v);
+        b.append('/').append(f.backItem)
+         .append('/').append(f.enchantWeaponElem).append('/').append(f.enchantWeaponLv)
+         .append('/').append(f.enchantArmorElem).append('/').append(f.enchantArmorLv)
+         .append('/').append(f.petBranch).append('/').append(f.purifyChance);
+        for (int v : f.elemPoints) b.append('/').append(v);
+        return b.toString();
+    }
+    public static boolean applyV28(Battle.Fighter f, String text) {
+        if (f == null || text == null || text.length() > 300) return false;
+        try {
+            String[] p = text.split("/", -1);
+            if (p.length != 23) return false;
+            int[] v = new int[23];
+            for (int i = 0; i < 23; i++) v[i] = parse(p[i]);
+            f.talentPath = range(v[0], -1, Saga.TALENTS.length - 1);
+            f.secretPath = range(v[1], -1, Saga.SECRETS.length - 1);
+            for (int i = 0; i < 6; i++) f.talentLevels[i] = range(v[2 + i], 0, 10);
+            for (int i = 0; i < 3; i++) f.secretLevels[i] = range(v[8 + i], 0, 10);
+            GameData.Item back = GameData.item(v[11]);
+            f.backItem = back != null && back.slot == 6 ? v[11] : -1;
+            f.enchantWeaponElem = range(v[12], -1, 4);
+            f.enchantWeaponLv = range(v[13], 0, Saga.ENCHANT_MAX);
+            f.enchantArmorElem = range(v[14], -1, 4);
+            f.enchantArmorLv = range(v[15], 0, Saga.ENCHANT_MAX);
+            f.petBranch = range(v[16], -1, 2);
+            f.purifyChance = range(v[17], 0, 60);
+            for (int i = 0; i < 5; i++) f.elemPoints[i] = range(v[18 + i], 0, 50);
+            if (f.talentPath == 3 && f.talentLevels[2] > 0 && f.shield <= 0)
+                f.shield += 40 + f.talentLevels[2] * 25;
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     public static Battle.Fighter decodeFighter(String s) {
@@ -191,7 +230,7 @@ public final class Lan {
         f.dodge = range(parse(p[13]), 0, 60);
         f.petId = range(parse(p[14]), -1, 5);
         f.petLevel = range(parse(p[15]), 1, Profile.MAX_LEVEL);
-        decodeMap(p[16], f.skillLevels, 0, 57, 1, 10);
+        decodeMap(p[16], f.skillLevels, 0, 65, 1, 10);
         decodeMap(p[17], f.items, 0, 199, 0, 999);
         if (f.skillLevels.isEmpty()) throw new IllegalArgumentException("Tidak ada jurus");
         return f;
@@ -336,7 +375,7 @@ public final class Lan {
             st.poison[i] = range(parse(p[4]), 0, 20);
             st.stun[i] = range(parse(p[5]), 0, 20);
             st.dodging[i] = parse(p[6]) != 0;
-            decodeMap(p[7].replace("/", ","), st.cooldowns.get(i), 0, 57, 0, 20);
+            decodeMap(p[7].replace("/", ","), st.cooldowns.get(i), 0, 1012, 0, 20);
             decodeMap(p[8].replace('/', ','), st.items.get(i), 0, 199, 0, 999);
             st.nature[i] = range(parse(p[9]), 0, 100);
         }
@@ -347,7 +386,7 @@ public final class Lan {
             if (hExt.length != 6 || !"x1".equals(hExt[0]))
                 throw new IllegalArgumentException("Ekstensi state rusak");
             st.hasEvent = true;
-            st.actionType = range(parse(hExt[1]), -1, 6);
+            st.actionType = range(parse(hExt[1]), -1, 8);
             st.actionArg = range(parse(hExt[2]), -1, 1000);
             st.crit = parse(hExt[3]) != 0;
             st.reflectDamage = range(parse(hExt[4]), 0, 100000);
@@ -524,6 +563,8 @@ public final class Lan {
         private volatile boolean peerEvent = false; // lawan mendukung jurus event v2.2.0
         private volatile boolean peerLoadout = false; // lawan mendukung Atur Jurus v2.3.0
         private volatile String peerLoadoutText = "";
+        private volatile boolean peerV28 = false; // lawan mendukung v2.8.0
+        private volatile String peerV28Text = "";
         private volatile String peerExt = "";
         private volatile String localExt = "";
         private volatile long lastMyChatAt = 0, lastGuestChatAt = 0;
@@ -564,6 +605,9 @@ public final class Lan {
 
         private String localLoadout() {
             return encodeLoadout(Battle.fromProfile(myProfile, true));
+        }
+        private String localV28() {
+            return encodeV28(Battle.fromProfile(myProfile, true));
         }
 
         private void status(String m) { try { cb.onStatus(m); } catch (Exception ignored) {} }
@@ -691,6 +735,7 @@ public final class Lan {
                             turnDeadline = System.currentTimeMillis() + TURN_MS;
                             send("LOBBY|1|1|event1|" + localExtension());
                             send("LOADOUT|" + encodeLoadout(battle.f[0]));
+                            send("V28|" + encodeV28(battle.f[0]));
                             send("START|1|" + encodeFighter(battle.f[1]) + "|" + encodeFighter(battle.f[0]));
                             broadcastState();
                             status(foeName + " tersambung kembali.");
@@ -770,6 +815,7 @@ public final class Lan {
                     + "|event1|" + localExtension());
             // Pengumuman dukungan Atur Jurus; tamu lama mengabaikan pesan ini.
             send("LOADOUT|" + localLoadout());
+            send("V28|" + localV28());
             try { cb.onLobby(foeName, myReady, foeReady); } catch (Exception ignored) {}
         }
 
@@ -836,6 +882,13 @@ public final class Lan {
                                 applyLoadout(battle.f[1], peerLoadoutText);
                         }
                         break;
+                    case "V28":
+                        synchronized (battleLock) {
+                            peerV28 = true;
+                            peerV28Text = p.length > 1 ? p[1] : "";
+                            if (battle != null) applyV28(battle.f[1], peerV28Text);
+                        }
+                        break;
                     case "ACTION": {
                         Battle.Action a = p.length > 1 ? Battle.Action.decode(p[1]) : null;
                         synchronized (battleLock) {
@@ -890,9 +943,11 @@ public final class Lan {
             // Tamu versi baru: tegakkan loadout-nya. Tamu lama: tanpa
             // batasan loadout, aturan lama (event terkunci) tetap berlaku.
             if (peerLoadout) applyLoadout(guest, peerLoadoutText);
+            if (peerV28) applyV28(guest, peerV28Text);
             guest.hp = guest.maxHp; guest.cp = guest.maxCp;
             battle = new Battle(myFighter, guest, System.nanoTime(), false);
             battle.eventSkillsAllowed = peerEvent;
+            battle.itemLimit = 5; // batas ramuan PvP v2.8.0
             battle.lastLog = "Duel dimulai! " + myFighter.name + " melawan " + guest.name + ".";
             resultReported = false;
             rematchMine = rematchFoe = false;
@@ -910,8 +965,10 @@ public final class Lan {
             // Loadout terbaru dari lobi berlaku pada tanding ulang.
             applyLoadout(a, localLoadout());
             if (peerLoadout) applyLoadout(b, peerLoadoutText);
+            if (peerV28) applyV28(b, peerV28Text);
             battle = new Battle(a, b, System.nanoTime(), false);
             battle.eventSkillsAllowed = peerEvent;
+            battle.itemLimit = 5;
             battle.turn = 1; // tamu mulai duluan pada tanding ulang
             battle.lastLog = "Tanding ulang dimulai!";
             resultReported = false;
@@ -1027,6 +1084,15 @@ public final class Lan {
                                     send("READY|event1|" + localExtension());
                                 }
                                 break;
+                            case "V28":
+                                boolean firstV28 = !peerV28;
+                                peerV28 = true;
+                                peerV28Text = p.length > 1 ? p[1] : "";
+                                if (firstV28 && myReady && !battleActive) {
+                                    send("V28|" + localV28());
+                                    send("READY|event1|" + localExtension());
+                                }
+                                break;
                             case "START": {
                                 Battle.Fighter me = decodeFighter(p[2]);
                                 Battle.Fighter foe = decodeFighter(p[3]);
@@ -1035,6 +1101,8 @@ public final class Lan {
                                 applyLoadout(me, localLoadout());
                                 if (peerEvent) applyFighterExt(foe, peerExt);
                                 if (peerLoadout) applyLoadout(foe, peerLoadoutText);
+                                applyV28(me, localV28());
+                                if (peerV28) applyV28(foe, peerV28Text);
                                 myFighter = me; foeFighter = foe;
                                 battleActive = true;
                                 resultReported = false;
@@ -1121,6 +1189,7 @@ public final class Lan {
                 // tak dikenal. Urutan socket menjamin host menerimanya
                 // sebelum READY.
                 if (peerLoadout) send("LOADOUT|" + localLoadout());
+                if (peerV28) send("V28|" + localV28());
                 // Host lama mengabaikan field tambahan ini; host baru
                 // memakainya untuk negosiasi jurus event.
                 send("READY|event1|" + localExtension());
@@ -1161,6 +1230,7 @@ public final class Lan {
         public boolean peerSupportsChat() { return peerChat; }
         public boolean peerSupportsEvent() { return peerEvent; }
         public boolean peerSupportsLoadout() { return peerLoadout; }
+        public boolean peerSupportsV28() { return peerV28; }
 
         /**
          * Kirim pesan chat ke lawan. Hanya antar dua HP sesi ini.
@@ -1216,5 +1286,5 @@ public final class Lan {
 
     public static final List<String> KNOWN_TYPES = new CopyOnWriteArrayList<>(
             java.util.Arrays.asList("HELLO", "REJOIN", "READY", "ACTION", "REMATCH", "BYE", "PING", "CHAT",
-                    "WELCOME", "LOBBY", "START", "STATE", "ERROR", "REMATCH_REQ", "PONG", "LOADOUT"));
+                    "WELCOME", "LOBBY", "START", "STATE", "ERROR", "REMATCH_REQ", "PONG", "LOADOUT", "V28"));
 }

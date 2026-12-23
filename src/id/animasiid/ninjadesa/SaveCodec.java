@@ -62,10 +62,45 @@ public final class SaveCodec {
         put(b, "extraElements", p.extraElements[0] + "," + p.extraElements[1]);
         put(b, "goldDailyClaim", p.lastGoldDailyClaim);
         put(b, "goldMissionClaim", p.lastGoldMissionClaim);
+        // v2.8.0 opsional: save lama tanpa kolom ini memakai bawaan.
+        put(b, "backItem", p.backItem);
+        put(b, "talentPath", p.talentPath); put(b, "secretPath", p.secretPath);
+        put(b, "talentLevels", join(p.talentLevels));
+        put(b, "secretLevels", join(p.secretLevels));
+        put(b, "talentPoints", p.talentPoints);
+        put(b, "tpTrainDate", p.tpTrainingDate); put(b, "tpTrainDone", p.tpTrainingDone);
+        put(b, "materials", join(p.materials));
+        put(b, "huntDate", p.huntDate); put(b, "huntBadges", p.huntBadgesUsed);
+        put(b, "huntDone", p.huntDoneMask);
+        put(b, "enchW", p.enchantWeaponElem + "," + p.enchantWeaponLv);
+        put(b, "enchA", p.enchantArmorElem + "," + p.enchantArmorLv);
+        put(b, "scratchDate", p.scratchDate); put(b, "scratchStreak", p.scratchStreak);
+        put(b, "scratchCards", p.scratchCards); put(b, "scratchSerial", p.scratchSerial);
+        put(b, "taskDate", p.taskDate); put(b, "taskType", p.taskType);
+        put(b, "taskBase", p.taskBase); put(b, "taskClaimed", p.taskClaimed ? 1 : 0);
+        put(b, "statBattles", p.statBattles); put(b, "statWins", p.statWins);
+        put(b, "statMissions", p.statMissions); put(b, "statArena", p.statArena);
+        put(b, "statHunt", p.statHunt); put(b, "statScratch", p.statScratch);
+        put(b, "achMask", p.achClaimedMask);
+        put(b, "clanRep", p.clanReputation); put(b, "clanStamina", p.clanStamina);
+        put(b, "clanStaminaDate", p.clanStaminaDate);
+        put(b, "clanSeason", p.clanSeasonStart);
+        put(b, "clanFacilities", join(p.clanFacilities));
+        put(b, "petLevels", join(p.petLevels));
+        put(b, "petXps", join(p.petXps));
+        put(b, "petBranches", join(p.petBranches));
+        put(b, "leagueWeek", p.leagueWeek); put(b, "leaguePoints", p.leaguePoints);
+        put(b, "leagueClaimed", p.leagueClaimedWeek);
+        put(b, "pendingSkill", p.pendingSkill); put(b, "pendingUntil", p.pendingUntil);
         String body = b.toString();
         return body + "checksum=" + checksum(body) + "\n";
     }
 
+    private static String join(int[] a) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < a.length; i++) { if (i > 0) b.append(','); b.append(a[i]); }
+        return b.toString();
+    }
     private static void put(StringBuilder b, String k, Object v) {
         b.append(k).append('=').append(v).append('\n');
     }
@@ -167,7 +202,7 @@ public final class SaveCodec {
             GameData.Item it = GameData.item(id);
             p.equipped[i] = (it != null && it.slot == i) ? id : -1;
         }
-        decodeMap(req(kv, "skills"), p.skills, 0, 57, 1, 10);
+        decodeMap(req(kv, "skills"), p.skills, 0, 65, 1, 10);
         decodeMap(req(kv, "inventory"), p.inventory, 0, 199, 1, 9999);
         // Migrasi pangkat v2.2.0. Save aturan baru (rankRule>=2) dipercaya
         // apa adanya, termasuk hasil cheat lulus ujian berurutan. Save
@@ -201,7 +236,7 @@ public final class SaveCodec {
             String[] parts = kv.get("loadout").split(",", -1);
             for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
                 int id = i < parts.length ? parse(parts[i]) : -1;
-                p.loadout[i] = range(id, -1, 57);
+                p.loadout[i] = range(id, -1, 65);
             }
             p.sanitizeLoadout();
         } else {
@@ -234,11 +269,99 @@ public final class SaveCodec {
         p.sanitizeExtraElements();
         p.lastGoldDailyClaim = optRange(kv, "goldDailyClaim", 0, 99999999);
         p.lastGoldMissionClaim = optRange(kv, "goldMissionClaim", 0, 99999999);
+        // v2.8.0 opsional; nilai rusak ditolak seperti kolom lain,
+        // kecuali daftar yang dirapikan (sanitize) agar save editan
+        // tidak menjatuhkan karakter.
+        if (kv.containsKey("backItem")) {
+            int id = range(num(kv, "backItem"), -1, 199);
+            GameData.Item it = GameData.item(id);
+            p.backItem = it != null && it.slot == 6 ? id : -1;
+        }
+        p.talentPath = kv.containsKey("talentPath")
+                ? range(num(kv, "talentPath"), -1, Saga.TALENTS.length - 1) : -1;
+        p.secretPath = kv.containsKey("secretPath")
+                ? range(num(kv, "secretPath"), -1, Saga.SECRETS.length - 1) : -1;
+        readArray(kv, "talentLevels", p.talentLevels, 0, 10);
+        readArray(kv, "secretLevels", p.secretLevels, 0, 10);
+        if (p.talentPath < 0) java.util.Arrays.fill(p.talentLevels, 0);
+        if (p.secretPath < 0) java.util.Arrays.fill(p.secretLevels, 0);
+        p.talentPoints = optRange(kv, "talentPoints", 0, 1000000);
+        p.tpTrainingDate = optRange(kv, "tpTrainDate", 0, 99999999);
+        p.tpTrainingDone = optRange(kv, "tpTrainDone", 0, 99);
+        readArray(kv, "materials", p.materials, 0, 100000);
+        p.huntDate = optRange(kv, "huntDate", 0, 99999999);
+        p.huntBadgesUsed = optRange(kv, "huntBadges", 0, 99);
+        p.huntDoneMask = optRange(kv, "huntDone", 0, 255);
+        readPair(kv, "enchW", p, true);
+        readPair(kv, "enchA", p, false);
+        p.scratchDate = optRange(kv, "scratchDate", 0, 99999999);
+        p.scratchStreak = optRange(kv, "scratchStreak", 0, 6);
+        p.scratchCards = optRange(kv, "scratchCards", 0, 99);
+        p.scratchSerial = optRange(kv, "scratchSerial", 0, 1000000);
+        p.taskDate = optRange(kv, "taskDate", 0, 99999999);
+        p.taskType = optRange(kv, "taskType", 0, Saga.TASK_NAMES.length - 1);
+        p.taskBase = optRange(kv, "taskBase", 0, 1000000);
+        p.taskClaimed = kv.containsKey("taskClaimed")
+                && range(num(kv, "taskClaimed"), 0, 1) == 1;
+        p.statBattles = optRange(kv, "statBattles", 0, 1000000);
+        p.statWins = optRange(kv, "statWins", 0, 1000000);
+        p.statMissions = optRange(kv, "statMissions", 0, 1000000);
+        p.statArena = optRange(kv, "statArena", 0, 1000000);
+        p.statHunt = optRange(kv, "statHunt", 0, 1000000);
+        p.statScratch = optRange(kv, "statScratch", 0, 1000000);
+        p.achClaimedMask = optRange(kv, "achMask", 0, Integer.MAX_VALUE);
+        p.clanReputation = optRange(kv, "clanRep", 0, 1000000);
+        p.clanStamina = kv.containsKey("clanStamina")
+                ? range(num(kv, "clanStamina"), 0, 500) : 100;
+        p.clanStaminaDate = optRange(kv, "clanStaminaDate", 0, 99999999);
+        p.clanSeasonStart = optRange(kv, "clanSeason", 0, 99999999);
+        readArray(kv, "clanFacilities", p.clanFacilities, 0, Saga.FACILITY_MAX);
+        if (kv.containsKey("petLevels")) {
+            readArray(kv, "petLevels", p.petLevels, 1, Profile.MAX_LEVEL);
+            readArray(kv, "petXps", p.petXps, 0, 1000000);
+            readArray(kv, "petBranches", p.petBranches, -1, 2);
+            if (p.petId >= 0) {
+                p.petLevel = p.petLevels[p.petId];
+                p.petXp = p.petXps[p.petId];
+            }
+        } else if (p.petId >= 0) {
+            // Migrasi: level hewan pendamping lama menjadi level per hewan.
+            p.petLevels[p.petId] = p.petLevel;
+            p.petXps[p.petId] = p.petXp;
+        }
+        p.leagueWeek = optRange(kv, "leagueWeek", 0, 100000);
+        p.leaguePoints = optRange(kv, "leaguePoints", 0, 1000000);
+        p.leagueClaimedWeek = kv.containsKey("leagueClaimed")
+                ? range(num(kv, "leagueClaimed"), -1, 100000) : -1;
+        p.pendingSkill = kv.containsKey("pendingSkill")
+                ? range(num(kv, "pendingSkill"), -1, 65) : -1;
+        p.pendingUntil = kv.containsKey("pendingUntil")
+                ? numL(kv, "pendingUntil") : 0;
+        if (p.pendingSkill >= 0 && GameData.skill(p.pendingSkill) == null) {
+            p.pendingSkill = -1; p.pendingUntil = 0;
+        }
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;
         return p;
     }
 
+    private static void readArray(Map<String, String> kv, String k, int[] out,
+                                  int lo, int hi) {
+        if (!kv.containsKey(k)) return;
+        String[] parts = kv.get(k).split(",", -1);
+        for (int i = 0; i < out.length && i < parts.length; i++)
+            out[i] = range(parse(parts[i]), lo, hi);
+    }
+    private static void readPair(Map<String, String> kv, String k, Profile p,
+                                 boolean weapon) {
+        if (!kv.containsKey(k)) return;
+        String[] parts = kv.get(k).split(",", -1);
+        if (parts.length != 2) throw new IllegalArgumentException("Enchant rusak");
+        int elem = range(parse(parts[0]), -1, 4);
+        int lv = range(parse(parts[1]), 0, Saga.ENCHANT_MAX);
+        if (weapon) { p.enchantWeaponElem = elem; p.enchantWeaponLv = lv; }
+        else { p.enchantArmorElem = elem; p.enchantArmorLv = lv; }
+    }
     private static String req(Map<String, String> kv, String k) {
         String v = kv.get(k);
         if (v == null) throw new IllegalArgumentException("Kolom hilang: " + k);

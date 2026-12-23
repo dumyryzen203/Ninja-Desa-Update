@@ -721,6 +721,18 @@ public class MainActivity extends Activity {
 
         void openPanel(String name) {
             rowsCache = null;
+            if (profile != null) {
+                int today = Team.todayKey();
+                Saga.refreshScratch(profile, today);
+                Saga.refreshDailyTask(profile, today);
+                Saga.refreshHunt(profile, today);
+                Saga.refreshClan(profile, today);
+                Saga.refreshLeague(profile, today);
+                if (profile.claimTraining(System.currentTimeMillis())) {
+                    saveCurrent();
+                    toast("Latihan selesai! Jurus baru sudah dipelajari.");
+                }
+            }
             panel = name; panelScroll = 0; panelArg = -1;
             previewKind = -1; previewId = -1;
             if (name.equals("toko")) selItemId = 10;
@@ -917,7 +929,7 @@ public class MainActivity extends Activity {
                 academyTab = Integer.parseInt(id.substring(11));
                 panelScroll = 0;
                 previewKind = -1; previewId = -1;
-                if (academyTab == 1) {
+                if (academyTab == 3) {
                     panelArg = -1;
                     for (int sid = Event.FIRST_SKILL_ID; sid <= Event.LAST_SKILL_ID; sid++)
                         if (profile.skillLevel(sid) > 0) { panelArg = sid; break; }
@@ -932,7 +944,7 @@ public class MainActivity extends Activity {
                 int chosen = Event.isEventSkill(panelArg)
                         ? panelArg : Event.FIRST_SKILL_ID;
                 openPanel("akademi");
-                academyTab = 1;
+                academyTab = 3;
                 panelArg = chosen;
                 if (profile.skillLevel(panelArg) <= 0) {
                     panelArg = -1;
@@ -1143,7 +1155,13 @@ public class MainActivity extends Activity {
                 }
                 if (profile.learnOrUpgrade(panelArg)) {
                     saveCurrent(); Sound.sfx(6);
-                    toast(s.name + " sekarang level " + profile.skillLevel(panelArg) + ".");
+                    if (profile.pendingSkill == panelArg)
+                        toast(s.name + " mulai dilatih "
+                                + Saga.trainingMinutes(s) + " menit. "
+                                + "Profil Emas belajar instan; atau percepat dengan token.");
+                    else
+                        toast(s.name + " sekarang level "
+                                + profile.skillLevel(panelArg) + ".");
                 } else {
                     int req = Profile.skillReqLevel(s, profile.skillLevel(panelArg) + 1);
                     toast(s.exclusive && profile.skillLevel(panelArg) <= 0
@@ -1155,7 +1173,12 @@ public class MainActivity extends Activity {
                                             ? (premiumGold
                                                     ? "Sudah 3 elemen (maksimum Emas)."
                                                     : "Profil Perak maks 2 elemen; Profil Emas boleh 3.")
-                                            : "Emas tidak cukup.");
+                                            : s.category == GameData.CAT_KINJUTSU
+                                                    ? "Token/material Jurus Terlarang kurang."
+                                                    : profile.pendingSkill >= 0
+                                                            && profile.skillLevel(panelArg) == 0
+                                                            ? "Satu jurus sedang dilatih. Selesaikan/percepat dulu."
+                                                            : "Emas tidak cukup.");
                 }
                 return;
             }
@@ -1174,7 +1197,9 @@ public class MainActivity extends Activity {
             if (id.equals("stopPreview")) { previewKind = -1; previewId = -1; return; }
             if (id.startsWith("unequip:")) {
                 int slot = Integer.parseInt(id.substring(8));
-                if (profile.unequipItem(slot)) { saveCurrent(); toast(GameData.SLOTS[slot] + " dilepas."); }
+                boolean ok = slot == 6 ? profile.unequipBack()
+                        : profile.unequipItem(slot);
+                if (ok) { saveCurrent(); toast(GameData.SLOTS[slot] + " dilepas."); }
                 return;
             }
             if (id.startsWith("buy:")) {
@@ -1410,6 +1435,181 @@ public class MainActivity extends Activity {
                 return;
             }
             if (id.equals("pvpCancel")) { closeSession(); screen = S_VILLAGE; return; }
+            // ---- v2.8.0 ----
+            if (id.startsWith("talentChoose:")) {
+                int path = Integer.parseInt(id.substring(13));
+                if (Saga.chooseTalent(profile, path)) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Talenta Utama: " + Saga.TALENTS[path].name + "!");
+                } else toast("Talenta terkunci atau sudah dipilih.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.startsWith("secretChoose:")) {
+                int path = Integer.parseInt(id.substring(13));
+                if (Saga.chooseSecret(profile, path)) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Talenta Rahasia: " + Saga.SECRETS[path].name + "!");
+                } else toast("Talenta Rahasia terkunci (Lv.50) atau sudah dipilih.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.startsWith("talentUp:")) {
+                String[] pp = id.split(":");
+                boolean secret = "1".equals(pp[1]);
+                int node = Integer.parseInt(pp[2]);
+                if (Saga.upgradeTalentNode(profile, secret, node)) {
+                    saveCurrent(); Sound.sfx(6);
+                    Saga.Path path = secret ? Saga.SECRETS[profile.secretPath]
+                            : Saga.TALENTS[profile.talentPath];
+                    toast(path.nodes[node].name + " naik tingkat!");
+                } else toast("Poin Talenta kurang atau syarat simpul belum terpenuhi.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("talentReset")) {
+                if (Saga.resetTalent(profile)) {
+                    saveCurrent(); toast("Talenta direset. Pilih jalur baru.");
+                } else toast("Token kurang untuk reset talenta.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("tpTraining")) { startTpTraining(); return; }
+            if (id.startsWith("hunt:")) {
+                startHunt(Integer.parseInt(id.substring(5))); return;
+            }
+            if (id.startsWith("enchant:")) {
+                String[] pp = id.split(":");
+                int which = Integer.parseInt(pp[1]);
+                int el = Integer.parseInt(pp[2]);
+                if (Saga.enchant(profile, which, el)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast((which == 0 ? "Senjata" : "Pelindung") + " enchant "
+                            + GameData.ELEMENTS[el] + " berhasil!");
+                } else toast("Emas/material kurang, atau sudah maksimum.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.startsWith("scratch:")) {
+                int spot = Integer.parseInt(id.substring(8));
+                Saga.Prize pz = Saga.scratch(profile, spot, Team.todayKey());
+                if (pz != null) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Kartu Gosok: dapat " + pz.label + "!");
+                } else toast("Kartu Gosok habis.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("scratchBuy")) {
+                if (Saga.buyScratchCard(profile)) {
+                    saveCurrent(); toast("Kartu Gosok +1 (5 token).");
+                } else toast("Token kurang atau kartu sudah 12.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("taskClaim")) {
+                if (Saga.claimDailyTask(profile, Team.todayKey())) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Tugas Harian diklaim: emas, 3 token, 5 Poin Talenta!");
+                } else toast("Tugas Harian belum selesai.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.startsWith("achClaim:")) {
+                String[] pp = id.split(":");
+                if (Saga.claimAchievement(profile, Integer.parseInt(pp[1]),
+                        Integer.parseInt(pp[2]))) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Hadiah prestasi diklaim!");
+                } else toast("Prestasi belum tercapai.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("leagueClaim")) {
+                if (Saga.claimLeague(profile, Team.todayKey())) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Hadiah Liga Arena mingguan diklaim!");
+                } else toast("Poin liga belum 50 atau sudah diklaim minggu ini.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("clanBattle")) { startClanBattle(); return; }
+            if (id.equals("clanQuick")) {
+                boolean hadStamina = profile.clanStamina >= Saga.CLAN_BATTLE_STAMINA;
+                boolean win = Saga.quickClanBattle(profile, Team.todayKey(), rng);
+                if (!hadStamina) toast("Stamina klan kurang.");
+                else {
+                    saveCurrent(); Sound.sfx(win ? 4 : 5);
+                    toast(win ? "Perang Klan Cepat MENANG! Reputasi +15."
+                            : "Perang Klan Cepat kalah. Reputasi -10.");
+                }
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.startsWith("clanFacility:")) {
+                int idx = Integer.parseInt(id.substring(13));
+                if (Saga.upgradeFacility(profile, idx)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast(Saga.FACILITIES[idx] + " naik ke Lv."
+                            + profile.clanFacilities[idx] + "!");
+                } else toast("Emas kurang atau fasilitas sudah maksimum.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("clanSeasonClaim")) {
+                String msg = Saga.claimSeason(profile, Team.todayKey());
+                if (msg != null) { saveCurrent(); Sound.sfx(4); toast(msg); }
+                else toast("Musim klan belum selesai.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.startsWith("petVilla:")) {
+                int petId = Integer.parseInt(id.substring(9));
+                int before = profile.petLevels[petId];
+                if (Saga.villaTrain(profile, petId)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast(GameData.PETS[petId].name + " dilatih di Villa"
+                            + (profile.petLevels[petId] > before
+                                    ? ", naik ke Lv." + profile.petLevels[petId] + "!"
+                                    : "."));
+                } else toast(profile.petId == petId
+                        ? "Pendamping naik level dari pertarungan, bukan Villa."
+                        : "Emas kurang atau hewan belum dimiliki.");
+                invalidate(); return;
+            }
+            if (id.startsWith("petBranch:")) {
+                int petId = Integer.parseInt(id.substring(10));
+                int next = (profile.petBranches[petId] + 1) % 3;
+                if (Saga.choosePetBranch(profile, petId, next)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast(GameData.PETS[petId].name + " cabang "
+                            + Saga.PET_BRANCHES[next] + ".");
+                } else toast("Cabang hewan terbuka di Lv.20 hewan (sekarang Lv."
+                        + profile.petLevels[petId] + ").");
+                invalidate(); return;
+            }
+            if (id.equals("trainingSpeed")) {
+                if (profile.speedUpTraining(System.currentTimeMillis())) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Latihan dipercepat, jurus dipelajari!");
+                } else toast("Token kurang untuk mempercepat latihan.");
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("trainingCancel")) {
+                if (profile.cancelTraining()) {
+                    saveCurrent(); toast("Latihan dibatalkan, separuh emas kembali.");
+                }
+                rowsCache = null; invalidate(); return;
+            }
+            if (id.equals("selTalent")) {
+                // Ketuk berulang: putar pilihan jurus aktif talenta.
+                int[] opts = talentActionOptions();
+                if (opts.length == 0) {
+                    toast(profile.talentPath < 0
+                            ? "Pilih Talenta dulu di Markas > Talenta (Lv.40+Jounin)."
+                            : "Belum ada simpul aktif talenta yang dipelajari.");
+                    return;
+                }
+                int cur = selActionType == Battle.ACT_TALENT ? selActionArg : -1;
+                int next = opts[0];
+                for (int i = 0; i < opts.length; i++)
+                    if (opts[i] == cur) next = opts[(i + 1) % opts.length];
+                selActionType = Battle.ACT_TALENT;
+                selActionArg = next;
+                invalidate(); return;
+            }
+            if (id.equals("selSage")) {
+                selActionType = Battle.ACT_SAGE;
+                selActionArg = -1;
+                invalidate(); return;
+            }
             // Pertarungan
             if (id.startsWith("selSkill:")) {
                 selActionType = Battle.ACT_SKILL;
@@ -1755,6 +1955,143 @@ public class MainActivity extends Activity {
             beginBattleUi();
         }
 
+        /** Latihan Poin Talenta v2.8.0: 3x sehari, +10 TP. */
+        void startTpTraining() {
+            int today = Team.todayKey();
+            if (profile.tpTrainingDate != today) {
+                profile.tpTrainingDate = today;
+                profile.tpTrainingDone = 0;
+            }
+            if (profile.tpTrainingDone >= Saga.TP_TRAINING_PER_DAY) {
+                toast("Latihan Poin Talenta hari ini sudah habis. Kembali besok.");
+                return;
+            }
+            curMission = null;
+            curExam = -1;
+            battleMode = 11;
+            battleModeSub = today;
+            Battle.Fighter me = Battle.fromProfile(profile, false);
+            Battle.Fighter foe = Team.trainingEnemy(profile.level);
+            foe.name = "Penjaga Latihan Talenta";
+            foe.maxHp = (int) (foe.maxHp * 1.6); foe.hp = foe.maxHp;
+            foe.atk = (int) (foe.atk * 1.2);
+            battle = new Battle(me, foe, rng.nextLong(), true);
+            addTeamAllies();
+            battle.lastLog = "Latihan Poin Talenta — kalahkan penjaga untuk +"
+                    + Saga.TP_TRAINING_REWARD + " Poin Talenta!";
+            beginBattleUi();
+        }
+
+        /** Rumah Berburu v2.8.0: boss dunia harian + material. */
+        void startHunt(int bossId) {
+            int today = Team.todayKey();
+            if (!Saga.huntCanStart(profile, bossId, today)) {
+                toast("Boss itu tidak muncul hari ini atau lencana berburu habis.");
+                return;
+            }
+            Saga.refreshHunt(profile, today);
+            profile.huntBadgesUsed++;
+            saveCurrent();
+            Saga.Boss b = Saga.HUNT_BOSSES[bossId];
+            curMission = null;
+            curExam = -1;
+            battleMode = 10;
+            battleModeSub = bossId;
+            Battle.Fighter me = Battle.fromProfile(profile, false);
+            GameData.Mission art = GameData.MISSIONS.get(b.missionArt);
+            Battle.Fighter foe = Battle.enemyForMission(art, profile.level, Exam.HARD);
+            foe.name = b.name;
+            foe.element = b.element;
+            foe.maxHp = (int) (foe.maxHp * b.hpMul); foe.hp = foe.maxHp;
+            foe.atk = (int) (foe.atk * b.atkMul);
+            foe.def = (int) (foe.def * 1.3);
+            foe.dodge = Math.min(30, foe.dodge + 6);
+            foe.critChance = 18;
+            foe.purifyChance = 25;
+            foe.elemPoints[b.element] = 30;
+            foe.skillLevels.clear();
+            for (int t = 0; t < 4; t++)
+                foe.skillLevels.put(b.element * 4 + t, 3);
+            foe.skillLevels.put(20, 3);
+            if (profile.level >= 40) foe.skillLevels.put(58 + b.element, 2);
+            battle = new Battle(me, foe, rng.nextLong(), true);
+            addTeamAllies();
+            battle.lastLog = "Rumah Berburu: " + b.name + " Lv." + profile.level
+                    + "! " + b.mechanic;
+            beginBattleUi();
+        }
+
+        /** Perang Klan 3v3 v2.8.0 dengan bonus fasilitas. */
+        void startClanBattle() {
+            int today = Team.todayKey();
+            Saga.refreshClan(profile, today);
+            if (profile.clanId < 0) { toast("Gabung klan dulu."); return; }
+            if (profile.clanStamina < Saga.CLAN_BATTLE_STAMINA) {
+                toast("Stamina klan kurang (butuh " + Saga.CLAN_BATTLE_STAMINA + ").");
+                return;
+            }
+            profile.clanStamina -= Saga.CLAN_BATTLE_STAMINA;
+            saveCurrent();
+            curMission = null;
+            curExam = -1;
+            battleMode = 9;
+            Clan.Info foeClan = Clan.CLANS[(profile.clanId + 1
+                    + rng.nextInt(Clan.CLANS.length - 1)) % Clan.CLANS.length];
+            battleModeSub = foeClan.id;
+            Battle.Fighter me = Battle.fromProfile(profile, false);
+            // Bonus fasilitas musim ini.
+            me.maxHp = me.maxHp * (100 + profile.clanFacilities[1] * 10) / 100;
+            me.hp = me.maxHp;
+            me.maxCp = me.maxCp * (100 + profile.clanFacilities[2] * 10) / 100;
+            me.cp = me.maxCp;
+            me.atk = me.atk * (100 + profile.clanFacilities[3] * 8) / 100;
+            battle = new Battle(me,
+                    Team.tierEnemy(2, 0, profile.level, rng), rng.nextLong(), true);
+            battle.f[1].name = foeClan.members[0].name + " (" + foeClan.name + ")";
+            for (int i = 1; i < 3; i++) {
+                Battle.Fighter e = Team.tierEnemy(2, i, profile.level, rng);
+                e.name = foeClan.members[i % foeClan.members.length].name
+                        + " (" + foeClan.name + ")";
+                battle.foesExtra.add(e);
+            }
+            addTeamAllies();
+            // Lengkapi tim jadi 3v3 dengan anggota klan bila rekan kurang.
+            Clan.Info mine = Clan.info(profile.clanId);
+            int memberIdx = 0;
+            while (battle.allies.size() < 2 && mine != null
+                    && memberIdx < mine.members.length) {
+                Battle.Fighter ally = Team.tierEnemy(1, memberIdx,
+                        profile.level, rng);
+                ally.name = mine.members[memberIdx].name + " (klanmu)";
+                ally.element = mine.members[memberIdx].element;
+                battle.allies.add(ally);
+                memberIdx++;
+            }
+            battle.lastLog = "Perang Klan 3v3 melawan " + foeClan.name + "!";
+            beginBattleUi();
+        }
+
+        /** Argumen ACT_TALENT yang sudah dipelajari (utama + rahasia). */
+        int[] talentActionOptions() {
+            java.util.List<Integer> out = new ArrayList<>();
+            if (profile == null) return new int[0];
+            if (profile.talentPath >= 0) {
+                Saga.Path path = Saga.TALENTS[profile.talentPath];
+                for (int n = 0; n < path.nodes.length; n++)
+                    if (path.nodes[n].active && profile.talentLevels[n] > 0)
+                        out.add(n);
+            }
+            if (profile.secretPath >= 0) {
+                Saga.Path path = Saga.SECRETS[profile.secretPath];
+                for (int n = 0; n < path.nodes.length; n++)
+                    if (path.nodes[n].active && profile.secretLevels[n] > 0)
+                        out.add(10 + n);
+            }
+            int[] arr = new int[out.size()];
+            for (int i = 0; i < arr.length; i++) arr[i] = out.get(i);
+            return arr;
+        }
+
         /**
          * Musuh utama tumbang tetapi musuh tambahan masih hidup:
          * majukan musuh berikutnya, pertarungan belum selesai.
@@ -1921,6 +2258,14 @@ public class MainActivity extends Activity {
             Battle.Action a = new Battle.Action(selActionType, selActionArg);
             if (battleMode == 3) {
                 if (session == null) return;
+                if ((a.type == Battle.ACT_TALENT || a.type == Battle.ACT_SAGE
+                        || (a.type == Battle.ACT_SKILL && a.arg >= 58))
+                        && !session.peerSupportsV28()) {
+                    battleNote = "Talenta/Jurus Terlarang/Alam/Mode Alam terkunci "
+                            + "melawan versi lama. Minta lawan memperbarui game.";
+                    invalidate();
+                    return;
+                }
                 if (a.type == Battle.ACT_SKILL && a.arg >= 32
                         && !session.peerSupportsEvent()) {
                     battleNote = Event.isEventSkill(a.arg)
@@ -2028,6 +2373,13 @@ public class MainActivity extends Activity {
             if (resultDone || battle == null) return;
             resultDone = true;
             StringBuilder r = new StringBuilder();
+            // Statistik v2.8.0 untuk Tugas Harian & Prestasi.
+            if (battleMode != 2) {
+                profile.statBattles++;
+                boolean iWonStats = battleMode == 3
+                        ? battle.winner == myPvpIndex : battle.winner == 0;
+                if (iWonStats) profile.statWins++;
+            }
             if (battleMode == 4 && curExam >= 0) {
                 Exam.Def d = Exam.def(curExam);
                 if (battle.winner == 0) {
@@ -2063,6 +2415,7 @@ public class MainActivity extends Activity {
                             ? (profile.missionHardDone & (1L << curMission.id)) == 0
                             : (profile.missionEasyDone & (1L << curMission.id)) == 0;
                     profile.missionsDone |= (1L << curMission.id);
+                    profile.statMissions++;
                     int levelBefore = profile.level;
                     Exam.Reward rw = Exam.applyMissionReward(profile, curMission,
                             curDifficulty, curEffLevel, firstMode, rng);
@@ -2103,6 +2456,9 @@ public class MainActivity extends Activity {
             } else if (battleMode == 1) {
                 if (battle.winner == 0) {
                     Clan.record(profile, Clan.TASK_ARENA, 1);
+                    profile.statArena++;
+                    Saga.refreshLeague(profile, Team.todayKey());
+                    profile.leaguePoints += 25;
                     int pts = 25 + rng.nextInt(16);
                     int gold = 120 + profile.level * 6;
                     int token = 3 + profile.level / 20;
@@ -2203,6 +2559,50 @@ public class MainActivity extends Activity {
                     r.append("Kamu kabur bersama tim. Progres tidak hilang.");
                 } else {
                     r.append("Timmu kalah. Kembali ke desa, coba lagi.");
+                    Sound.sfx(5);
+                }
+            } else if (battleMode == 9 || battleMode == 10 || battleMode == 11) {
+                if (battle.winner == 0) {
+                    if (battleMode == 11) {
+                        if (profile.tpTrainingDate == battleModeSub)
+                            profile.tpTrainingDone++;
+                        profile.talentPoints += Saga.TP_TRAINING_REWARD;
+                        int gold = 100 + profile.level * 5;
+                        profile.gold += gold;
+                        profile.addXp(50 + profile.level * 8);
+                        profile.addPetXp(30 + profile.level * 3);
+                        r.append("Latihan Poin Talenta berhasil: +")
+                                .append(Saga.TP_TRAINING_REWARD)
+                                .append(" Poin Talenta (total ")
+                                .append(profile.talentPoints)
+                                .append("), emas +").append(gold).append(".");
+                    } else if (battleMode == 10) {
+                        String reward = Saga.applyHuntReward(profile,
+                                battleModeSub, Team.todayKey(), rng);
+                        profile.addXp(80 + profile.level * 12);
+                        profile.addPetXp(50 + profile.level * 4);
+                        r.append("Boss Rumah Berburu kalah! ").append(reward).append(".");
+                    } else {
+                        Saga.applyClanBattleResult(profile, true, false);
+                        profile.addXp(70 + profile.level * 10);
+                        profile.addPetXp(40 + profile.level * 3);
+                        r.append("Perang Klan 3v3 MENANG! Reputasi +25 (total ")
+                                .append(profile.clanReputation)
+                                .append("), emas +300, token +3.");
+                    }
+                    Sound.sfx(4);
+                } else if (battle.winner == 2) {
+                    r.append("Kamu kabur. Progres tidak hilang.");
+                } else {
+                    if (battleMode == 9) {
+                        Saga.applyClanBattleResult(profile, false, false);
+                        r.append("Perang Klan kalah. Reputasi -10 (total ")
+                                .append(profile.clanReputation).append(").");
+                    } else {
+                        r.append(battleMode == 10
+                                ? "Boss terlalu kuat. Perkuat talenta/tim, coba lagi."
+                                : "Latihan belum berhasil. Coba lagi.");
+                    }
                     Sound.sfx(5);
                 }
             } else if (battleMode == 3) {
@@ -6174,9 +6574,35 @@ public class MainActivity extends Activity {
                 case "premium": return "Profil Perak vs Emas Desa";
                 case "developer": return "Mode Developer (Cheat Tes)";
                 case "pandai": return "Pandai Besi";
-                case "berburu": return "Rumah Berburu Bos";
+                case "berburu": return "Rumah Berburu Bos Harian";
+                case "talenta": return "Talenta Garis Keturunan";
+                case "gosok": return "Kartu Gosok Harian";
+                case "prestasi": return "Prestasi & Tugas Harian";
                 default: return "Desa";
             }
+        }
+
+        Row talentNodeRow(boolean secret, int node) {
+            Saga.Path path = secret ? Saga.SECRETS[profile.secretPath]
+                    : Saga.TALENTS[profile.talentPath];
+            Saga.Node nd = path.nodes[node];
+            int[] levels = secret ? profile.secretLevels : profile.talentLevels;
+            int lv = levels[node];
+            boolean prereq = Saga.nodePrereqOk(levels, node);
+            int cost = Saga.nodeCost(lv);
+            String right = lv >= 10 ? "Maks ✓"
+                    : !prereq ? "Butuh simpul sebelumnya Lv.5"
+                    : cost + " TP ▶";
+            Row r = new Row((nd.active ? "⚔ " : "✦ ") + nd.name + "  Lv." + lv + "/10",
+                    nd.desc + (nd.active
+                            ? " Biaya " + nd.cp + " CP, tunggu " + nd.cd
+                                    + " giliran. Tombol Talenta di pertarungan."
+                            : " Selalu aktif."),
+                    right,
+                    prereq && lv < 10
+                            ? "talentUp:" + (secret ? 1 : 0) + ":" + node : "");
+            r.dim = !prereq;
+            return r;
         }
 
         List<Row> panelRows() {
@@ -6275,7 +6701,9 @@ public class MainActivity extends Activity {
                     for (GameData.Item it : GameData.ITEMS) {
                         int n = profile.itemCount(it.id);
                         if (n <= 0) continue;
-                        boolean equipped = !it.consumable() && profile.equipped[it.slot] == it.id;
+                        boolean equipped = !it.consumable() && it.slot >= 0
+                        && (it.slot == 6 ? profile.backItem == it.id
+                                : profile.equipped[it.slot] == it.id);
                         Row r = new Row(it.name + " x" + n, it.desc,
                                 it.consumable() ? "Pakai" : equipped ? "Dipakai ✓" : "Pakai",
                                 it.consumable() ? "useItem:" + it.id : "equip:" + it.id);
@@ -6296,6 +6724,18 @@ public class MainActivity extends Activity {
                                     + profile.loadoutCount() + "/6.",
                             "Atur ▶", "openLoadout"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra sebelum bertarung.", "Sembuh", "healFree"));
+                    Saga.refreshLeague(profile, Team.todayKey());
+                    rows.add(new Row("Liga Arena Mingguan: Divisi "
+                                    + Saga.LEAGUE_DIVISIONS[Saga.leagueDivision(profile)]
+                                    + " (" + profile.leaguePoints + " poin)",
+                            "Menang arena AI menambah poin liga. Klaim hadiah mingguan "
+                                    + "mulai 50 poin: token, emas, Poin Talenta.",
+                            profile.leagueClaimedWeek == profile.leagueWeek
+                                    ? "Sudah diklaim" : "Klaim ▶", "leagueClaim"));
+                    rows.add(new Row("Aturan PvP WiFi",
+                            "Maksimal 5 ramuan per pertarungan. Talenta, Jurus Terlarang/Alam, "
+                                    + "dan Mode Alam terkunci melawan versi lama.",
+                            "", ""));
                     break;
                 case "hewan":
                     for (GameData.Pet pet : GameData.PETS) {
@@ -6310,7 +6750,23 @@ public class MainActivity extends Activity {
                         rows.add(r);
                     }
                     break;
-                case "latihan":
+                case "latihan": {
+                    int todayTp = Team.todayKey();
+                    int doneTp = profile.tpTrainingDate == todayTp
+                            ? profile.tpTrainingDone : 0;
+                    rows.add(new Row("Latihan Poin Talenta (" + doneTp + "/"
+                                    + Saga.TP_TRAINING_PER_DAY + " hari ini)",
+                            "Kalahkan penjaga latihan: +" + Saga.TP_TRAINING_REWARD
+                                    + " Poin Talenta. Poin Talenta kamu: "
+                                    + profile.talentPoints + ".",
+                            doneTp >= Saga.TP_TRAINING_PER_DAY ? "Habis hari ini"
+                                    : "Mulai ▶", "tpTraining"));
+                    rows.add(new Row("Talenta Garis Keturunan",
+                            profile.talentPath >= 0
+                                    ? Saga.TALENTS[profile.talentPath].name
+                                            + " • total tingkat " + Saga.talentLevelSum(profile)
+                                    : "Pilih jalur talenta di Lv.40 + pangkat Jounin.",
+                            "Buka ▶", "building:talenta"));
                     rows.add(new Row("Latihan Bebas", "Uji jurus pada target latihan tanpa risiko.", "Mulai ▶", "training"));
                     rows.add(new Row("Pratinjau Jurus", "Buka Akademi, pilih jurus, tekan Lihat Efek.", "Akademi", "building:akademi"));
                     rows.add(new Row("Atur Jurus Pertarungan",
@@ -6319,6 +6775,7 @@ public class MainActivity extends Activity {
                             "Atur ▶", "openLoadout"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
+                }
                 case "markas": {
                     rows.add(new Row(profile.name + " — Lv." + profile.level + " • " + profile.rankTitle() + " • Elemen " + GameData.ELEMENTS[profile.element],
                             "Serang " + profile.attack() + " • Tahan " + profile.defense() +
@@ -6365,6 +6822,49 @@ public class MainActivity extends Activity {
                         rows.add(new Row("Sumbang 100 emas ke kas klan",
                                 "Dapat +5 poin kontribusi dan memajukan tugas sumbangan.",
                                 "Sumbang", "clanDonate"));
+                        int todayC = Team.todayKey();
+                        Saga.refreshClan(profile, todayC);
+                        rows.add(new Row("Musim Klan hari ke-"
+                                        + Math.min(Saga.seasonDay(profile, todayC), Saga.SEASON_DAYS)
+                                        + "/" + Saga.SEASON_DAYS
+                                        + " • Reputasi " + profile.clanReputation
+                                        + " • Stamina " + profile.clanStamina + "/"
+                                        + Saga.clanStaminaCap(profile),
+                                Saga.seasonEnded(profile, todayC)
+                                        ? "Musim selesai! Klaim hadiah reputasi, fasilitas direset."
+                                        : "Perang Klan 3v3 menaikkan reputasi. Hadiah akhir musim "
+                                                + "berdasarkan reputasi; fasilitas direset musim baru.",
+                                Saga.seasonEnded(profile, todayC) ? "Klaim Musim ▶" : "",
+                                Saga.seasonEnded(profile, todayC) ? "clanSeasonClaim" : ""));
+                        rows.add(new Row("Perang Klan 3v3 (manual)",
+                                "Kamu + 2 rekan melawan 3 anggota klan lawan. "
+                                        + "Stamina -" + Saga.CLAN_BATTLE_STAMINA
+                                        + ", menang reputasi +25.",
+                                profile.clanStamina >= Saga.CLAN_BATTLE_STAMINA
+                                        ? "Perang ▶" : "Stamina kurang",
+                                profile.clanStamina >= Saga.CLAN_BATTLE_STAMINA
+                                        ? "clanBattle" : ""));
+                        rows.add(new Row("Perang Klan Cepat",
+                                "Hasil dihitung sistem dari kekuatan timmu. "
+                                        + "Stamina -" + Saga.CLAN_BATTLE_STAMINA
+                                        + ", menang reputasi +15.",
+                                profile.clanStamina >= Saga.CLAN_BATTLE_STAMINA
+                                        ? "Cepat ▶" : "Stamina kurang",
+                                profile.clanStamina >= Saga.CLAN_BATTLE_STAMINA
+                                        ? "clanQuick" : ""));
+                        for (int i = 0; i < 4; i++) {
+                            int flv = profile.clanFacilities[i];
+                            Row fr = new Row("Fasilitas: " + Saga.FACILITIES[i]
+                                            + " Lv." + flv + "/" + Saga.FACILITY_MAX,
+                                    Saga.FACILITY_DESCS[i]
+                                            + (flv >= Saga.FACILITY_MAX ? ""
+                                                    : " Naik tingkat: "
+                                                            + DevCheat.fmt(Saga.facilityCost(flv))
+                                                            + " emas."),
+                                    flv >= Saga.FACILITY_MAX ? "Maks" : "Tingkatkan ▶",
+                                    flv >= Saga.FACILITY_MAX ? "" : "clanFacility:" + i);
+                            rows.add(fr);
+                        }
                         for (Clan.Task t : Clan.TASKS) {
                             boolean done = Clan.claimed(profile, t);
                             boolean ready = Clan.claimable(profile, t);
@@ -6426,10 +6926,72 @@ public class MainActivity extends Activity {
                     rows.add(new Row("Tingkatkan Pelindung +" + profile.forgeArmor + "/" + DevCheat.FORGE_MAX,
                             "Pertahanan permanen +" + (profile.forgeArmor * 2) + ". Berikutnya " + costA + " emas (maks +" + DevCheat.FORGE_MAX + ").",
                             profile.forgeArmor >= DevCheat.FORGE_MAX ? "Maks" : "Tingkatkan", "forge:armor"));
+                    StringBuilder mat = new StringBuilder("Material: ");
+                    for (int i = 0; i < 5; i++)
+                        mat.append(Saga.MATERIALS[i]).append(" x")
+                           .append(profile.materials[i]).append(i < 4 ? " • " : "");
+                    rows.add(new Row("Material Rumah Berburu", mat.toString(), "", ""));
+                    for (int which = 0; which < 2; which++) {
+                        int curElem = which == 0 ? profile.enchantWeaponElem
+                                : profile.enchantArmorElem;
+                        int curLv = which == 0 ? profile.enchantWeaponLv
+                                : profile.enchantArmorLv;
+                        rows.add(new Row("Enchant " + (which == 0 ? "Senjata" : "Pelindung")
+                                        + (curElem >= 0
+                                                ? ": " + GameData.ELEMENTS[curElem]
+                                                        + " +" + curLv + "/" + Saga.ENCHANT_MAX
+                                                : ": belum ada"),
+                                which == 0
+                                        ? "Peluang damage elemen tambahan + status saat menyerang."
+                                        : "Mengurangi damage elemen itu 2% per tingkat.",
+                                "", ""));
+                        for (int el = 0; el < 5; el++) {
+                            boolean same = curElem == el;
+                            int gold = Saga.enchantGoldCost(same ? curLv : 0);
+                            int mc = Saga.enchantMatCost(same ? curLv : 0);
+                            Row r = new Row((same ? "Naikkan " : "Enchant ")
+                                            + (which == 0 ? "Senjata" : "Pelindung")
+                                            + " elemen " + GameData.ELEMENTS[el],
+                                    "Biaya " + DevCheat.fmt(gold) + " emas + "
+                                            + mc + " " + Saga.MATERIALS[el]
+                                            + " (punya " + profile.materials[el] + ")"
+                                            + (same ? "" : ". Ganti elemen mulai lagi dari +1."),
+                                    same && curLv >= Saga.ENCHANT_MAX ? "Maks" : "Enchant ▶",
+                                    "enchant:" + which + ":" + el);
+                            r.iconElement = el;
+                            rows.add(r);
+                        }
+                    }
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
                 }
-                case "berburu":
+                case "berburu": {
+                    int todayH = Team.todayKey();
+                    Saga.refreshHunt(profile, todayH);
+                    rows.add(new Row("Lencana Berburu hari ini: "
+                                    + (Saga.huntBadgeCap(profile) - profile.huntBadgesUsed)
+                                    + "/" + Saga.huntBadgeCap(profile)
+                                    + (profile.premiumGold ? " (Emas)" : " (Perak)"),
+                            "3 boss dunia muncul tiap hari, level mengikuti levelmu. "
+                                    + "Hadiah: material, token, Poin Talenta. Bawa tim 2 rekan!",
+                            "", ""));
+                    for (int bossId : Saga.huntToday(todayH)) {
+                        Saga.Boss b = Saga.HUNT_BOSSES[bossId];
+                        boolean done = (profile.huntDoneMask & (1 << bossId)) != 0;
+                        boolean can = Saga.huntCanStart(profile, bossId, todayH);
+                        Row r = new Row("★ " + b.name + " — Lv." + profile.level,
+                                "Elemen " + GameData.ELEMENTS[b.element] + " • " + b.mechanic
+                                        + " Jatuh: " + Saga.MATERIALS[b.element]
+                                        + (done ? " • Sudah dikalahkan hari ini (hadiah dikurangi)"
+                                                : " • Hadiah penuh hari ini"),
+                                can ? "Berburu ▶" : "Lencana habis",
+                                can ? "hunt:" + bossId : "");
+                        r.iconElement = b.element;
+                        r.dim = !can;
+                        rows.add(r);
+                    }
+                    rows.add(new Row("Bos Daerah (misi lama)",
+                            "Bos daerah dari papan misi, pilih Easy/Hard.", "", ""));
                     for (GameData.Mission m : GameData.MISSIONS) {
                         if (!m.boss) continue;
                         boolean unlocked = profile.missionUnlocked(m.id);
@@ -6443,6 +7005,140 @@ public class MainActivity extends Activity {
                         rows.add(r);
                     }
                     break;
+                }
+                case "talenta": {
+                    rows.add(new Row("Poin Talenta: " + profile.talentPoints,
+                            "Didapat dari Latihan Poin Talenta (3x/hari), Rumah Berburu, "
+                                    + "Kartu Gosok, Tugas Harian, dan Prestasi. "
+                                    + "Simpul berikutnya terbuka bila simpul sebelumnya Lv.5.",
+                            "Latihan ▶", "building:latihan"));
+                    if (profile.talentPath < 0) {
+                        rows.add(new Row(Saga.talentUnlocked(profile)
+                                        ? "Pilih Talenta Utama (permanen, bisa direset token)"
+                                        : "Talenta Utama terkunci: butuh Lv."
+                                                + Saga.TALENT_UNLOCK_LEVEL + " + pangkat Jounin",
+                                "Kamu Lv." + profile.level + " pangkat "
+                                        + profile.rankName() + ".",
+                                "", ""));
+                        for (int i = 0; i < Saga.TALENTS.length; i++) {
+                            Saga.Path path = Saga.TALENTS[i];
+                            Row r = new Row(path.name, path.desc
+                                            + " 6 simpul pasif/aktif sampai Lv.10.",
+                                    Saga.talentUnlocked(profile) ? "Pilih ▶" : "Terkunci",
+                                    Saga.talentUnlocked(profile) ? "talentChoose:" + i : "");
+                            r.dim = !Saga.talentUnlocked(profile);
+                            rows.add(r);
+                        }
+                    } else {
+                        Saga.Path path = Saga.TALENTS[profile.talentPath];
+                        rows.add(new Row("Talenta Utama: " + path.name, path.desc, "", ""));
+                        for (int n = 0; n < path.nodes.length; n++)
+                            rows.add(talentNodeRow(false, n));
+                    }
+                    if (profile.secretPath < 0) {
+                        rows.add(new Row(profile.level >= Saga.SECRET_UNLOCK_LEVEL
+                                        ? "Pilih Talenta Rahasia (gabungan elemen)"
+                                        : "Talenta Rahasia terkunci: butuh Lv."
+                                                + Saga.SECRET_UNLOCK_LEVEL,
+                                "3 simpul pasif/aktif sampai Lv.10.", "", ""));
+                        for (int i = 0; i < Saga.SECRETS.length; i++) {
+                            Saga.Path path = Saga.SECRETS[i];
+                            Row r = new Row(path.name, path.desc,
+                                    profile.level >= Saga.SECRET_UNLOCK_LEVEL
+                                            ? "Pilih ▶" : "Terkunci",
+                                    profile.level >= Saga.SECRET_UNLOCK_LEVEL
+                                            ? "secretChoose:" + i : "");
+                            r.dim = profile.level < Saga.SECRET_UNLOCK_LEVEL;
+                            rows.add(r);
+                        }
+                    } else {
+                        Saga.Path path = Saga.SECRETS[profile.secretPath];
+                        rows.add(new Row("Talenta Rahasia: " + path.name, path.desc, "", ""));
+                        for (int n = 0; n < path.nodes.length; n++)
+                            rows.add(talentNodeRow(true, n));
+                    }
+                    if (profile.talentPath >= 0 || profile.secretPath >= 0)
+                        rows.add(new Row("Reset Talenta ("
+                                        + Saga.talentResetCost(profile) + " token)",
+                                "Jalur dipilih ulang, 70% Poin Talenta kembali.",
+                                "Reset ▶", "talentReset"));
+                    rows.add(new Row("Mode Alam (Lv.80+)",
+                            "Energi Alam penuh 100 -> tombol Mode Alam di pertarungan: "
+                                    + "5 giliran damage +15%, Jurus Alam bebas Energi Alam. "
+                                    + "Jurus Alam dipelajari di Akademi tab Lanjutan.",
+                            "Akademi ▶", "building:akademi"));
+                    break;
+                }
+                case "gosok": {
+                    int todayG = Team.todayKey();
+                    Saga.refreshScratch(profile, todayG);
+                    rows.add(new Row("Kartu Gosok: " + profile.scratchCards
+                                    + " kartu • Beruntun " + profile.scratchStreak + " hari",
+                            "Login beruntun memberi kartu lebih banyak (maks 6/hari"
+                                    + (profile.premiumGold ? " + 3 Emas" : "")
+                                    + "). Lewat sehari, beruntun mulai lagi. "
+                                    + "Pilih 1 dari 3 titik tiap kartu.",
+                            "", ""));
+                    for (int spot = 0; spot < 3; spot++) {
+                        Row r = new Row("🎟 Titik Gosok " + (spot + 1),
+                                profile.scratchCards > 0
+                                        ? "Hadiah acak: emas, token, Poin Talenta, material, XP, atau hadiah besar."
+                                        : "Kartu habis. Kembali besok atau beli kartu tambahan.",
+                                profile.scratchCards > 0 ? "Gosok ▶" : "Habis",
+                                profile.scratchCards > 0 ? "scratch:" + spot : "");
+                        r.dim = profile.scratchCards <= 0;
+                        rows.add(r);
+                    }
+                    rows.add(new Row("Beli kartu tambahan (5 token)",
+                            "Maksimal menyimpan 12 kartu.", "Beli ▶", "scratchBuy"));
+                    rows.add(new Row("Tugas Harian & Prestasi",
+                            "Target harian dan prestasi bertingkat berhadiah token/Poin Talenta.",
+                            "Buka ▶", "building:prestasi"));
+                    break;
+                }
+                case "prestasi": {
+                    int todayP = Team.todayKey();
+                    Saga.refreshDailyTask(profile, todayP);
+                    int prog = Saga.taskProgress(profile, todayP);
+                    int target = Saga.TASK_TARGETS[profile.taskType];
+                    rows.add(new Row("Tugas Harian: " + Saga.TASK_NAMES[profile.taskType]
+                                    + " (" + Math.min(prog, target) + "/" + target + ")",
+                            "Hadiah: " + (200 + profile.level * 15)
+                                    + " emas, 3 token, 5 Poin Talenta. Berganti tiap hari.",
+                            profile.taskClaimed ? "Sudah diklaim ✓"
+                                    : prog >= target ? "Klaim ▶" : "Berjalan",
+                            !profile.taskClaimed && prog >= target ? "taskClaim" : ""));
+                    rows.add(new Row("Poin Prestasi: " + Saga.achPoints(profile),
+                            "Prestasi bertingkat dari pertarungan, misi, arena, berburu, "
+                                    + "gosok, pandai besi, dan jurus. Hadiah token/emas/Poin Talenta.",
+                            "", ""));
+                    for (int i = 0; i < Saga.ACH_NAMES.length; i++) {
+                        int counter = Saga.achCounter(profile, i);
+                        for (int tier = 0; tier < 4; tier++) {
+                            boolean claimed = Saga.achClaimed(profile, i, tier);
+                            boolean ready = !claimed
+                                    && counter >= Saga.ACH_TIERS[i][tier];
+                            if (claimed && tier < 3
+                                    && Saga.achClaimed(profile, i, tier + 1)) continue;
+                            Row r = new Row(Saga.ACH_NAMES[i] + " tingkat " + (tier + 1)
+                                            + " (" + Math.min(counter, Saga.ACH_TIERS[i][tier])
+                                            + "/" + Saga.ACH_TIERS[i][tier] + ")",
+                                    "Hadiah " + (5 + tier * 10) + " token, "
+                                            + (300 + tier * 700) + " emas, "
+                                            + (5 + tier * 10) + " Poin Talenta.",
+                                    claimed ? "Selesai ✓" : ready ? "Klaim ▶" : "Berjalan",
+                                    ready ? "achClaim:" + i + ":" + tier : "");
+                            r.dim = claimed;
+                            rows.add(r);
+                            if (!claimed) break; // tampilkan tingkat berikutnya saja
+                        }
+                    }
+                    rows.add(new Row("Kartu Gosok Harian",
+                            "Kartu tersisa " + profile.scratchCards
+                                    + ", beruntun " + profile.scratchStreak + " hari.",
+                            "Buka ▶", "building:gosok"));
+                    break;
+                }
                 case "developer": {
                     profile.clampVitals();
                     String xpText = profile.level >= DevCheat.LEVEL_MAX
@@ -6505,6 +7201,18 @@ public class MainActivity extends Activity {
                             premiumGold ? "Sedang AKTIF. Ketuk untuk mematikan (slot 4-6 terkunci lagi, karakter tidak dihapus)."
                                     : "Sedang Perak. Ketuk untuk mengaktifkan Emas tanpa token demi tes.",
                             "Cheat ▶", "cheat:" + DevCheat.PREMIUM_GOLD));
+                    rows.add(new Row("+1.000 Poin Talenta",
+                            "Sekarang " + DevCheat.fmt(profile.talentPoints) + " TP.",
+                            "Cheat ▶", "cheat:" + DevCheat.TALENT_POINTS));
+                    rows.add(new Row("Semua Material +30",
+                            "Untuk tes enchant dan Jurus Terlarang.",
+                            "Cheat ▶", "cheat:" + DevCheat.MATERIALS));
+                    rows.add(new Row("Kartu Gosok +6",
+                            "Sekarang " + profile.scratchCards + " kartu.",
+                            "Cheat ▶", "cheat:" + DevCheat.SCRATCH_CARDS));
+                    rows.add(new Row("Reset Batas Harian",
+                            "Lencana berburu, latihan TP, tugas harian, stamina klan.",
+                            "Cheat ▶", "cheat:" + DevCheat.DAILY_RESET));
                     break;
                 }
                 case "pengaturan": {
@@ -6615,8 +7323,9 @@ public class MainActivity extends Activity {
                 switch (shopTab) {
                     case 1: match = it.slot == 0; break;
                     case 2: match = it.slot == 1; break;
-                    case 3: match = it.slot >= 2; break;
+                    case 3: match = it.slot >= 2 && it.slot <= 5; break;
                     case 4: match = it.consumable(); break;
+                    case 6: match = it.slot == 6; break;
                     default: match = true;
                 }
                 if (match) out.add(it);
@@ -6681,10 +7390,11 @@ public class MainActivity extends Activity {
         }
 
         void drawCatalogTabs(Canvas c) {
-            String[] tabs = {"Semua", "Senjata", "Pakaian", "Aksesori", "Ramuan", "Hewan"};
+            String[] tabs = {"Semua", "Senjata", "Pakaian", "Aksesori",
+                    "Ramuan", "Hewan", "Punggung"};
             for (int i = 0; i < tabs.length; i++) {
-                float bx = 84 + i * 118;
-                button(c, bx, 140, 110, 48, tabs[i], "tab:" + i,
+                float bx = 84 + i * 102;
+                button(c, bx, 140, 96, 48, tabs[i], "tab:" + i,
                         shopTab == i ? 0xFFC62828 : 0xFF6D4C41);
             }
         }
@@ -6716,7 +7426,9 @@ public class MainActivity extends Activity {
                 drawItemArt(c, x + cardW / 2, y + 62, 0.82f, it.id);
                 textCenter(c, trimTo(it.name, 20, cardW - 14), x + cardW / 2, y + 126,
                         20, 0xFF3E2723, true);
-                boolean equipped = !it.consumable() && profile.equipped[it.slot] == it.id;
+                boolean equipped = !it.consumable() && it.slot >= 0
+                        && (it.slot == 6 ? profile.backItem == it.id
+                                : profile.equipped[it.slot] == it.id);
                 String status = equipped ? "Terpasang ✓"
                         : profile.itemCount(it.id) > 0 ? "Dimiliki x" + profile.itemCount(it.id)
                         : priceText(it);
@@ -6751,7 +7463,7 @@ public class MainActivity extends Activity {
             } else {
                 catalogFrame(c, x + 14, y + 14, w - 28, 196, CatalogArt.rarity(it), false);
                 drawItemArt(c, x + w / 2, y + 104, 1.35f, it.id);
-                if (!it.consumable()) {
+                if (!it.consumable() && it.slot < 6) {
                     // Karakter memakai item ini (pratinjau tampilan)
                     int[] gear = profile.equipped.clone();
                     gear[it.slot] = it.id;
@@ -6776,7 +7488,9 @@ public class MainActivity extends Activity {
             ty += 14;
             wrapText(c, it.desc, x + 24, ty + 24, w - 48, 22, 0xFF5D4037, 3);
             ty += 92;
-            boolean equipped = !it.consumable() && profile.equipped[it.slot] == it.id;
+            boolean equipped = !it.consumable() && it.slot >= 0
+                        && (it.slot == 6 ? profile.backItem == it.id
+                                : profile.equipped[it.slot] == it.id);
             int owned = profile.itemCount(it.id);
             textCenter(c, equipped ? "Sedang terpasang ✓"
                             : owned > 0 ? "Dimiliki x" + owned
@@ -6837,14 +7551,24 @@ public class MainActivity extends Activity {
                     0xFFC62828, true);
             button(c, 98, 448, 168, 52, "Pasang", "openLoadout", 0xFF2E7D32);
             button(c, 98, 508, 168, 52, "Upgrade", "learnSkill", 0xFF1565C0);
-            button(c, 98, 568, 168, 52, "Reset Slot", "academyResetLoadout",
-                    0xFF6D4C41);
+            if (profile.pendingSkill >= 0) {
+                GameData.Skill pend = GameData.skill(profile.pendingSkill);
+                long remainMin = Math.max(0,
+                        (profile.pendingUntil - System.currentTimeMillis()) / 60000L);
+                button(c, 98, 568, 168, 52,
+                        "Latihan " + (pend == null ? "" : pend.name)
+                                + " " + remainMin + " mnt • Percepat",
+                        "trainingSpeed", 0xFFEF6C00);
+            } else {
+                button(c, 98, 568, 168, 52, "Reset Slot", "academyResetLoadout",
+                        0xFF6D4C41);
+            }
             // Tab kategori
             String[] cats = {"Elemen", "Taijutsu", "Genjutsu",
-                    "Event", "Lanjutan"};
+                    "Event", "Terlarang", "Lanjutan"};
             float tx = 292;
             for (int i = 0; i < cats.length; i++) {
-                float w = new float[]{92, 92, 96, 76, 104}[i];
+                float w = new float[]{80, 84, 88, 68, 92, 92}[i];
                 button(c, tx, 140, w, 46, cats[i], "academyTab:" + i,
                         academyTab == i ? 0xFFC62828 : 0xFF6D4C41);
                 tx += w + 10;
@@ -6884,7 +7608,10 @@ public class MainActivity extends Activity {
                         case 1: add = sk.category == GameData.CAT_TAIJUTSU; break;
                         case 2: add = sk.category == GameData.CAT_GENJUTSU; break;
                         case 3: add = sk.event; break;
-                        case 4: add = sk.event || sk.exclusive
+                        case 4: add = sk.category == GameData.CAT_KINJUTSU; break;
+                        case 5: add = sk.event || sk.exclusive
+                                || sk.category == GameData.CAT_KINJUTSU
+                                || sk.category == GameData.CAT_SENJUTSU
                                 || sk.id == 50 || sk.id == 51
                                 || sk.id == 56 || sk.id == 57; break;
                         default: add = !sk.event
@@ -6902,11 +7629,11 @@ public class MainActivity extends Activity {
             boolean argOk = false;
             for (GameData.Skill sk : skills) if (sk.id == panelArg) argOk = true;
             if (!argOk) panelArg = skills.isEmpty() ? -1 : skills.get(0).id;
-            int perPage = academyTab == 0 || academyTab == 4 ? 6 : 7;
+            int perPage = academyTab == 0 || academyTab == 5 ? 6 : 7;
             int pages = Math.max(1, (skills.size() + perPage - 1) / perPage);
             academyPage = Math.max(0, Math.min(academyPage, pages - 1));
-            if (academyTab == 4) {
-                textFit(c, "Jurus tingkat lanjut: upgrade bertahap, efek naik nyata.",
+            if (academyTab == 5) {
+                textFit(c, "Lanjutan: Jurus Terlarang naik tingkat token+material; Jurus Alam Lv.80.",
                         292, listTop + 18, 500, 19, 0xFF6A1B9A, true);
                 listTop += 28;
             }
@@ -6925,6 +7652,10 @@ public class MainActivity extends Activity {
                 textFit(c, sk.name, 358, y + 24, 238, 21,
                         0xFF3E2723, true);
                 String sub = sk.event ? "Event • " + sk.cpCost + " CP"
+                        : sk.category == GameData.CAT_KINJUTSU
+                                ? "Terlarang " + GameData.ELEMENTS[sk.element] + " • " + sk.cpCost + " CP"
+                        : sk.category == GameData.CAT_SENJUTSU
+                                ? "Jurus Alam • " + sk.cpCost + " CP + Alam " + sk.natureCost
                         : sk.category == GameData.CAT_TAIJUTSU ? "Taijutsu • " + sk.cpCost + " CP"
                         : sk.category == GameData.CAT_GENJUTSU ? "Genjutsu • " + sk.cpCost + " CP"
                         : sk.element >= 0 ? GameData.ELEMENTS[sk.element] + " • " + sk.cpCost + " CP"
@@ -6934,6 +7665,9 @@ public class MainActivity extends Activity {
                 if (lv > 0) price = "Dipelajari Lv." + lv + "/10 ✓";
                 else if (sk.event)
                     price = DevCheat.fmt(Event.def(sk.id).buyToken) + " token";
+                else if (sk.category == GameData.CAT_KINJUTSU)
+                    price = DevCheat.fmt(sk.tokenPrice) + " token";
+                else if (profile.pendingSkill == sk.id) price = "Sedang dilatih…";
                 else if (sk.exclusive) price = "Hadiah Hard ★";
                 else price = DevCheat.fmt(profile.learnCostGold(sk)) + " emas";
                 textFit(c, "Syarat Lv." + sk.unlockLevel, 618, y + 24, 162, 18,
@@ -7007,6 +7741,9 @@ public class MainActivity extends Activity {
             textCenter(c, trimTo(s.name, 30, w - 26), x + w / 2, ty, 30, 0xFF3E2723, true);
             ty += 32;
             String kind = s.event ? Event.def(s.id).focus
+                    : s.category == GameData.CAT_KINJUTSU
+                            ? "Jurus Terlarang " + GameData.ELEMENTS[s.element]
+                    : s.category == GameData.CAT_SENJUTSU ? "Jurus Alam (Lv.80)"
                     : s.category == GameData.CAT_TAIJUTSU ? "Taijutsu (fisik)"
                     : s.category == GameData.CAT_GENJUTSU ? "Genjutsu (ilusi)"
                     : s.element >= 0 ? "Elemen " + GameData.ELEMENTS[s.element] : "Jurus umum";
@@ -7041,13 +7778,30 @@ public class MainActivity extends Activity {
                         : lv >= 10 ? "Dimiliki Lv.10 — level maksimum"
                         : "Dimiliki Lv." + lv + " • Upgrade: "
                                 + DevCheat.fmt(Event.upgradeCostToken(s.id, lv)) + " token";
+            } else if (s.category == GameData.CAT_KINJUTSU) {
+                cost = lv == 0
+                        ? "Belajar instan: " + DevCheat.fmt(s.tokenPrice)
+                                + " token (syarat Lv." + s.unlockLevel + ")"
+                        : lv >= 10 ? "Sudah level maksimum Lv.10"
+                        : "Naik tingkat: " + (80 + lv * 60) + " token + "
+                                + (1 + lv / 3) + " " + Saga.MATERIALS[s.element]
+                                + " (punya " + profile.materials[s.element] + ")";
+            } else if (profile.pendingSkill == s.id) {
+                long remainMin = Math.max(0,
+                        (profile.pendingUntil - System.currentTimeMillis()) / 60000L);
+                cost = "Sedang dilatih: sisa " + remainMin + " menit • Percepat "
+                        + Saga.speedUpTokenCost(profile, System.currentTimeMillis())
+                        + " token";
             } else {
                 int reqNext = Profile.skillReqLevel(s, lv + 1);
+                int trainMin = lv == 0 && !premiumGold ? Saga.trainingMinutes(s) : 0;
                 cost = s.exclusive && lv == 0
                         ? "Eksklusif: menangkan ujian/misi Hard"
                         : lv >= Profile.MAX_SKILL_LEVEL ? "Sudah level maksimum Lv.10"
                         : lv == 0 ? "Belajar: " + DevCheat.fmt(profile.learnCostGold(s))
                                 + " emas (syarat Lv." + s.unlockLevel + ")"
+                                + (trainMin > 0 ? " • latihan " + trainMin
+                                        + " menit (Emas instan)" : "")
                         : "Tingkatkan ke Lv." + (lv + 1) + ": "
                                 + DevCheat.fmt(profile.upgradeCostGold(s))
                                 + " emas (syarat Lv." + reqNext + ")";
@@ -7320,12 +8074,27 @@ public class MainActivity extends Activity {
             textCenter(c, "Serang +" + shown.atkBonus + " • HP +" + shown.hpBonus
                             + " • Kekuatan " + shown.power,
                     x + w / 2, y + 404, 24, 0xFF4E2A12, true);
-            textFitCenter(c, active ? "Pendamping Lv." + profile.petLevel + "/100 • XP "
-                                    + profile.petXp
-                            : owned ? "Dimiliki — bawa bertarung sebagai pendamping"
+            textFitCenter(c, owned
+                            ? "Lv." + profile.petLevels[shown.id] + "/100 • XP "
+                                    + profile.petXps[shown.id]
+                                    + (profile.petBranches[shown.id] >= 0
+                                            ? " • Cabang "
+                                                    + Saga.PET_BRANCHES[profile.petBranches[shown.id]]
+                                            : " • Cabang di Lv.20")
+                                    + (active ? " • Pendamping ✓" : "")
                             : "Beli di Toko tab Hewan: " + petPriceText(shown)
                                     + " (atau tangkap di misi)",
-                    x + w / 2, y + 440, w - 32, 21, 0xFF2E7D32, true);
+                    x + w / 2, y + 432, w - 32, 20, 0xFF2E7D32, true);
+            if (owned && !active)
+                button(c, x + 18, y + h - 124, 168, 48,
+                        "Villa Latih " + Saga.villaCost(profile, shown.id) + " emas",
+                        "petVilla:" + shown.id, 0xFFEF6C00);
+            if (owned)
+                button(c, x + w - 186, y + h - 124, 168, 48,
+                        profile.petBranches[shown.id] >= 0
+                                ? "Cabang: " + Saga.PET_BRANCHES[profile.petBranches[shown.id]]
+                                : "Pilih Cabang (Lv.20)",
+                        "petBranch:" + shown.id, 0xFF6A1B9A);
             if (owned && !active)
                 button(c, x + 58, y + h - 64, w - 116, 52, "Jadikan Pendamping",
                         "petSet:" + shown.id, 0xFF1565C0);
@@ -7503,17 +8272,17 @@ public class MainActivity extends Activity {
             drawRankBadge(c, gx + gw - 52, 196, 0.72f, profile.rankTier);
             drawPremiumBadge(c, gx + 18, 162, premiumGold);
             addBtn(gx + 18, 162, premiumGold ? 196 : 168, 40, "building:premium");
-            for (int slot = 0; slot < 6; slot++) {
-                float x = gx + 14 + slot * 54;
-                int itemId = profile.equipped[slot];
+            for (int slot = 0; slot < 7; slot++) {
+                float x = gx + 12 + slot * 47;
+                int itemId = slot == 6 ? profile.backItem : profile.equipped[slot];
                 GameData.Item it = GameData.item(itemId);
-                catalogFrame(c, x, 420, 50, 62,
+                catalogFrame(c, x, 420, 44, 62,
                         it == null ? 0 : CatalogArt.rarity(it), false);
-                if (it != null) drawItemArt(c, x + 25, 446, 0.4f, itemId);
-                else textCenter(c, "—", x + 25, 454, 24, 0xFFBCAAA4, true);
-                addBtn(x, 420, 50, 62, "building:tas");
+                if (it != null) drawItemArt(c, x + 22, 446, 0.36f, itemId);
+                else textCenter(c, "—", x + 22, 454, 24, 0xFFBCAAA4, true);
+                addBtn(x, 420, 44, 62, "building:tas");
             }
-            textFitCenter(c, "Perlengkapan terpasang (ketuk untuk Tas)",
+            textFitCenter(c, "Perlengkapan + Punggung (ketuk untuk Tas)",
                     gx + gw / 2, 508, gw - 24, 18, 0xFF6D4C41, false);
             textFit(c, "Emas " + DevCheat.fmt(profile.gold), gx + 20, 542, 132,
                     23, 0xFF8D6E00, true);
@@ -7532,6 +8301,21 @@ public class MainActivity extends Activity {
             button(c, gx + 182, 600, 150, 38,
                     premiumGold ? "Ganti Gaya (gratis)" : "Ganti Gaya 300",
                     "restyleProfile", 0xFF6A1B9A);
+            // Menu v2.8.0 di bawah panel profil.
+            Saga.refreshScratch(profile, Team.todayKey());
+            Saga.refreshDailyTask(profile, Team.todayKey());
+            button(c, 84, 650, 262, 38,
+                    "✦ Talenta" + (profile.talentPath >= 0
+                            ? ": " + Saga.TALENTS[profile.talentPath].name : ""),
+                    "building:talenta", 0xFF6A1B9A);
+            button(c, 356, 650, 262, 38,
+                    "🎟 Kartu Gosok (" + profile.scratchCards + ")",
+                    "building:gosok", 0xFFEF6C00);
+            button(c, 628, 650, 262, 38,
+                    "🏆 Prestasi & Tugas Harian", "building:prestasi",
+                    0xFF2E7D32);
+            button(c, 900, 650, 290, 38,
+                    "★ Rumah Berburu Bos", "building:berburu", 0xFFC62828);
         }
 
 
@@ -7702,11 +8486,11 @@ public class MainActivity extends Activity {
                     228, 264, 23, 0xFF5D4037, false);
             for (int i = 0; i < 4; i++) {
                 float fx = 228 + i * 238;
-                int lv = CatalogArt.facilityLevel(profile.clanContribution, i);
+                int lv = profile.clanFacilities[i];
                 roundRect(c, fx, 278, 226, 30, 0xFFF3E5C8);
                 strokeRound(c, fx, 278, 226, 30, 0xFFC89B5A, 2);
                 drawFacilityIcon(c, fx + 20, 293, i);
-                text(c, CatalogArt.FACILITY_NAMES[i] + " Lv." + lv, fx + 40, 301,
+                text(c, Saga.FACILITIES[i] + " Lv." + lv, fx + 40, 301,
                         19, 0xFF4E2A12, true);
             }
             drawRowList(c, panelRows(), 328, 316);
@@ -8563,6 +9347,28 @@ public class MainActivity extends Activity {
             textCenter(c, trimTo(tip, 25, 650), 640, 157, 25, 0xFF3E2723, true);
             if (!battleNote.isEmpty())
                 textCenter(c, trimTo(battleNote, 24, 900), 640, 208, 24, 0xFFFF5252, true);
+            // Tombol Talenta + Mode Alam v2.8.0 (di atas bar jurus).
+            int[] talentOpts = talentActionOptions();
+            String talentLabel = "✦ Talenta";
+            if (selActionType == Battle.ACT_TALENT) {
+                boolean sec = selActionArg >= 10;
+                int node = sec ? selActionArg - 10 : selActionArg;
+                Saga.Path tp = sec ? Saga.SECRETS[profile.secretPath]
+                        : Saga.TALENTS[profile.talentPath];
+                if (tp != null && node >= 0 && node < tp.nodes.length)
+                    talentLabel = "✦ " + tp.nodes[node].name;
+            } else if (talentOpts.length > 0) {
+                talentLabel = "✦ Talenta (" + talentOpts.length + ")";
+            }
+            button(c, 476, 486, 252, 46, talentLabel, "selTalent",
+                    selActionType == Battle.ACT_TALENT ? 0xFFC62828 : 0xFF6A1B9A);
+            button(c, 738, 486, 252, 46,
+                    me.sageTurns > 0 ? "🌿 Mode Alam " + me.sageTurns + " giliran"
+                            : "🌿 Mode Alam " + me.nature + "/100",
+                    "selSage",
+                    selActionType == Battle.ACT_SAGE ? 0xFFC62828
+                            : me.nature >= 100 && me.level >= 80
+                                    ? 0xFF2E7D32 : 0xFF6D4C41);
             // Tombol hewan pendamping (v2.5.0): terlihat aktif / petunjuk beli.
             float petBy = 468;
             roundRect(c, 1050, petBy, 190, 62,
@@ -8745,6 +9551,29 @@ public class MainActivity extends Activity {
                 case Battle.ACT_ITEM: {
                     GameData.Item it = GameData.item(selActionArg);
                     return it == null ? "" : it.name + ": " + it.desc;
+                }
+                case Battle.ACT_TALENT: {
+                    boolean sec = selActionArg >= 10;
+                    int node = sec ? selActionArg - 10 : selActionArg;
+                    Saga.Path tp = profile == null ? null
+                            : sec ? (profile.secretPath >= 0
+                                    ? Saga.SECRETS[profile.secretPath] : null)
+                            : (profile.talentPath >= 0
+                                    ? Saga.TALENTS[profile.talentPath] : null);
+                    if (tp == null || node < 0 || node >= tp.nodes.length)
+                        return "Talenta belum dipilih.";
+                    Saga.Node nd = tp.nodes[node];
+                    String err = battle.validate(battleMode == 3 ? myPvpIndex : 0,
+                            new Battle.Action(Battle.ACT_TALENT, selActionArg));
+                    return "Talenta " + nd.name + " • " + nd.cp + " CP • "
+                            + nd.desc + (err != null ? " • " + err
+                                    : " • Ketuk lagi Talenta untuk ganti, lalu AKSI!");
+                }
+                case Battle.ACT_SAGE: {
+                    String err = battle.validate(battleMode == 3 ? myPvpIndex : 0,
+                            new Battle.Action(Battle.ACT_SAGE, -1));
+                    return err != null ? err
+                            : "Mode Alam 5 giliran: damage +15%, Jurus Alam bebas Energi Alam. Tekan AKSI!";
                 }
                 case Battle.ACT_SKILL: {
                     GameData.Skill s = GameData.skill(selActionArg);

@@ -92,6 +92,32 @@ public final class Profile {
     /** Tanggal klaim bonus harian Emas / Misi Emas Harian (yyyyMMdd). */
     public int lastGoldDailyClaim = 0;
     public int lastGoldMissionClaim = 0;
+    // ---- v2.8.0 (semua opsional di save; save lama = nilai bawaan) ----
+    public int backItem = -1;                 // item punggung slot 6
+    public int talentPath = -1, secretPath = -1;
+    public final int[] talentLevels = new int[6];
+    public final int[] secretLevels = new int[3];
+    public int talentPoints = 0;
+    public int tpTrainingDate = 0, tpTrainingDone = 0;
+    public final int[] materials = new int[5];
+    public int huntDate = 0, huntBadgesUsed = 0, huntDoneMask = 0;
+    public int enchantWeaponElem = -1, enchantWeaponLv = 0;
+    public int enchantArmorElem = -1, enchantArmorLv = 0;
+    public int scratchDate = 0, scratchStreak = 0, scratchCards = 0, scratchSerial = 0;
+    public int taskDate = 0, taskType = 0, taskBase = 0;
+    public boolean taskClaimed = false;
+    public int statBattles = 0, statWins = 0, statMissions = 0, statArena = 0;
+    public int statHunt = 0, statScratch = 0;
+    public int achClaimedMask = 0;
+    public int clanReputation = 0, clanStamina = 100, clanStaminaDate = 0;
+    public int clanSeasonStart = 0;
+    public final int[] clanFacilities = new int[4];
+    public final int[] petLevels = {1, 1, 1, 1, 1, 1};
+    public final int[] petXps = new int[6];
+    public final int[] petBranches = {-1, -1, -1, -1, -1, -1};
+    public int leagueWeek = 0, leaguePoints = 0, leagueClaimedWeek = -1;
+    public int pendingSkill = -1;
+    public long pendingUntil = 0;
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
@@ -124,6 +150,9 @@ public final class Profile {
 
     private int gearSum(int which) {
         int sum = 0;
+        GameData.Item back = GameData.item(backItem);
+        if (back != null && back.slot == 6)
+            sum += which == 0 ? back.atk : which == 1 ? back.def : back.hp;
         for (int id : equipped) {
             GameData.Item it = GameData.item(id);
             if (it == null) continue;
@@ -134,21 +163,34 @@ public final class Profile {
 
     public int maxHp() {
         int pet = petId >= 0 ? GameData.PETS[petId].hpBonus + petLevel * 2 : 0;
-        return 130 + level * 20 + gearSum(2) + pet;
+        // Atribut Tanah v2.8.0: +6 HP per poin (maks +300).
+        return 130 + level * 20 + gearSum(2) + pet
+                + Math.min(50, Math.max(0, elemPoints[3])) * 6;
     }
-    public int maxCp() { return 90 + level * 11; }
+    public int maxCp() {
+        // Atribut Air v2.8.0: +4 CP per poin; Talenta Meridian +6/tingkat.
+        int talent = talentPath == 2 ? talentLevels[0] * 6 : 0;
+        return 90 + level * 11 + Math.min(50, Math.max(0, elemPoints[1])) * 4 + talent;
+    }
     public int attack() {
         int pet = petId >= 0 ? GameData.PETS[petId].atkBonus : 0;
-        return 14 + level * 3 + gearSum(0) + pet + forgeWeapon * 2;
+        int talent = talentPath == 1 ? talentLevels[0] * 2 : 0;
+        return 14 + level * 3 + gearSum(0) + pet + forgeWeapon * 2 + talent;
     }
     public int defense() {
         int passive = skills.containsKey(27) ? 6 + skills.get(27) * 2 : 0;
-        return 4 + level + gearSum(1) + passive + forgeArmor * 2;
+        int talent = talentPath == 1 ? talentLevels[0] : 0;
+        return 4 + level + gearSum(1) + passive + forgeArmor * 2 + talent;
     }
     public int dodgeChance() {
         // Kelincahan nyata: tiap 25 poin kelincahan = +1% hindar (maks +8).
+        // v2.8.0: atribut Angin, item punggung, dan talenta ikut.
+        int talent = (talentPath == 0 ? talentLevels[2] : 0)
+                + (secretPath == 1 ? secretLevels[0] : 0);
         return 5 + (skills.containsKey(26) ? 4 + skills.get(26) * 2 : 0)
-                + Math.min(8, agility() / 25);
+                + Math.min(8, agility() / 25)
+                + Math.min(5, Math.max(0, elemPoints[4]) / 10)
+                + Saga.backDodgeBonus(backItem) + talent;
     }
 
     // Statistik turunan untuk panel profil (v2.0.0). Kelincahan, kritikal,
@@ -157,16 +199,29 @@ public final class Profile {
     // diubah diam-diam (hindar memakai dodgeChance yang memang dipakai
     // pertarungan).
     public int agility() {
+        // Atribut Angin v2.8.0: +2 kelincahan per poin.
+        int talent = (talentPath == 2 ? talentLevels[2] * 4 : 0)
+                + (secretPath == 2 ? secretLevels[0] * 3 : 0);
         return 20 + level * 2 + gearSum(0) + (equipped[4] >= 0 ? 6 : 0)
-                + (skills.containsKey(26) ? 10 : 0);
+                + (skills.containsKey(26) ? 10 : 0)
+                + Math.max(0, elemPoints[4]) * 2 + talent;
     }
     public int critChance() {
-        int c = 12 + gearSum(0) / 6 + (skills.containsKey(24) ? 3 : 0);
-        return Math.max(0, Math.min(45, c));
+        // Atribut Petir v2.8.0: +1% kritikal per 5 poin (maks +10).
+        int talent = (talentPath == 0 ? talentLevels[0] : 0)
+                + (secretPath == 2 ? secretLevels[0] : 0);
+        int c = 12 + gearSum(0) / 6 + (skills.containsKey(24) ? 3 : 0)
+                + Math.min(10, Math.max(0, elemPoints[2]) / 5)
+                + Saga.backCritBonus(backItem) + talent;
+        return Math.max(0, Math.min(60, c));
     }
     public int purifyChance() {
+        // Atribut Air v2.8.0: peluang membersihkan efek buruk kini nyata
+        // dipakai Battle tiap awal giliran.
         int c = (skills.containsKey(23) ? 8 : 0) + (skills.containsKey(28) ? 12 : 0)
-                + (equipped[5] >= 0 ? 5 : 0) + level / 5;
+                + (equipped[5] >= 0 ? 5 : 0) + level / 5
+                + Math.max(0, elemPoints[1]) * 2 / 5
+                + (Saga.backPassiveKind(backItem) == 7 ? 15 : 0);
         return Math.max(0, Math.min(60, c));
     }
     /** Lepas perlengkapan pada slot; false bila slot kosong/tidak sah. */
@@ -307,7 +362,14 @@ public final class Profile {
         GameData.Item it = GameData.item(id);
         if (it == null || it.consumable() || itemCount(id) <= 0) return false;
         if (level < it.reqLevel) return false; // syarat level v2.5.0
-        equipped[it.slot] = id;
+        if (it.slot == 6) backItem = id; // item punggung v2.8.0
+        else equipped[it.slot] = id;
+        clampVitals();
+        return true;
+    }
+    public boolean unequipBack() {
+        if (backItem < 0) return false;
+        backItem = -1;
         clampVitals();
         return true;
     }
@@ -349,24 +411,82 @@ public final class Profile {
         if (s.element >= 0 && s.element != element && cur <= 0
                 && !chooseExtraElement(s.element)) return false;
         if (cur >= MAX_SKILL_LEVEL) return false;
+        // Jurus Terlarang v2.8.0: beli/naik tingkat memakai token
+        // (+ material elemen saat naik tingkat), selalu instan.
+        if (s.category == GameData.CAT_KINJUTSU) {
+            int tokenCost = cur == 0 ? s.tokenPrice
+                    : 80 + cur * 60;
+            int matCost = cur == 0 ? 0 : 1 + cur / 3;
+            if (token < tokenCost) return false;
+            if (s.element >= 0 && materials[s.element] < matCost) return false;
+            token -= tokenCost;
+            if (s.element >= 0) materials[s.element] -= matCost;
+            skills.put(skillId, cur + 1);
+            return true;
+        }
         int cost = cur == 0 ? learnCostGold(s) : upgradeCostGold(s);
         if (gold < cost) return false;
+        // Waktu latihan v2.8.0: belajar jurus syarat Lv.11+ butuh waktu
+        // nyata untuk Profil Perak; Profil Emas instan. Jurus terlarang
+        // dan event selalu instan. Biaya dibayar di muka.
+        if (cur == 0 && !premiumGold && Saga.trainingMinutes(s) > 0) {
+            if (pendingSkill >= 0) return false;
+            gold -= cost;
+            pendingSkill = skillId;
+            pendingUntil = System.currentTimeMillis()
+                    + Saga.trainingMinutes(s) * 60000L;
+            return true;
+        }
         gold -= cost;
         skills.put(skillId, cur + 1);
+        return true;
+    }
+
+    /** Latihan jurus selesai? Klaim bila waktunya sudah lewat. */
+    public boolean claimTraining(long nowMs) {
+        if (pendingSkill < 0 || nowMs < pendingUntil) return false;
+        skills.put(pendingSkill, Math.max(1, skillLevel(pendingSkill)));
+        pendingSkill = -1; pendingUntil = 0;
+        return true;
+    }
+    /** Percepat latihan dengan token (5 token per jam sisa). */
+    public boolean speedUpTraining(long nowMs) {
+        if (pendingSkill < 0) return false;
+        int cost = Saga.speedUpTokenCost(this, nowMs);
+        if (token < cost) return false;
+        token -= cost;
+        pendingUntil = nowMs;
+        return claimTraining(nowMs);
+    }
+    public boolean cancelTraining() {
+        if (pendingSkill < 0) return false;
+        GameData.Skill s = GameData.skill(pendingSkill);
+        if (s != null) gold += learnCostGold(s) / 2;
+        pendingSkill = -1; pendingUntil = 0;
         return true;
     }
 
     /** Hewan pendamping memperoleh XP dari misi/pertarungan dan naik level. */
     public int addPetXp(int amount) {
         if (petId < 0 || amount <= 0) return 0;
-        petXp += amount;
+        int ups = addPetXpTo(petId, amount);
+        petLevel = petLevels[petId];
+        petXp = petXps[petId];
+        return ups;
+    }
+    /** XP per hewan v2.8.0 (Villa Hewan melatih hewan cadangan). */
+    public int addPetXpTo(int id, int amount) {
+        if (id < 0 || id >= GameData.PETS.length || amount <= 0) return 0;
+        petXps[id] += amount;
         int ups = 0;
-        while (petLevel < MAX_LEVEL && petXp >= 60 + petLevel * 40) {
-            petXp -= 60 + petLevel * 40;
-            petLevel++;
+        while (petLevels[id] < MAX_LEVEL
+                && petXps[id] >= 60 + petLevels[id] * 40) {
+            petXps[id] -= 60 + petLevels[id] * 40;
+            petLevels[id]++;
             ups++;
         }
-        if (petLevel >= MAX_LEVEL) petXp = 0;
+        if (petLevels[id] >= MAX_LEVEL) petXps[id] = 0;
+        if (id == petId) { petLevel = petLevels[id]; petXp = petXps[id]; }
         return ups;
     }
 
@@ -391,6 +511,8 @@ public final class Profile {
     public boolean setCompanion(int id) {
         if (!petOwned(id)) return false;
         petId = id;
+        petLevel = petLevels[id];
+        petXp = petXps[id];
         clampVitals();
         return true;
     }

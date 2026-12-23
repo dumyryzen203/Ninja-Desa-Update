@@ -37,6 +37,8 @@ public final class DevCheat {
     public static final int PASS_EXAM = 18, RANK_KAGE = 19;
     public static final int EVENT_OPEN = 20;
     public static final int PREMIUM_GOLD = 21;
+    public static final int TALENT_POINTS = 22, MATERIALS = 23;
+    public static final int SCRATCH_CARDS = 24, DAILY_RESET = 25;
 
     /** Format angka Indonesia: 100000 -> "100.000". */
     public static String fmt(long v) {
@@ -162,6 +164,7 @@ public final class DevCheat {
         if (p.petId < 0) p.petId = 0;
         p.petLevel = PET_LEVEL_MAX;
         p.petXp = 0;
+        for (int i = 0; i < 6; i++) { p.petLevels[i] = PET_LEVEL_MAX; p.petXps[i] = 0; }
         p.clampVitals();
     }
 
@@ -198,6 +201,17 @@ public final class DevCheat {
             if (bestId < 0) continue;
             if (p.itemCount(bestId) < 1) p.inventory.put(bestId, 1);
             p.equipped[slot] = bestId;
+        }
+        // Item punggung terbaik v2.8.0.
+        int bestBack = -1, bestBackScore = -1;
+        for (GameData.Item it : GameData.ITEMS) {
+            if (it.slot != 6) continue;
+            int score = it.atk * 3 + it.def * 3 + it.hp / 10;
+            if (score > bestBackScore) { bestBackScore = score; bestBack = it.id; }
+        }
+        if (bestBack >= 0) {
+            if (p.itemCount(bestBack) < 1) p.inventory.put(bestBack, 1);
+            p.backItem = bestBack;
         }
         p.clampVitals();
     }
@@ -324,6 +338,24 @@ public final class DevCheat {
             case ARENA_1000:
                 msg = "Poin arena +" + fmt(1_000) + ". Sekarang " + fmt(addArenaPoints(p, 1_000))
                         + " poin (" + GameData.arenaRank(p.arenaPoints) + ").";
+                break;
+            case TALENT_POINTS:
+                p.talentPoints = cappedAdd(p.talentPoints, 1000, 1000000);
+                msg = "Poin Talenta +1.000. Sekarang " + fmt(p.talentPoints) + ".";
+                break;
+            case MATERIALS:
+                for (int i = 0; i < 5; i++) p.materials[i] += 30;
+                msg = "Semua material +30 untuk tes enchant/jurus terlarang.";
+                break;
+            case SCRATCH_CARDS:
+                p.scratchCards = Math.min(12, p.scratchCards + 6);
+                msg = "Kartu Gosok +6. Sekarang " + p.scratchCards + " kartu.";
+                break;
+            case DAILY_RESET:
+                p.huntBadgesUsed = 0; p.huntDoneMask = 0;
+                p.tpTrainingDone = 0; p.taskClaimed = false;
+                p.clanStamina = Saga.clanStaminaCap(p);
+                msg = "Batas harian direset: lencana berburu, latihan TP, tugas, stamina klan.";
                 break;
             default:
                 return "Cheat tidak dikenal.";

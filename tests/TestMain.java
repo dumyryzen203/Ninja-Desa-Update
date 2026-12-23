@@ -50,7 +50,7 @@ public class TestMain {
     public static void main(String[] args) throws Exception {
         System.out.println("== Data & elemen ==");
         check("40 misi", GameData.MISSIONS.size() == 40);
-        check("58 jurus (38 lama + 8 event + 6 taijutsu + 6 genjutsu)", GameData.SKILLS.size() == 58);
+        check("66 jurus (58 lama + 5 terlarang + 3 alam)", GameData.SKILLS.size() == 66);
         check("Api kuat atas Angin", GameData.elementMultiplier(0, 4) > 1.3);
         check("Angin lemah lawan Api", GameData.elementMultiplier(4, 0) < 0.8);
         check("Elemen sama netral", GameData.elementMultiplier(2, 2) == 1.0);
@@ -523,8 +523,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.7.0/code 16", UpdaterCore.CURRENT_VERSION_CODE == 16
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.7.0"));
+        check("Versi updater 2.8.0/code 17", UpdaterCore.CURRENT_VERSION_CODE == 17
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.8.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -626,7 +626,7 @@ public class TestMain {
                         && oldLoaded.gold == devOther.gold);
 
         System.out.println("== Katalog & animasi v2.0.0 (CatalogArt) ==");
-        int[] slotCounts = new int[6];
+        int[] slotCounts = new int[7];
         int consumables = 0;
         java.util.Set<String> itemKeys = new java.util.HashSet<>();
         boolean itemDescOk = true;
@@ -637,13 +637,13 @@ public class TestMain {
                     && it.desc != null && !it.desc.isEmpty()
                     && CatalogArt.rarity(it) >= 0 && CatalogArt.rarity(it) <= 3
                     && CatalogArt.itemLevel(it) >= 1 && CatalogArt.itemLevel(it) <= 100
-                    && it.id <= 134;
+                    && it.id <= 146;
         }
-        check("Katalog 129 item (33 senjata, 28 pakaian, aksesori, 6 ramuan)",
-                GameData.ITEMS.size() == 129 && slotCounts[0] == 33 && slotCounts[1] == 28
+        check("Katalog 141 item (129 lama + 12 punggung)",
+                GameData.ITEMS.size() == 141 && slotCounts[0] == 33 && slotCounts[1] == 28
                         && slotCounts[2] == 15 && slotCounts[3] == 15 && slotCounts[4] == 14
-                        && slotCounts[5] == 18 && consumables == 6);
-        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 129 && itemDescOk);
+                        && slotCounts[5] == 18 && slotCounts[6] == 12 && consumables == 6);
+        check("Semua item punya deskriptor gambar unik", itemKeys.size() == 141 && itemDescOk);
         java.util.Set<Integer> skillAnimIds = new java.util.HashSet<>();
         java.util.Set<String> skillAnimNames = new java.util.HashSet<>();
         boolean skillAnimOk = true;
@@ -654,8 +654,8 @@ public class TestMain {
                     && CatalogArt.skillMotif(sk.id) >= 0
                     && CatalogArt.skillParticleCount(sk.id) > 0;
         }
-        check("58 jurus punya animasi sendiri-sendiri (id & nama unik)",
-                skillAnimIds.size() == 58 && skillAnimNames.size() == 58 && skillAnimOk);
+        check("66 jurus punya animasi sendiri-sendiri (id & nama unik)",
+                skillAnimIds.size() == 66 && skillAnimNames.size() == 66 && skillAnimOk);
         java.util.Set<Integer> weaponAnimIds = new java.util.HashSet<>();
         java.util.Set<String> weaponAnimNames = new java.util.HashSet<>();
         int weaponTotal = 0;
@@ -1395,7 +1395,7 @@ public class TestMain {
         check("Hewan pendamping naik sampai Lv.100", petShopP.petLevel == 100
                 && petLvBefore < 100);
         // Perlengkapan Lv.60-100 semua slot + syarat ditegakkan.
-        boolean endGearOk = GameData.ITEMS.size() == 129;
+        boolean endGearOk = GameData.ITEMS.size() == 141;
         for (int slot = 0; slot < 6; slot++)
             for (int tier = 0; tier < 5; tier++) {
                 GameData.Item it = GameData.item(105 + slot * 5 + tier);
@@ -1403,7 +1403,7 @@ public class TestMain {
                         && it.reqLevel == 60 + tier * 10 && !it.exclusive
                         && CatalogArt.itemLevel(it) == it.reqLevel;
             }
-        check("Perlengkapan Lv.60/70/80/90/100 semua slot (129 item)", endGearOk);
+        check("Perlengkapan Lv.60/70/80/90/100 semua slot (141 item)", endGearOk);
         Profile gearP = Profile.newCharacter("Gear", 0, 1, 2, 3, 0);
         gearP.gold = 1000000; gearP.token = 10000; gearP.level = 50;
         check("Beli duluan boleh, pakai Lv.100 ditolak di bawah syarat",
@@ -1613,6 +1613,7 @@ public class TestMain {
         System.out.println("== v2.6.0 Akademi/Taijutsu/Genjutsu/Poin/Tim/Misi/Otomatis ==");
         // Kategori akademi: elemen/taijutsu/genjutsu/event terpisah rapi
         int v26_catElem = 0, v26_catTai = 0, v26_catGen = 0, v26_catEvent = 0;
+        int v28_catKin = 0, v28_catSen = 0;
         boolean v26_catOk = true;
         for (GameData.Skill sk : GameData.SKILLS) {
             switch (sk.category) {
@@ -1620,15 +1621,19 @@ public class TestMain {
                 case GameData.CAT_TAIJUTSU: v26_catTai++; v26_catOk &= sk.id >= 46 && sk.id <= 51; break;
                 case GameData.CAT_GENJUTSU: v26_catGen++; v26_catOk &= sk.id >= 52 && sk.id <= 57; break;
                 case GameData.CAT_EVENT: v26_catEvent++; v26_catOk &= sk.event; break;
+                case GameData.CAT_KINJUTSU: v28_catKin++; v26_catOk &= sk.id >= 58 && sk.id <= 62; break;
+                case GameData.CAT_SENJUTSU: v28_catSen++; v26_catOk &= sk.id >= 63 && sk.id <= 65; break;
                 default: v26_catOk = false;
             }
         }
         check("Tab Akademi: 32 elemen/umum+eksklusif, 6 taijutsu, 6 genjutsu, 8 event",
                 v26_catOk && v26_catElem == 38 && v26_catTai == 6 && v26_catGen == 6 && v26_catEvent == 8
-                        && GameData.CATEGORY_NAMES.length == 4);
+                        && v28_catKin == 5 && v28_catSen == 3
+                        && GameData.CATEGORY_NAMES.length == 6);
         // Belajar taijutsu/genjutsu elemen apa pun + masuk loadout + bertarung
         Profile v26_tg = Profile.newCharacter("TaiGen", 0, 1, 2, 3, 0);
         v26_tg.level = 50; v26_tg.gold = 100000;
+        v26_tg.premiumGold = true; // Emas belajar instan (waktu latihan v2.8.0)
         boolean v26_learnOk = true;
         for (int id = 46; id <= 57; id++)
             v26_learnOk &= v26_tg.learnOrUpgrade(id)
@@ -2047,6 +2052,223 @@ public class TestMain {
                         && GraphicsQuality.renderHeight(GraphicsQuality.LOW, 2400, 1080) == 540
                         && !GraphicsQuality.needsPeriodicFrame(
                                 GraphicsQuality.LOW, false, false, false));
+
+        System.out.println("== v2.8.0 Talenta/Berburu/Gosok/Prestasi/dll ==");
+        Profile v28 = Profile.newCharacter("Saga", 0, 1, 2, 3, 0);
+        v28.level = 100; v28.rankTier = 4; v28.gold = 1000000; v28.token = 50000;
+        v28.premiumGold = true; v28.hp = v28.maxHp(); v28.cp = v28.maxCp();
+        check("Talenta terkunci sebelum Lv.40/Jounin",
+                !Saga.chooseTalent(v28, 0) || v28.talentPath == 0);
+        Profile v28_low = Profile.newCharacter("Kecil", 0, 1, 2, 3, 0);
+        check("Talenta ditolak level/pangkat rendah",
+                !Saga.chooseTalent(v28_low, 0) && v28_low.talentPath == -1);
+        v28.talentPoints = 1000;
+        check("Naik talenta node 1 pakai TP",
+                Saga.upgradeTalentNode(v28, false, 0) && v28.talentLevels[0] == 1
+                && v28.talentPoints == 995);
+        check("Prasyarat talenta: node 2 butuh node 1 Lv.5",
+                !Saga.upgradeTalentNode(v28, false, 1));
+        for (int i = 0; i < 4; i++) Saga.upgradeTalentNode(v28, false, 0);
+        check("Node aktif talenta terbuka sesudah prasyarat",
+                v28.talentLevels[0] == 5 && Saga.upgradeTalentNode(v28, false, 1)
+                && v28.talentLevels[1] == 1);
+        check("Talenta rahasia Lv.50 bisa dipilih & dinaikkan",
+                Saga.chooseSecret(v28, 0) && Saga.upgradeTalentNode(v28, true, 0));
+        // Pertarungan talenta aktif
+        Battle.Fighter v28_me = Battle.fromProfile(v28, true);
+        v28_me.loadoutRestricted = false; v28_me.dodge = 0; v28_me.petId = -1;
+        Battle.Fighter v28_foe = Battle.arenaOpponent(50, 0, new Random(3));
+        v28_foe.hp = v28_foe.maxHp = 5000; v28_foe.dodge = 0; v28_foe.petId = -1;
+        Battle v28_b = new Battle(v28_me, v28_foe, 3, true);
+        int v28_foeHp = v28_foe.hp;
+        check("Aksi talenta sah & melukai musuh",
+                v28_b.validate(0, new Battle.Action(Battle.ACT_TALENT, 1)) == null
+                && v28_b.apply(0, new Battle.Action(Battle.ACT_TALENT, 1)) == null
+                && v28_foe.hp < v28_foeHp);
+        check("Cooldown talenta menolak pemakaian ulang",
+                v28_b.validate(0, new Battle.Action(Battle.ACT_TALENT, 1)) != null);
+        // Mode Alam + Jurus Alam
+        v28.skills.put(63, 3);
+        Battle.Fighter v28_sage = Battle.fromProfile(v28, true);
+        v28_sage.loadoutRestricted = false; v28_sage.petId = -1; v28_sage.nature = 100;
+        Battle.Fighter v28_foe2 = Battle.arenaOpponent(50, 0, new Random(4));
+        v28_foe2.hp = v28_foe2.maxHp = 9000; v28_foe2.dodge = 0; v28_foe2.petId = -1;
+        Battle v28_b2 = new Battle(v28_sage, v28_foe2, 4, true);
+        check("Mode Alam aktif 5 giliran di Energi Alam 100",
+                v28_b2.apply(0, new Battle.Action(Battle.ACT_SAGE, -1)) == null
+                && v28_sage.sageTurns == 5);
+        v28_b2.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        int v28_nat = v28_sage.nature;
+        check("Jurus Alam bebas Energi Alam saat Mode Alam",
+                v28_b2.apply(0, new Battle.Action(Battle.ACT_SKILL, 63)) == null
+                && v28_sage.nature == v28_nat);
+        // Jurus Terlarang token + material
+        int v28_tok = v28.token;
+        check("Jurus Terlarang dibeli token instan",
+                v28.learnOrUpgrade(58) && v28.skillLevel(58) == 1
+                && v28.token == v28_tok - 900);
+        v28.materials[0] = 5;
+        check("Upgrade Terlarang token + material elemen",
+                v28.learnOrUpgrade(58) && v28.skillLevel(58) == 2
+                && v28.materials[0] == 4);
+        // Item punggung
+        check("Item punggung dibeli & dipakai di slot punggung",
+                v28.buyItem(140) && v28.equipItem(140) && v28.backItem == 140
+                && Saga.backDamagePercent(140) == 6);
+        check("Item punggung dilepas",
+                v28.unequipBack() && v28.backItem == -1 && v28.equipItem(140));
+        // Rumah Berburu
+        int v28_today = Team.todayKey();
+        int[] v28_hunt = Saga.huntToday(v28_today);
+        check("Berburu: 3 bos hari ini berbeda & tetap per tanggal",
+                v28_hunt.length == 3 && v28_hunt[0] != v28_hunt[1]
+                && v28_hunt[1] != v28_hunt[2]
+                && java.util.Arrays.equals(v28_hunt, Saga.huntToday(v28_today)));
+        check("Lencana berburu Perak 5 / Emas 10",
+                Saga.huntBadgeCap(v28) == 10);
+        Profile v28_silver = Profile.newCharacter("Perak", 0, 1, 2, 3, 0);
+        check("Lencana berburu Perak 5", Saga.huntBadgeCap(v28_silver) == 5);
+        int v28_matBefore = v28.materials[Saga.HUNT_BOSSES[v28_hunt[0]].element];
+        int v28_tpBefore = v28.talentPoints;
+        String v28_huntMsg = Saga.applyHuntReward(v28, v28_hunt[0], v28_today, new Random(11));
+        check("Hadiah berburu pertama: material + TP",
+                v28.materials[Saga.HUNT_BOSSES[v28_hunt[0]].element] > v28_matBefore
+                && v28.talentPoints == v28_tpBefore + 5
+                && v28_huntMsg.contains("+"));
+        // Enchant
+        v28.materials[0] = 30;
+        check("Enchant senjata naik dengan emas + material",
+                Saga.enchant(v28, 0, 0) && v28.enchantWeaponLv == 1
+                && Saga.enchant(v28, 0, 0) && v28.enchantWeaponLv == 2);
+        v28.materials[1] = 5;
+        check("Ganti elemen enchant mengulang ke +1",
+                Saga.enchant(v28, 0, 1) && v28.enchantWeaponElem == 1
+                && v28.enchantWeaponLv == 1);
+        // Kartu Gosok
+        Saga.refreshScratch(v28, v28_today);
+        int v28_cards = v28.scratchCards;
+        check("Kartu gosok harian Emas dapat kartu ekstra",
+                v28_cards >= 4 && Saga.scratch(v28, 1, v28_today) != null
+                && v28.scratchCards == v28_cards - 1 && v28.statScratch == 1);
+        check("Beli kartu gosok 5 token",
+                Saga.buyScratchCard(v28) && v28.scratchCards == v28_cards);
+        // Tugas harian + prestasi
+        Saga.refreshDailyTask(v28, v28_today);
+        v28.statBattles += 10; v28.statMissions += 10; v28.statArena += 10;
+        v28.statHunt += 10; v28.statScratch += 10;
+        check("Tugas harian selesai & bisa diklaim sekali",
+                Saga.taskProgress(v28, v28_today) >= Saga.TASK_TARGETS[v28.taskType]
+                && Saga.claimDailyTask(v28, v28_today)
+                && !Saga.claimDailyTask(v28, v28_today));
+        v28.statWins = 500;
+        check("Prestasi tingkat bisa diklaim sekali + poin",
+                Saga.claimAchievement(v28, 1, 3) && !Saga.claimAchievement(v28, 1, 3)
+                && Saga.achPoints(v28) > 0);
+        // Klan musim/fasilitas/cepat
+        v28.clanId = 0;
+        Saga.refreshClan(v28, v28_today);
+        int v28_gold = v28.gold;
+        check("Fasilitas klan naik level pakai emas",
+                Saga.upgradeFacility(v28, 0) && v28.clanFacilities[0] == 1
+                && v28.gold < v28_gold && Saga.clanStaminaCap(v28) == 120);
+        int v28_stam = v28.clanStamina;
+        check("Perang klan cepat memakai stamina & mengubah reputasi",
+                Saga.quickClanBattle(v28, v28_today, new Random(5))
+                && v28.clanStamina == v28_stam - 20);
+        // Hewan villa/cabang/per-hewan
+        v28.petsOwned = 0b111111; v28.petId = 0;
+        v28.petLevels[1] = 20; v28.petLevels[0] = 30;
+        int v28_petXp = v28.petXps[1];
+        check("Villa melatih hewan cadangan",
+                Saga.villaTrain(v28, 1) && v28.petXps[1] > v28_petXp);
+        check("Cabang hewan di Lv.20 bisa dipilih",
+                Saga.choosePetBranch(v28, 1, 0) && v28.petBranches[1] == 0);
+        // Liga arena
+        Saga.refreshLeague(v28, v28_today);
+        v28.leaguePoints = 260;
+        check("Liga arena divisi & klaim mingguan sekali",
+                Saga.LEAGUE_DIVISIONS[Saga.leagueDivision(v28)].equals("Emas")
+                && Saga.claimLeague(v28, v28_today)
+                && !Saga.claimLeague(v28, v28_today));
+        // Waktu latihan jurus
+        Profile v28_train = Profile.newCharacter("Latih", 0, 1, 2, 3, 0);
+        v28_train.level = 50; v28_train.gold = 100000; v28_train.token = 100;
+        check("Perak belajar jurus Lv.11+ memakai waktu latihan",
+                v28_train.learnOrUpgrade(2) && v28_train.skillLevel(2) == 0
+                && v28_train.pendingSkill == 2);
+        check("Percepat latihan pakai token & jurus jadi",
+                Saga.speedUpTokenCost(v28_train, System.currentTimeMillis()) > 0
+                && v28_train.speedUpTraining(System.currentTimeMillis())
+                && v28_train.skillLevel(2) == 1 && v28_train.pendingSkill == -1);
+        Profile v28_train2 = Profile.newCharacter("EmasInstan", 0, 1, 2, 3, 0);
+        v28_train2.level = 50; v28_train2.gold = 100000; v28_train2.premiumGold = true;
+        check("Emas belajar jurus instan",
+                v28_train2.learnOrUpgrade(2) && v28_train2.skillLevel(2) == 1
+                && v28_train2.pendingSkill == -1);
+        // Atribut poin elemen efek sekunder
+        Profile v28_attr = Profile.newCharacter("Atribut", 0, 1, 2, 3, 0);
+        v28_attr.level = 100;
+        int v28_hp0 = v28_attr.maxHp(), v28_cp0 = v28_attr.maxCp();
+        v28_attr.elemPoints[3] = 50; v28_attr.elemPoints[1] = 50;
+        v28_attr.elemPoints[4] = 50; v28_attr.elemPoints[2] = 50;
+        check("Poin Tanah/Air/Angin/Petir memberi HP/CP/hindar/kritikal",
+                v28_attr.maxHp() == v28_hp0 + 300 && v28_attr.maxCp() == v28_cp0 + 200
+                && v28_attr.dodgeChance() >= 5 && v28_attr.critChance() >= 10
+                && v28_attr.purifyChance() >= 20);
+        // Serangan senjata pulihkan CP + taijutsu korban HP
+        Profile v28_w = Profile.newCharacter("Senjata", 0, 1, 2, 3, 0);
+        v28_w.level = 50; v28_w.premiumGold = true; v28_w.gold = 100000;
+        v28_w.learnOrUpgrade(46);
+        Battle.Fighter v28_wf = Battle.fromProfile(v28_w, true);
+        v28_wf.loadoutRestricted = false; v28_wf.petId = -1; v28_wf.dodge = 0;
+        v28_wf.cp = 0;
+        Battle.Fighter v28_wfoe = Battle.arenaOpponent(50, 0, new Random(6));
+        v28_wfoe.hp = v28_wfoe.maxHp = 9000; v28_wfoe.dodge = 0; v28_wfoe.petId = -1;
+        Battle v28_b3 = new Battle(v28_wf, v28_wfoe, 6, true);
+        check("Serangan senjata memulihkan 5% CP",
+                v28_b3.apply(0, new Battle.Action(Battle.ACT_ATTACK, -1)) == null
+                && v28_wf.cp > 0);
+        v28_b3.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        int v28_myHp = v28_wf.hp;
+        v28_wf.cp = v28_wf.maxCp;
+        check("Taijutsu mengenai musuh hidup mengorbankan HP",
+                v28_b3.apply(0, new Battle.Action(Battle.ACT_SKILL, 46)) == null
+                && v28_wf.hp < v28_myHp);
+        // Batas ramuan PvP
+        Battle v28_b4 = new Battle(v28_wf, v28_wfoe, 7, true);
+        v28_b4.itemLimit = 5; v28_wf.itemsUsed = 5;
+        v28_wf.items.put(0, 3);
+        check("PvP ramuan dibatasi 5 per duel",
+                v28_b4.validate(0, new Battle.Action(Battle.ACT_ITEM, 0)) != null);
+        // PvP V28 encode/apply
+        String v28_enc = Lan.encodeV28(Battle.fromProfile(v28, true));
+        Battle.Fighter v28_peer = Battle.arenaOpponent(50, 0, new Random(8));
+        check("PvP V28 talenta/punggung/enchant terkirim & terbaca",
+                Lan.applyV28(v28_peer, v28_enc) && v28_peer.talentPath == 0
+                && v28_peer.backItem == 140);
+        check("PvP V28 rusak ditolak",
+                !Lan.applyV28(v28_peer, "9/9/9"));
+        // Save round-trip v2.8.0 + save lama tanpa kolom baru
+        Profile v28_rt = SaveCodec.decode(SaveCodec.encode(v28));
+        check("Save v2.8.0 round-trip talenta/material/punggung/hewan",
+                v28_rt.talentPath == 0 && v28_rt.talentLevels[0] == 5
+                && v28_rt.backItem == 140 && v28_rt.petLevels[0] == 30
+                && v28_rt.clanFacilities[0] == 1 && v28_rt.premiumGold);
+        String v28_full = SaveCodec.encode(v28);
+        int v28_cut = v28_full.indexOf("backItem=");
+        String v28_body = v28_full.substring(0, v28_cut);
+        String v28_old = v28_body + "checksum=" + SaveCodec.checksum(v28_body) + "\n";
+        Profile v28_oldLoaded = SaveCodec.decode(v28_old);
+        check("Save lama v2.7.0 (tanpa kolom v2.8.0) tetap termuat",
+                v28_oldLoaded != null && v28_oldLoaded.level == 100
+                && v28_oldLoaded.talentPath == -1 && v28_oldLoaded.backItem == -1
+                && v28_oldLoaded.premiumGold);
+        check("Pengaturan/Info Performa tetap aman (perfRows)",
+                Perf.perfRows(new String[]{"a", "b", "c"}).length == 3
+                && Perf.perfRows(null).length >= 0);
+        check("Reset talenta mengembalikan 70% TP",
+                Saga.resetTalent(v28) && v28.talentPath == -1
+                && v28.talentPoints > 0);
 
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);

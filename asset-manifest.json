@@ -936,9 +936,57 @@
    "bytes": 41700,
    "sha256": "5f3a731e461464f6a291e5c66148086d393e88bf01cd24e48f1d9d481be9c1e0"
   },
+  "assets/art/icon_item_135.webp": {
+   "bytes": 38116,
+   "sha256": "075e915200de657e2ee622fcedc337265e20a1544c9ee2ed20266d7efaf0359f"
+  },
+  "assets/art/icon_item_136.webp": {
+   "bytes": 31138,
+   "sha256": "d4b06e7f43991387da77e2d74c62f2b7a3b8ef60198800506b5ebd2f8c356839"
+  },
+  "assets/art/icon_item_137.webp": {
+   "bytes": 37744,
+   "sha256": "ce22dc379d56efbabc25688b9c376c90fefd04c2df8fc6ae16984f00c4695426"
+  },
+  "assets/art/icon_item_138.webp": {
+   "bytes": 39042,
+   "sha256": "ca2054b8596e12e7e4a2cc3845d47b332270ea818a8bdc7035df652a3b666ca3"
+  },
+  "assets/art/icon_item_139.webp": {
+   "bytes": 37880,
+   "sha256": "cfca3decf18ae7f6e6668f525e63fc1d1bd79e58901773c5b020b955e3f172af"
+  },
   "assets/art/icon_item_14.webp": {
    "bytes": 34958,
    "sha256": "54962e742755cafc1200b118393c8a91b62fd4268846838944326abf698a01c3"
+  },
+  "assets/art/icon_item_140.webp": {
+   "bytes": 34496,
+   "sha256": "0249387738d218b210af47c4b3e0d98b66e14ce160f695c71c2f4d58f926f82f"
+  },
+  "assets/art/icon_item_141.webp": {
+   "bytes": 40764,
+   "sha256": "9ff0a0f7145bf3771f8f1ffe3f716054bddde4e6a39a8025f62d508b46838cd6"
+  },
+  "assets/art/icon_item_142.webp": {
+   "bytes": 40406,
+   "sha256": "6511ecbdb9c1b3f19ef2d71309a949566bb384dd06bba695a4eddc07e561b0c7"
+  },
+  "assets/art/icon_item_143.webp": {
+   "bytes": 38772,
+   "sha256": "1b13d18e4f2a58e9192862f25cd398b7cb4727013411e64b632d79e0009eccb1"
+  },
+  "assets/art/icon_item_144.webp": {
+   "bytes": 31832,
+   "sha256": "ad50e936c32917dde60dcc85ef067b124c1cc2c34e0ea4886a57ca54faa2ad7a"
+  },
+  "assets/art/icon_item_145.webp": {
+   "bytes": 36968,
+   "sha256": "2bf552abfb7ecc49ef02f8e72c4be9a88cd271ebdca6da0badb4e4784ef0ff02"
+  },
+  "assets/art/icon_item_146.webp": {
+   "bytes": 43026,
+   "sha256": "baa3250517cc53c62d1e657fd1a98b6a74506eb69cd80fa172da09b131ce36a4"
   },
   "assets/art/icon_item_15.webp": {
    "bytes": 37148,
@@ -1504,9 +1552,41 @@
    "bytes": 44282,
    "sha256": "4f0288c9d9ee21a4436af1212e668abaef95b65f470e55860b61b82bf004df6c"
   },
+  "assets/art/icon_skill_58.webp": {
+   "bytes": 41986,
+   "sha256": "84fd74ee85179220ea572c7e3bdcb2139119e7b9ecec879b8289aae2c3809a32"
+  },
+  "assets/art/icon_skill_59.webp": {
+   "bytes": 44096,
+   "sha256": "f7a353fbde5fba5a655db988c3d39c13b5260fbc2391777f4b61e9432ba779f8"
+  },
   "assets/art/icon_skill_6.webp": {
    "bytes": 48758,
    "sha256": "e3641049704b543019e7aef4cfa3a402e629a5aa565d6a0f4e3ee6a9cbaf99ef"
+  },
+  "assets/art/icon_skill_60.webp": {
+   "bytes": 40910,
+   "sha256": "245e4c230aacacef9d8edb253c04f7ad661ce9f02991e5fdc317e6ded28353f0"
+  },
+  "assets/art/icon_skill_61.webp": {
+   "bytes": 44434,
+   "sha256": "9ce80e32679e15ce9d45b53f199ebdfbb0306447596d1958271e1d1d0f0fa328"
+  },
+  "assets/art/icon_skill_62.webp": {
+   "bytes": 45330,
+   "sha256": "37d6d58355df6c771867977e30c223e5528ab84c692953ab856b228593a2e5d3"
+  },
+  "assets/art/icon_skill_63.webp": {
+   "bytes": 42292,
+   "sha256": "8375c8eee38de3db474a6617bada7310667805df34e2ba6b818644199cea4b4d"
+  },
+  "assets/art/icon_skill_64.webp": {
+   "bytes": 40220,
+   "sha256": "61208eaeca82d61336a19998ee11c23adeeeca1dba350751963a715ed1d4ae7c"
+  },
+  "assets/art/icon_skill_65.webp": {
+   "bytes": 43158,
+   "sha256": "8ddd1bb5e50f9183b9bf854fcdf952988945a8e6dd492b02cecbaf8869c1003e"
   },
   "assets/art/icon_skill_7.webp": {
    "bytes": 43954,
@@ -1689,8 +1769,8 @@
    "sha256": "eb16a2fcdd2d67908accc5c93e08ac6452dbf0cde0b044e496688e38dd8cbe0e"
   }
  },
- "count": 422,
+ "count": 442,
  "generator": "tools/generate_assets.py",
- "totalBytes": 22565760,
- "version": "2.6.0"
+ "totalBytes": 23358370,
+ "version": "2.8.0"
 }

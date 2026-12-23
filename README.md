@@ -2,6 +2,18 @@
 
 Game RPG ninja orisinal untuk Android: full offline (tanpa login, iklan,
 pembelian, server) + PvP 1 lawan 1 lewat WiFi/hotspot lokal yang sama.
+Sejak 2.8.0 mekanismenya diperdalam menyerupai genre RPG ninja
+klasik (semua nama/gambar/teks orisinal): Talenta Garis Keturunan
+(Lv.40+Jounin) dan Talenta Rahasia (Lv.50) dengan Poin Talenta,
+5 Jurus Terlarang token+material, 3 Jurus Alam + Mode Alam Lv.80,
+slot item punggung berpasif, Rumah Berburu 3 bos harian berlencana
+(Perak 5/Emas 10) berhadiah material untuk enchant elemen
+senjata/pelindung, Kartu Gosok harian beruntutan, Tugas Harian &
+Prestasi bertingkat, musim klan 14 hari + fasilitas + perang klan
+3v3/cepat berstamina, villa & cabang hewan, liga arena mingguan,
+waktu latihan jurus (Profil Emas instan, percepat token), efek
+sekunder poin elemen, serangan senjata memulihkan CP, taijutsu
+mengorbankan HP, dan batas 5 ramuan PvP. Save lama tetap kompatibel.
 Sejak 1.2.0 aset grafisnya ditingkatkan menyeluruh dengan gambar
 orisinal prosedural baru: karakter chibi bersyal elemen (pose serang/
 kena, kuncir+pita, kunai bercincin), hewan per jenis yang berbeda,
@@ -259,7 +271,7 @@ baik-baik agar pembaruan berikutnya bisa dipasang menimpa tanpa menghapus save.
 ```sh
 javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java src/id/animasiid/ninjadesa/Event.java src/id/animasiid/ninjadesa/Art.java src/id/animasiid/ninjadesa/CatalogArt.java \
   src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Premium.java src/id/animasiid/ninjadesa/Exam.java src/id/animasiid/ninjadesa/Clan.java \
-  src/id/animasiid/ninjadesa/Battle.java src/id/animasiid/ninjadesa/Team.java \
+  src/id/animasiid/ninjadesa/Battle.java src/id/animasiid/ninjadesa/Team.java src/id/animasiid/ninjadesa/Saga.java \
   src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/DevCheat.java \
   src/id/animasiid/ninjadesa/Lan.java \
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
@@ -273,9 +285,10 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 
 ## Struktur
 
-- `GameData.java` — elemen, 58 jurus, 129 item, 40 misi, hewan.
+- `GameData.java` — elemen, 66 jurus, 141 item (termasuk 12 item punggung), 40 misi, hewan.
 - `Premium.java` — Profil Perak (gratis) vs Profil Emas Desa (5.000 token sekali, permanen): 6 slot, ramuan 80, reset/ganti nama/gaya gratis, bonus harian + Misi Emas Harian, diskon 20%, 3 elemen jurus.
 - `Team.java` — 8 rekan desa, misi tingkat C/B/A/S, Misi Harian, Latihan Poin.
+- `Saga.java` — v2.8.0: Talenta Garis Keturunan/Rahasia + Poin Talenta, Rumah Berburu bos harian + material, enchant elemen, Kartu Gosok, Tugas Harian & Prestasi, musim/fasilitas klan, villa & cabang hewan, liga arena, waktu latihan jurus; murni Java, teruji desktop.
 - `Event.java` — Festival Segel Langit: jadwal 10 hari buka/4 hari tutup, harga & upgrade token, efek per level jurus event.
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.

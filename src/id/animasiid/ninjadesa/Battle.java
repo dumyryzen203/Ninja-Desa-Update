@@ -7,7 +7,8 @@ import java.util.Random;
 /** Mesin pertarungan bergiliran. Murni Java, dipakai PvE dan PvP (host otoritatif). */
 public final class Battle {
     public static final int ACT_ATTACK = 0, ACT_SKILL = 1, ACT_CHARGE = 2, ACT_DODGE = 3,
-            ACT_ITEM = 4, ACT_RUN = 5, ACT_SURRENDER = 6;
+            ACT_ITEM = 4, ACT_RUN = 5, ACT_SURRENDER = 6,
+            ACT_TALENT = 7, ACT_SAGE = 8; // v2.8.0 talenta + Mode Alam
 
     public static final class Action {
         public final int type, arg;
@@ -19,7 +20,7 @@ public final class Battle {
             if (p.length != 2) return null;
             try {
                 int t = Integer.parseInt(p[0]), a = Integer.parseInt(p[1]);
-                if (t < 0 || t > 6 || a < -1 || a > 1000) return null;
+                if (t < 0 || t > 8 || a < -1 || a > 1000) return null;
                 return new Action(t, a);
             } catch (NumberFormatException e) { return null; }
         }
@@ -68,6 +69,21 @@ public final class Battle {
          */
         public final int[] loadout = {-1, -1, -1, -1, -1, -1};
         public boolean loadoutRestricted = false;
+        // v2.8.0: talenta, item punggung, enchant, Mode Alam, prok atribut.
+        public int talentPath = -1, secretPath = -1;
+        public final int[] talentLevels = new int[6];
+        public final int[] secretLevels = new int[3];
+        public int backItem = -1;
+        public int enchantWeaponElem = -1, enchantWeaponLv = 0;
+        public int enchantArmorElem = -1, enchantArmorLv = 0;
+        public int petBranch = -1;
+        public int sageTurns = 0, combustionTurns = 0;
+        public int purifyChance = 0;
+        public int itemsUsed = 0;
+        public int talentLevel(boolean secret, int node) {
+            int[] lv = secret ? secretLevels : talentLevels;
+            return node >= 0 && node < lv.length ? lv[node] : 0;
+        }
 
         public boolean loadoutContains(int skillId) {
             for (int id : loadout) if (id == skillId) return true;
@@ -92,6 +108,16 @@ public final class Battle {
         f.critChance = p.critChance(); f.agility = p.agility();
         System.arraycopy(p.elemPoints, 0, f.elemPoints, 0, 5);
         f.petId = p.petId; f.petLevel = p.petLevel;
+        f.talentPath = p.talentPath; f.secretPath = p.secretPath;
+        System.arraycopy(p.talentLevels, 0, f.talentLevels, 0, 6);
+        System.arraycopy(p.secretLevels, 0, f.secretLevels, 0, 3);
+        f.backItem = p.backItem;
+        f.enchantWeaponElem = p.enchantWeaponElem; f.enchantWeaponLv = p.enchantWeaponLv;
+        f.enchantArmorElem = p.enchantArmorElem; f.enchantArmorLv = p.enchantArmorLv;
+        f.petBranch = p.petId >= 0 ? p.petBranches[p.petId] : -1;
+        f.purifyChance = p.purifyChance();
+        if (f.talentPath == 3 && f.talentLevels[2] > 0)
+            f.shield += 40 + f.talentLevels[2] * 25; // Perisai Roh
         System.arraycopy(p.equipped, 0, f.gear, 0, 6);
         p.sanitizeLoadout();
         System.arraycopy(p.loadout, 0, f.loadout, 0, Profile.LOADOUT_SLOTS);
@@ -236,6 +262,8 @@ public final class Battle {
      * menegakkan ini; UI tamu/host menampilkan alasan terkunci.
      */
     public boolean eventSkillsAllowed = true;
+    /** Batas ramuan per pertarungan (PvP v2.8.0: 5); 0 = tanpa batas. */
+    public int itemLimit = 0;
     private final Random rng;
     public final boolean allowRun;
 
@@ -274,14 +302,41 @@ public final class Battle {
                     return "Chakra tersegel " + me.chakraSealTurns
                             + " giliran: jurus di atas 35 CP terkunci.";
                 if (me.cp < s.cpCost) return "Chakra tidak cukup.";
-                if (s.natureCost > 0 && me.nature < s.natureCost)
+                if (s.natureCost > 0 && me.sageTurns <= 0
+                        && me.nature < s.natureCost)
                     return "Energi Alam belum cukup (butuh " + s.natureCost + ").";
+                return null;
+            }
+            case ACT_TALENT: {
+                boolean secret = a.arg >= 10;
+                int node = secret ? a.arg - 10 : a.arg;
+                Saga.Path path = secret
+                        ? (me.secretPath >= 0 ? Saga.SECRETS[me.secretPath] : null)
+                        : (me.talentPath >= 0 ? Saga.TALENTS[me.talentPath] : null);
+                if (path == null) return "Talenta belum dipilih di menu Talenta.";
+                if (node < 0 || node >= path.nodes.length) return "Simpul talenta tidak dikenal.";
+                Saga.Node nd = path.nodes[node];
+                if (!nd.active) return "Simpul itu pasif, selalu aktif.";
+                if (me.talentLevel(secret, node) <= 0)
+                    return "Simpul talenta belum dipelajari (butuh Poin Talenta).";
+                if (me.cooldown(1000 + a.arg) > 0)
+                    return "Talenta masih menunggu " + me.cooldown(1000 + a.arg) + " giliran.";
+                if (me.cp < nd.cp) return "Chakra tidak cukup untuk talenta.";
+                return null;
+            }
+            case ACT_SAGE: {
+                if (me.level < 80) return "Mode Alam terbuka di Lv.80.";
+                if (me.sageTurns > 0) return "Mode Alam sudah aktif.";
+                if (me.nature < 100)
+                    return "Energi Alam harus penuh 100 (sekarang " + me.nature + ").";
                 return null;
             }
             case ACT_ITEM: {
                 GameData.Item it = GameData.item(a.arg);
                 if (it == null || !it.consumable()) return "Item tidak bisa dipakai.";
                 if (me.itemCount(a.arg) <= 0) return "Item habis.";
+                if (itemLimit > 0 && me.itemsUsed >= itemLimit)
+                    return "Batas ramuan PvP " + itemLimit + " per pertarungan tercapai.";
                 return null;
             }
             default: return "Aksi tidak dikenal.";
@@ -330,8 +385,44 @@ public final class Battle {
         for (Map.Entry<Integer, Integer> e : new HashMap<>(me.cooldowns).entrySet()) {
             if (e.getValue() > 0) me.cooldowns.put(e.getKey(), e.getValue() - 1);
         }
-        me.cp = Math.min(me.maxCp, me.cp + 6);
-        me.nature = Math.min(100, me.nature + 20 + (me.skillLevel(31) > 0 ? 10 : 0));
+        // v2.8.0 Pemurnian atribut Air: peluang membersihkan efek buruk.
+        if ((me.burnTurns > 0 || me.poisonTurns > 0 || me.blindTurns > 0
+                || me.confuseTurns > 0 || me.atkDownTurns > 0
+                || me.defDownTurns > 0 || me.chakraSealTurns > 0)
+                && me.purifyChance > 0 && rng.nextInt(100) < me.purifyChance) {
+            me.burnTurns = me.poisonTurns = me.blindTurns = 0;
+            me.confuseTurns = me.atkDownTurns = me.defDownTurns = 0;
+            me.chakraSealTurns = 0;
+            lastLog += " " + me.name + " memurnikan efek buruk!";
+        }
+        // v2.8.0 regenerasi item punggung + talenta pasif.
+        if (me.alive()) {
+            int regenHp = 0, regenCp = 0;
+            int bk = Saga.backPassiveKind(me.backItem);
+            if (bk == 2 || bk == 8) regenHp += Math.max(4, me.maxHp / 40);
+            if (bk == 1 || bk == 8) regenCp += 8;
+            if (me.talentPath == 1) regenHp += me.talentLevels[2] * 4;
+            if (me.talentPath == 3) {
+                regenHp += me.talentLevels[4] * 3;
+                regenCp += me.talentLevels[4] * 2;
+            }
+            if (me.secretPath == 3) regenHp += me.secretLevels[0] * 5;
+            if (regenHp > 0) me.hp = Math.min(me.maxHp, me.hp + regenHp);
+            if (regenCp > 0) me.cp = Math.min(me.maxCp, me.cp + regenCp);
+        }
+        int chargeGain = 6 + (me.talentPath == 2 ? me.talentLevels[0] : 0);
+        me.cp = Math.min(me.maxCp, me.cp + chargeGain);
+        if (me.sageTurns > 0) {
+            me.sageTurns--;
+            if (me.sageTurns <= 0) {
+                me.nature = 0;
+                lastLog += " Mode Alam " + me.name + " berakhir.";
+            }
+        } else {
+            int natureGain = 20 + (me.skillLevel(31) > 0 ? 10 : 0)
+                    + (me.talentPath == 2 ? me.talentLevels[4] * 3 : 0);
+            me.nature = Math.min(100, me.nature + natureGain);
+        }
     }
 
     static void tickStatusTurns(Fighter me) {
@@ -418,6 +509,7 @@ public final class Battle {
                 break;
             case ACT_ITEM: {
                 GameData.Item it = GameData.item(a.arg);
+                me.itemsUsed++;
                 me.items.put(a.arg, me.itemCount(a.arg) - 1);
                 int healed = Math.min(it.heal, me.maxHp - me.hp);
                 me.hp += healed;
@@ -428,24 +520,38 @@ public final class Battle {
             }
             case ACT_ATTACK: {
                 int dmg = strike(me, foe, me.atk, -1, 1.0);
+                // Serangan senjata memulihkan 5% CP (v2.8.0).
+                me.cp = Math.min(me.maxCp, me.cp + Math.max(1, me.maxCp * 5 / 100));
                 lastLog = dmg < 0 ? foe.name + " menghindar!" :
                         me.name + " menyerang, " + foe.name + " terkena " + dmg + ".";
+                break;
+            }
+            case ACT_TALENT: {
+                lastLog = applyTalent(me, foe, a.arg);
+                break;
+            }
+            case ACT_SAGE: {
+                me.sageTurns = 5;
+                lastEventKind = -3;
+                lastLog = me.name + " masuk MODE ALAM 5 giliran! Damage +15%, "
+                        + "Jurus Alam bebas Energi Alam.";
                 break;
             }
             case ACT_SKILL: {
                 GameData.Skill s = GameData.skill(a.arg);
                 int lv = me.skillLevel(a.arg);
                 me.cp -= s.cpCost;
-                if (s.natureCost > 0) me.nature -= s.natureCost;
+                if (s.natureCost > 0 && me.sageTurns <= 0) me.nature -= s.natureCost;
                 if (s.cooldown > 0) me.cooldowns.put(a.arg, s.cooldown + 1);
                 double scale = 1.0 + (lv - 1) * 0.18;
                 lastEventKind = s.element;
                 if (s.event) {
                     lastLog = applyEventSkill(me, foe, s, lv);
-                } else if (s.id >= 46 && s.id <= 57) {
+                } else if (s.id >= 46 && s.id <= 65) {
                     lastLog = applyNewSkill(me, foe, s, lv);
                 } else if (s.type == GameData.SKILL_HEAL) {
-                    int healed = (int) Math.min(s.power * scale + me.level * 2, me.maxHp - me.hp);
+                    int healed = (int) Math.min((s.power * scale + me.level * 2)
+                            * healMul(me), me.maxHp - me.hp);
                     me.hp += healed;
                     if (a.arg == 28) me.cp = Math.min(me.maxCp, me.cp + 60);
                     lastEventKind = -3;
@@ -475,6 +581,18 @@ public final class Battle {
             }
         }
 
+        // Taijutsu v2.8.0: mengenai lawan yang masih hidup mengorbankan
+        // 3% HP (Talenta Gerbang Tubuh mengurangi pengorbanan).
+        if (a.type == ACT_SKILL && a.arg >= 46 && a.arg <= 51
+                && foe.alive() && me.alive() && lastDamage > 0) {
+            int sacrifice = Math.max(1, me.maxHp * 3 / 100);
+            if (me.talentPath == 1)
+                sacrifice = Math.max(0, sacrifice - me.talentLevels[0] * 4);
+            if (sacrifice > 0) {
+                me.hp = Math.max(1, me.hp - sacrifice);
+                lastLog += " Taijutsu mengorbankan " + sacrifice + " HP.";
+            }
+        }
         if (lastCrit && !lastLog.contains("Kritis"))
             lastLog += " Kritis mematikan!";
         if (lastReflectDamage > 0)
@@ -491,9 +609,21 @@ public final class Battle {
             int tier = me.petLevel >= 50 ? 5 : me.petLevel >= 25 ? 4 : me.petLevel >= 10 ? 3 : me.petLevel >= 5 ? 2 : 1;
             int dmg = Math.max(1, pet.power * tier / 1 + me.petLevel * 2 - foe.def / 3);
             if (tier >= 3) dmg = dmg * (2 + tier) / 4;
-            dmg = absorbShield(foe, dmg);
-            foe.hp = Math.max(0, foe.hp - dmg);
-            lastLog += " " + pet.name + " membantu menyerang " + dmg + ".";
+            if (me.petBranch == 0) dmg = dmg * 140 / 100; // Penyerang
+            if (me.petBranch == 2 && me.hp < me.maxHp * 3 / 4) {
+                int healed = Math.min(me.maxHp - me.hp, 30 + me.petLevel * 3);
+                me.hp += healed;
+                lastLog += " " + pet.name + " menyembuhkan " + healed + " HP.";
+            } else {
+                dmg = absorbShield(foe, dmg);
+                foe.hp = Math.max(0, foe.hp - dmg);
+                lastLog += " " + pet.name + " membantu menyerang " + dmg + ".";
+            }
+            if (me.petBranch == 1) { // Penjaga
+                int sh = 20 + me.petLevel * 2;
+                me.shield += sh;
+                lastLog += " " + pet.name + " memberi perisai +" + sh + ".";
+            }
         }
 
         if (!foe.alive() && !me.alive()) {
@@ -556,8 +686,8 @@ public final class Battle {
                         + "%, serangan menguat 2 giliran.";
             }
             case 49: { // Napas pendekar: HP + CP
-                int healed = (int) Math.min(s.power * scale + me.level * 2,
-                        me.maxHp - me.hp);
+                int healed = (int) Math.min((s.power * scale + me.level * 2)
+                        * healMul(me), me.maxHp - me.hp);
                 me.hp += healed;
                 int cpGain = Math.min(me.maxCp - me.cp, 20 + plv * 5);
                 me.cp += cpGain;
@@ -639,9 +769,210 @@ public final class Battle {
                 return me.name + " memakai " + s.name + "! " + foe.name
                         + " terkena " + dmg + " dan bingung 3 giliran.";
             }
+            case 58: case 59: case 60: case 61: case 62: { // Jurus Terlarang
+                int dmg = s.id == 60
+                        ? strikeEx(me, foe, base, s.element, 1.0,
+                                me.critChance + 25 + plv * 3, 2.0, 0, 0)
+                        : strike(me, foe, base, s.element, 1.0);
+                if (dmg < 0) return foe.name + " menghindar dari " + s.name + "!";
+                String log = me.name + " memakai JURUS TERLARANG " + s.name
+                        + "! " + foe.name + " terkena " + dmg + ".";
+                if (foe.alive()) {
+                    if (s.id == 58) { foe.burnTurns = Math.max(foe.burnTurns, 3); log += " Terbakar hebat!"; }
+                    if (s.id == 59) {
+                        int drained = Math.min(foe.cp, 30 + plv * 8);
+                        foe.cp -= drained;
+                        if (rng.nextInt(100) < 40 + plv * 5) foe.stunTurns = Math.max(foe.stunTurns, 1);
+                        log += " CP terkuras " + drained + ", gerak membeku!";
+                    }
+                    if (s.id == 60 && rng.nextInt(100) < 35 + plv * 5) {
+                        foe.stunTurns = Math.max(foe.stunTurns, 1);
+                        log += " Lumpuh tersambar!";
+                    }
+                    if (s.id == 61) {
+                        foe.defDownTurns = Math.max(foe.defDownTurns, 3);
+                        foe.atkDownTurns = Math.max(foe.atkDownTurns, 2);
+                        log += " Pertahanan retak, serangan melemah!";
+                    }
+                    if (s.id == 62) {
+                        int drained = Math.min(foe.cp, 20 + plv * 6);
+                        foe.cp -= drained;
+                        foe.blindTurns = Math.max(foe.blindTurns, 2);
+                        log += " CP terkuras " + drained + ", penglihatan terpotong kabut!";
+                    }
+                }
+                return log;
+            }
+            case 63: { // Jurus Alam: telapak gunung
+                int dmg = strike(me, foe, base, -1, me.sageTurns > 0 ? 1.25 : 1.0);
+                if (dmg < 0) return foe.name + " menghindar dari " + s.name + "!";
+                if (foe.alive()) foe.defDownTurns = Math.max(foe.defDownTurns, 3);
+                return me.name + " memakai JURUS ALAM " + s.name + "! " + foe.name
+                        + " terkena " + dmg + ", pertahanan retak.";
+            }
+            case 64: { // Jurus Alam: sungai penyembuh + purify
+                int healed = (int) Math.min((s.power * scale + me.level * 2)
+                        * healMul(me), me.maxHp - me.hp);
+                me.hp += healed;
+                me.burnTurns = me.poisonTurns = me.blindTurns = 0;
+                me.confuseTurns = me.atkDownTurns = me.defDownTurns = 0;
+                me.chakraSealTurns = 0;
+                lastEventKind = -3;
+                return me.name + " memakai JURUS ALAM " + s.name + ", HP +"
+                        + healed + " dan efek buruk dibersihkan.";
+            }
+            case 65: { // Jurus Alam: badai daun
+                int dmg = strike(me, foe, base, -1, me.sageTurns > 0 ? 1.25 : 1.0);
+                if (dmg < 0) return foe.name + " menghindar dari " + s.name + "!";
+                if (foe.alive()) {
+                    foe.poisonTurns = Math.max(foe.poisonTurns, 3);
+                    foe.blindTurns = Math.max(foe.blindTurns, 2);
+                }
+                return me.name + " memakai JURUS ALAM " + s.name + "! " + foe.name
+                        + " terkena " + dmg + ", teracun dan berkabut.";
+            }
             default:
                 return me.name + " memakai " + s.name + ".";
         }
+    }
+
+    /** Pengali penyembuhan: atribut Air + guci punggung + Hutan Hidup. */
+    double healMul(Fighter me) {
+        double m = 1.0 + Math.min(50, Math.max(0, me.elemPoints[1])) / 100.0;
+        if (Saga.backPassiveKind(me.backItem) == 6) m += 0.25;
+        if (me.secretPath == 3) m += me.secretLevels[0] * 0.04;
+        return m;
+    }
+
+    /** Jurus aktif Talenta Utama (arg 0..5) / Rahasia (arg 10..12). */
+    private String applyTalent(Fighter me, Fighter foe, int arg) {
+        boolean secret = arg >= 10;
+        int node = secret ? arg - 10 : arg;
+        Saga.Path path = secret ? Saga.SECRETS[me.secretPath]
+                : Saga.TALENTS[me.talentPath];
+        Saga.Node nd = path.nodes[node];
+        int lv = me.talentLevel(secret, node);
+        me.cp -= nd.cp;
+        me.cooldowns.put(1000 + arg, nd.cd + 1);
+        double scale = 1.0 + (lv - 1) * 0.22;
+        int key = (secret ? 100 : 0) + (secret ? me.secretPath : me.talentPath) * 10 + node;
+        int base;
+        switch (key) {
+            case 1: base = (int) ((120 + me.atk * 0.7) * scale); break;
+            case 3: base = (int) ((160 + me.atk * 0.8) * scale); break;
+            case 5: base = (int) ((300 + me.atk) * scale); break;
+            case 11: base = (int) ((140 + me.atk * 0.8) * scale); break;
+            case 13: base = (int) ((70 + me.atk * 0.4) * scale); break;
+            case 15: base = (int) ((380 + me.atk * 1.1) * scale); break;
+            case 21: base = (int) ((110 + me.atk * 0.6) * scale); break;
+            case 23: base = (int) ((150 + me.atk * 0.7) * scale); break;
+            case 25: base = (int) ((200 + me.atk * 0.7 + foe.cp) * scale); break;
+            case 31: base = (int) ((140 + me.atk * 0.7) * scale); break;
+            case 33: base = (int) ((170 + me.atk * 0.8) * scale); break;
+            case 101: base = (int) ((190 + me.atk * 0.8) * scale); break;
+            case 102: base = (int) ((320 + me.atk) * scale); break;
+            case 111: base = (int) ((180 + me.atk * 0.8) * scale); break;
+            case 112: base = (int) ((300 + me.atk) * scale); break;
+            case 121: base = (int) ((190 + me.atk * 0.8) * scale); break;
+            case 122: base = (int) ((300 + me.atk) * scale); break;
+            case 131: base = (int) ((180 + me.atk * 0.8) * scale); break;
+            default: base = (int) ((150 + me.atk * 0.7) * scale); break;
+        }
+        if (key == 35 || key == 132) { // sembuh + perisai besar
+            int healed = (int) Math.min((220 + lv * 40) * healMul(me),
+                    me.maxHp - me.hp);
+            me.hp += healed;
+            int sh = 150 + lv * 35;
+            me.shield += sh;
+            if (key == 35) me.powerUpTurns = Math.max(me.powerUpTurns, 3);
+            lastEventKind = -3;
+            return me.name + " memakai TALENTA " + nd.name + ", HP +" + healed
+                    + ", perisai +" + sh + ".";
+        }
+        int element = key == 101 || key == 102 ? 0 : key == 111 || key == 112 ? 1 : -1;
+        int dmg;
+        if (key == 13) { // empat tendangan
+            int total = 0;
+            for (int i = 0; i < 4 && foe.alive(); i++) {
+                int d = strike(me, foe, Math.max(1, base / 4), -1, 1.0);
+                if (d > 0) total += d;
+            }
+            dmg = total;
+            lastDamage = total;
+        } else if (key == 11 || key == 121) {
+            dmg = strikeEx(me, foe, base, element, 1.0,
+                    me.critChance + 30, 2.1, key == 121 ? 0.35 : 0, 0.6);
+        } else {
+            dmg = strike(me, foe, base, element, 1.0);
+        }
+        if (dmg < 0)
+            return me.name + " memakai TALENTA " + nd.name + ", tetapi "
+                    + foe.name + " menghindar!";
+        String log = me.name + " memakai TALENTA " + nd.name + "! " + foe.name
+                + " terkena " + dmg + ".";
+        if (foe.alive()) {
+            switch (key) {
+                case 1: foe.blindTurns = Math.max(foe.blindTurns, 2); log += " Penglihatan berkabut!"; break;
+                case 3:
+                    foe.confuseTurns = Math.max(foe.confuseTurns, 3);
+                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 2);
+                    log += " Bingung dan chakra tersegel!"; break;
+                case 5:
+                    if (rng.nextInt(100) < 50) { foe.stunTurns = 1; log += " Lumpuh!"; }
+                    break;
+                case 15: {
+                    int self = Math.max(1, me.maxHp * 8 / 100);
+                    me.hp = Math.max(1, me.hp - self);
+                    log += " Gerbang terakhir mengorbankan " + self + " HP.";
+                    break;
+                }
+                case 21: {
+                    int drained = Math.min(foe.cp, 35 + lv * 8);
+                    foe.cp -= drained;
+                    log += " CP terkuras " + drained + ".";
+                    break;
+                }
+                case 23:
+                    foe.chakraSealTurns = Math.max(foe.chakraSealTurns, 3);
+                    foe.blindTurns = Math.max(foe.blindTurns, 2);
+                    log += " Jurus mahal tersegel!"; break;
+                case 31: {
+                    int healed = Math.min(me.maxHp - me.hp, dmg * 35 / 100);
+                    me.hp += healed;
+                    log += " Roh menyerap HP +" + healed + ".";
+                    break;
+                }
+                case 33:
+                    if (foe.controlImmuneTurns <= 0) {
+                        foe.controlTurns = 1;
+                        log += " Rantai roh mengunci giliran!";
+                    }
+                    break;
+                case 101: foe.burnTurns = Math.max(foe.burnTurns, 3); log += " Terbakar lava!"; break;
+                case 102:
+                    foe.burnTurns = Math.max(foe.burnTurns, 3);
+                    foe.eventDotStacks = Math.min(2, foe.eventDotStacks + 1);
+                    foe.eventDotTurns = 3;
+                    foe.eventDotPower = Math.max(8, foe.maxHp * 4 / 100);
+                    log += " Bara letusan membakar bertahap!"; break;
+                case 111:
+                    if (rng.nextInt(100) < 55) { foe.stunTurns = 1; log += " Membeku!"; }
+                    break;
+                case 112:
+                    foe.blindTurns = Math.max(foe.blindTurns, 2);
+                    if (rng.nextInt(100) < 45) foe.stunTurns = Math.max(foe.stunTurns, 1);
+                    log += " Badai es menyelimuti arena!"; break;
+                case 122: foe.confuseTurns = Math.max(foe.confuseTurns, 3); log += " Seribu lentera membingungkan!"; break;
+                case 131:
+                    if (foe.controlImmuneTurns <= 0) {
+                        foe.controlTurns = 1;
+                        log += " Akar mengikat giliran!";
+                    }
+                    break;
+                default: break;
+            }
+        }
+        return log;
     }
 
     /** Semua musuh (utama + tambahan) sudah tumbang? */
@@ -723,7 +1054,7 @@ public final class Battle {
                 if (s.cooldown > 0) me.cooldowns.put(a.arg, s.cooldown + 1);
                 double scale = 1.0 + (lv - 1) * 0.18;
                 lastEventKind = s.element;
-                if (s.id >= 46 && s.id <= 57) {
+                if (s.id >= 46 && s.id <= 65) {
                     lastLog = applyNewSkill(me, foe, s, lv);
                 } else if (s.type == GameData.SKILL_HEAL) {
                     int healed = (int) Math.min(s.power * scale + me.level * 2,
@@ -815,6 +1146,8 @@ public final class Battle {
         if (f.chakraSealTurns > 0) out.add("Segel CP");
         if (f.controlTurns > 0) out.add("Kendali");
         if (f.controlImmuneTurns > 0) out.add("Kebal");
+        if (f.sageTurns > 0) out.add("Mode Alam");
+        if (f.combustionTurns > 0) out.add("Bara Siap");
         return out;
     }
 
@@ -941,6 +1274,7 @@ public final class Battle {
         f.blindTurns = f.confuseTurns = f.atkDownTurns = 0;
         f.defDownTurns = f.powerUpTurns = 0;
         f.nature = 20;
+        f.sageTurns = 0; f.combustionTurns = 0; f.itemsUsed = 0;
         f.cooldowns.clear();
     }
 
@@ -1003,8 +1337,18 @@ public final class Battle {
             elemMul = (1.0 + Math.min(100, Math.max(0, me.elemPoints[element]) * 2) / 100.0)
                     * (1.0 - Math.min(50, Math.max(0, foe.elemPoints[element])) / 100.0);
         }
+        // v2.8.0: kritikal Petir, Bara Siap Api, Mode Alam, item
+        // punggung, Kulit Gunung, dan enchant pelindung.
+        double critMulEff = critMul + Math.min(50, Math.max(0, me.elemPoints[2])) * 0.01;
+        double sagaMul = (me.sageTurns > 0 ? 1.15 : 1.0)
+                * (me.combustionTurns > 0 ? 1.30 : 1.0);
+        if (element >= 0) sagaMul *= 1.0 + Saga.backDamagePercent(me.backItem) / 100.0;
+        if (foe.talentPath == 1) sagaMul *= 1.0 - foe.talentLevels[4] * 0.02;
+        if (element >= 0 && element == foe.enchantArmorElem)
+            sagaMul *= 1.0 - foe.enchantArmorLv * 0.02;
+        if (me.combustionTurns > 0) me.combustionTurns = 0;
         int dmg = (int) Math.max(1, (base * atkMul - defEff * 0.55) * em * variance * mul
-                * (crit ? critMul : 1.0) * executeMul * elemMul);
+                * (crit ? critMulEff : 1.0) * executeMul * elemMul * sagaMul);
         if (foe.guardTurns > 0 && foe.guardPercent > 0)
             dmg = Math.max(1, dmg * (100 - foe.guardPercent) / 100);
         int incoming = dmg;
@@ -1018,6 +1362,52 @@ public final class Battle {
         if (foe.counterTurns > 0 && me.alive()) {
             int counter = Math.max(1, foe.atk * foe.counterPercent / 100);
             lastCounterDamage = directDamage(me, counter);
+        }
+        // v2.8.0 prok sesudah pukulan mengenai.
+        if (dmg > 0 && me.alive()) {
+            // Api: Bara Siap untuk serangan berikutnya.
+            if (me.elemPoints[0] > 0
+                    && rng.nextInt(1000) < me.elemPoints[0] * 4)
+                me.combustionTurns = 1;
+            // Tanah + item punggung + Kulit Lava: pantulan.
+            int reflectPct = 0;
+            if (foe.elemPoints[3] > 0
+                    && rng.nextInt(1000) < foe.elemPoints[3] * 4)
+                reflectPct = Math.max(reflectPct, 30);
+            reflectPct = Math.max(reflectPct, Saga.backReflectPercent(foe.backItem));
+            if (foe.secretPath == 0)
+                reflectPct = Math.max(reflectPct, foe.secretLevels[0] * 3);
+            if (foe.talentPath == 0 && foe.talentLevels[4] > 0
+                    && rng.nextInt(100) < foe.talentLevels[4] * 4)
+                reflectPct = Math.max(reflectPct, 25);
+            if (reflectPct > 0 && foe.alive()) {
+                int refl = directDamage(me, Math.max(1, incoming * reflectPct / 100));
+                lastReflectDamage += refl;
+            }
+            // Enchant senjata: damage elemen tambahan + status.
+            if (me.enchantWeaponElem >= 0 && me.enchantWeaponLv > 0
+                    && foe.alive()
+                    && rng.nextInt(100) < 8 + me.enchantWeaponLv * 2) {
+                int extra = Math.max(1, dmg * (10 + me.enchantWeaponLv * 2) / 100);
+                extra = absorbShield(foe, extra);
+                foe.hp = Math.max(0, foe.hp - extra);
+                lastDamage += extra;
+                dmg += extra;
+                switch (me.enchantWeaponElem) {
+                    case 0: foe.burnTurns = Math.max(foe.burnTurns, 2); break;
+                    case 1: foe.atkDownTurns = Math.max(foe.atkDownTurns, 2); break;
+                    case 2: if (rng.nextInt(100) < 30) foe.stunTurns = Math.max(foe.stunTurns, 1); break;
+                    case 3: foe.defDownTurns = Math.max(foe.defDownTurns, 2); break;
+                    case 4: foe.blindTurns = Math.max(foe.blindTurns, 2); break;
+                    default: break;
+                }
+            }
+            // Bisik Roh: serap HP.
+            if (me.talentPath == 3 && me.talentLevels[0] > 0) {
+                int healed = Math.min(me.maxHp - me.hp,
+                        dmg * me.talentLevels[0] * 2 / 100);
+                me.hp += healed;
+            }
         }
         return dmg;
     }
@@ -1066,6 +1456,18 @@ public final class Battle {
                     return new Action(ACT_ITEM, itemId);
             }
         }
+        if (validate(idx, new Action(ACT_SAGE, -1)) == null
+                && rng.nextInt(100) < 80)
+            return new Action(ACT_SAGE, -1);
+        // Talenta aktif terkuat yang sah.
+        int bestTalent = -1;
+        for (int arg = 0; arg <= 12; arg++) {
+            if (arg > 5 && arg < 10) continue;
+            if (validate(idx, new Action(ACT_TALENT, arg)) == null)
+                bestTalent = arg;
+        }
+        if (bestTalent >= 0 && rng.nextInt(100) < 45)
+            return new Action(ACT_TALENT, bestTalent);
         int best = -1, bestPower = -1;
         for (Integer id : me.skillLevels.keySet()) {
             GameData.Skill s = GameData.skill(id);

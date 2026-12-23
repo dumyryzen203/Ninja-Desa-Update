@@ -243,6 +243,11 @@ public final class CatalogArt {
         "Kabut Mimpi Menyelimuti Arena", "Lonceng Sunyi Berdentang Jauh",
         "Kelopak Bunga Tidur Berguguran", "Cermin Kabut Pagi Berkilau",
         "Bisikan Sumur Tua Bergema", "Gerbang Mimpi Berputar Terbalik",
+        // Jurus Terlarang 58..62 + Jurus Alam 63..65 (v2.8.0)
+        "Bara Jantung Gunung Meletup", "Arus Balik Danau Mati Berputar",
+        "Petir Tanpa Awan Menyambar", "Akar Batu Mengubur Arena",
+        "Bilah Angin Memotong Bayangan", "Telapak Gunung Bernyawa Menghantam",
+        "Sungai Penyembuh Alam Mengalir", "Badai Seribu Daun Alam Berputar",
     };
     /** Motif animasi jurus: 0 semburan, 1 lingkaran, 2 hujan, 3 panggilan,
      *  4 bilah, 5 duri, 6 gelombang, 7 rantai, 8 badai, 9 dinding,
@@ -259,6 +264,7 @@ public final class CatalogArt {
         26, 27, 28, 29, 30, 31,
         32, 33, 34, 35, 36, 37, 38, 39,
         40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
+        52, 53, 54, 55, 56, 57, 58, 59,
     };
 
     /** Id animasi jurus unik (1000+id); -1 bila jurus tidak dikenal. */

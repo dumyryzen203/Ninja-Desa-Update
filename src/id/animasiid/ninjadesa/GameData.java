@@ -22,8 +22,10 @@ public final class GameData {
     public static final int SKILL_DAMAGE = 0, SKILL_HEAL = 1, SKILL_SHIELD = 2,
             SKILL_STATUS = 3, SKILL_SUMMON = 4, SKILL_PASSIVE = 5;
     /** Kategori Akademi v2.6.0: 0 elemen/umum, 1 taijutsu, 2 genjutsu, 3 event. */
-    public static final int CAT_ELEMEN = 0, CAT_TAIJUTSU = 1, CAT_GENJUTSU = 2, CAT_EVENT = 3;
-    public static final String[] CATEGORY_NAMES = {"Jurus Elemen", "Taijutsu", "Genjutsu", "Jurus Event"};
+    public static final int CAT_ELEMEN = 0, CAT_TAIJUTSU = 1, CAT_GENJUTSU = 2, CAT_EVENT = 3,
+            CAT_KINJUTSU = 4, CAT_SENJUTSU = 5;
+    public static final String[] CATEGORY_NAMES = {"Jurus Elemen", "Taijutsu", "Genjutsu",
+            "Jurus Event", "Jurus Terlarang", "Jurus Alam"};
 
     public static final class Skill {
         public final int id, element, type, power, cpCost, cooldown, unlockLevel, statusKind;
@@ -59,7 +61,9 @@ public final class GameData {
             this.natureCost = natureCost;
             this.category = event ? CAT_EVENT
                     : id >= 46 && id <= 51 ? CAT_TAIJUTSU
-                    : id >= 52 && id <= 57 ? CAT_GENJUTSU : CAT_ELEMEN;
+                    : id >= 52 && id <= 57 ? CAT_GENJUTSU
+                    : id >= 58 && id <= 62 ? CAT_KINJUTSU
+                    : id >= 63 && id <= 65 ? CAT_SENJUTSU : CAT_ELEMEN;
         }
     }
 
@@ -175,6 +179,34 @@ public final class GameData {
                 "Genjutsu: bisikan sumur tua menguras chakra lawan."));
         SKILLS.add(new Skill(57, "Gerbang Mimpi Terbalik", -1, SKILL_STATUS, 120, 52, 6, 45, 0,
                 "Genjutsu: mimpi terbalik membuat lawan bingung dan bisa menyerang dirinya."));
+        // ---- v2.8.0 Jurus Terlarang orisinal (58..62): token, instan,
+        // satu per elemen, naik tingkat di Akademi Lanjutan token+material.
+        SKILLS.add(new Skill(58, "Bara Jantung Gunung", 0, SKILL_DAMAGE, 210, 70, 6, 40, 1,
+                "Jurus Terlarang Api: bara dari jantung gunung membakar lawan beberapa giliran.",
+                false, false, 900, 0));
+        SKILLS.add(new Skill(59, "Arus Balik Danau Mati", 1, SKILL_STATUS, 180, 65, 6, 40, 3,
+                "Jurus Terlarang Air: arus balik membekukan gerak dan menguras chakra lawan.",
+                false, false, 900, 0));
+        SKILLS.add(new Skill(60, "Petir Tanpa Awan", 2, SKILL_DAMAGE, 225, 78, 6, 40, 3,
+                "Jurus Terlarang Petir: sambaran tanpa awan, kritikal besar dan dapat melumpuhkan.",
+                false, false, 1000, 0));
+        SKILLS.add(new Skill(61, "Kubur Akar Batu", 3, SKILL_STATUS, 195, 68, 6, 40, 0,
+                "Jurus Terlarang Tanah: akar batu mengubur gerak lawan dan meretakkan pertahanan.",
+                false, false, 900, 0));
+        SKILLS.add(new Skill(62, "Angin Pemotong Bayangan", 4, SKILL_DAMAGE, 200, 60, 5, 40, 0,
+                "Jurus Terlarang Angin: bilah angin senyap yang sulit dihindari dan menguras CP.",
+                false, false, 950, 0));
+        // ---- v2.8.0 Jurus Alam / Senjutsu orisinal (63..65): Lv.80+,
+        // memakai Energi Alam; gratis Energi Alam saat Mode Alam aktif.
+        SKILLS.add(new Skill(63, "Telapak Gunung Bernyawa", -1, SKILL_DAMAGE, 260, 40, 5, 80, 0,
+                "Jurus Alam: telapak energi gunung menghantam dan meretakkan pertahanan. Butuh 40 Energi Alam.",
+                false, false, 0, 40));
+        SKILLS.add(new Skill(64, "Sungai Penyembuh Alam", -1, SKILL_HEAL, 240, 35, 6, 80, 0,
+                "Jurus Alam: sungai energi alam memulihkan HP besar dan membersihkan efek buruk. Butuh 40 Energi Alam.",
+                false, false, 0, 40));
+        SKILLS.add(new Skill(65, "Badai Seribu Daun Alam", -1, SKILL_STATUS, 230, 45, 6, 80, 2,
+                "Jurus Alam: badai daun alam meracuni dan membutakan lawan. Butuh 40 Energi Alam.",
+                false, false, 0, 40));
     }
 
     public static Skill skill(int id) {
@@ -182,7 +214,7 @@ public final class GameData {
         return null;
     }
 
-    public static final String[] SLOTS = {"Senjata", "Pakaian", "Ikat Kepala", "Sarung Tangan", "Sepatu", "Jimat"};
+    public static final String[] SLOTS = {"Senjata", "Pakaian", "Ikat Kepala", "Sarung Tangan", "Sepatu", "Jimat", "Punggung"};
 
     public static final class Item {
         public final int id, slot, atk, def, hp, price, tokenPrice, heal, chakra;
@@ -215,6 +247,10 @@ public final class GameData {
                 case 89: case 90: case 91: return 60;
                 default:
                     if (id >= 105 && id <= 134) return 60 + ((id - 105) % 5) * 10;
+                    if (id == 143) return 60;
+                    if (id == 144) return 75;
+                    if (id == 145) return 90;
+                    if (id == 146) return 100;
                     return 0;
             }
         }
@@ -408,6 +444,24 @@ public final class GameData {
         for (Object[] w : endGear)
             ITEMS.add(new Item((int) w[0], (String) w[1], (int) w[2], (int) w[3], (int) w[4],
                     (int) w[5], (int) w[6], (int) w[7], 0, 0, (String) w[8]));
+        // ---- v2.8.0 Item Punggung (135..146, slot 6): pasif nyata ----
+        Object[][] backItems = {
+            {135, "Sayap Daun Desa", 2, 2, 30, 2500, 0, "Punggung: sayap daun. Pasif: hindar +3%."},
+            {136, "Tas Gulungan Kecil", 0, 2, 60, 3000, 0, "Punggung: tas gulungan. Pasif: pulih CP tiap giliran."},
+            {137, "Lentera Punggung", 3, 0, 40, 4500, 10, "Punggung: lentera hangat. Pasif: pulih HP tiap giliran."},
+            {138, "Perisai Kulit Kura", 0, 8, 90, 6500, 15, "Punggung: perisai kura. Pasif: pantulkan sebagian damage."},
+            {139, "Sayap Kelelawar Gua", 5, 2, 50, 9000, 25, "Punggung: sayap gua. Pasif: kritikal +4%."},
+            {140, "Kipas Raksasa Desa", 7, 3, 70, 13000, 40, "Punggung: kipas raksasa. Pasif: damage jurus +6%."},
+            {141, "Guci Air Penyembuh", 0, 4, 120, 16000, 50, "Punggung: guci air jernih. Pasif: penyembuhan +25%."},
+            {142, "Roda Segel Kecil", 4, 6, 100, 22000, 70, "Punggung: roda segel. Pasif: peluang membersihkan efek buruk."},
+            {143, "Sayap Elang Badai", 9, 4, 90, 30000, 95, "Punggung: sayap elang. Pasif: hindar +6%, kritikal +3%. Syarat Lv.60."},
+            {144, "Benteng Bambu Lipat", 2, 14, 180, 42000, 130, "Punggung: benteng bambu. Pasif: pantulan lebih besar. Syarat Lv.75."},
+            {145, "Matahari Kecil Festival", 12, 6, 160, 60000, 180, "Punggung: matahari festival. Pasif: pulih HP+CP tiap giliran. Syarat Lv.90."},
+            {146, "Sayap Naga Langit", 16, 10, 240, 90000, 260, "Punggung: sayap naga langit. Pasif: damage +10%, hindar +5%. Syarat Lv.100."},
+        };
+        for (Object[] w : backItems)
+            ITEMS.add(new Item((int) w[0], (String) w[1], 6, (int) w[2], (int) w[3], (int) w[4],
+                    (int) w[5], (int) w[6], 0, 0, (String) w[7]));
     }
 
     public static Item item(int id) {

@@ -1631,13 +1631,15 @@ ITEM_IDS={-1:[0,1,2,3,95,96],
  2:[18,19,20,21,54,55,56,57,89,93,115,116,117,118,119],
  3:[22,23,24,25,58,59,60,61,90,94,120,121,122,123,124],
  4:[26,27,28,29,62,63,64,65,91,125,126,127,128,129],
- 5:[30,31,32,33,66,67,68,69,78,79,80,81,92,130,131,132,133,134]}
+ 5:[30,31,32,33,66,67,68,69,78,79,80,81,92,130,131,132,133,134],
+ 6:list(range(135,147))}
 SLOT_PRI={0:WEAPON_PRI,
  1:['#90a4ae','#2e7d32','#ad1457','#6a1b9a','#f48fb1','#1565c0','#ef6c00','#7e7aa8','#558b2f','#263238','#f9a825','#37474f','#43a047','#0d47a1','#212121','#fff3d6','#78909c','#00695c','#4a148c','#8d5a2b','#0277bd','#5e35b1','#283593'],
  2:['#bcaaa4','#1565c0','#c62828','#ffd54f','#f48fb1','#29b6f6','#fb8c00','#66bb6a','#8e6bc8','#ffc107'],
  3:['#d7ccc8','#8d5a2b','#78909c','#f9a825','#e65100','#b3e5fc','#546e7a','#6a1b9a','#795548','#ffd54f'],
  4:['#a1887f','#42a5f5','#37474f','#66bb6a','#f48fb1','#1e88e5','#fb8c00','#00acc1','#5e35b1'],
  5:['#66bb6a','#29b6f6','#8d6e63','#ab47bc','#f48fb1','#ffb74d','#4fc3f7','#8e6bc8','#43a047','#cfd8dc','#263238','#ffd54f','#00838f'],
+ 6:['#43a047','#8d6e63','#ffb74d','#78909c','#5e35b1','#ef6c00','#29b6f6','#ab47bc','#26a69a','#a1887f','#ffd54f','#7b1fa2'],
  -1:['#e53935','#b71c1c','#1e88e5','#ffa726','#ad1457','#4527a0']}
 SLOT_SEC={0:WEAPON_SEC,
  1:['#eceff1','#a5d6a7','#ffd54f','#ffd54f','#ffffff','#b3e5fc','#ffecb3','#d1c4e9','#dce775','#e65100','#263238','#ffd54f','#ffd54f','#cfd8dc','#ce93d8','#ffc107','#eceff1','#80cbc4','#ffd54f','#d7ccc8','#b3e5fc','#d1c4e9','#ffd54f'],
@@ -1645,6 +1647,7 @@ SLOT_SEC={0:WEAPON_SEC,
  3:['#8d6e63','#5d4037','#37474f','#263238','#ffd54f','#ffffff','#cfd8dc','#ffd54f','#bcaaa4','#263238'],
  4:['#6d4c41','#ffffff','#263238','#ffffff','#ffffff','#b3e5fc','#ffecb3','#b2ebf2','#ffd54f'],
  5:['#c8e6c9','#b3e5fc','#d7ccc8','#f3e5f5','#ffffff','#ffecb3','#e1f5fe','#ffd54f','#ffecb3','#1565c0','#ce93d8','#6a1b9a','#b2ebf2'],
+ 6:['#c8e6c9','#d7ccc8','#fff3e0','#eceff1','#d1c4e9','#ffe0b2','#e1f5fe','#f3e5f5','#e0f2f1','#efebe9','#fff8e1','#f3e5f5'],
  -1:['#ffcdd2','#ff8a80','#bbdefb','#ffecb3','#f8bbd0','#d1c4e9']}
 def icon_frame(p,rng,pri,sec,rarity):
     S=512
@@ -1746,6 +1749,43 @@ def item_icon(item_id):
         for k in range(8):
             a=k*math.tau/8
             p.circ(256+math.cos(a)*112,330+math.sin(a)*112,13,C('#ffd54f'))
+    elif slot==6:  # item punggung: sayap/tas/perisai/lentera
+        kind=variant%4
+        if kind==0:  # sayap berlapis
+            for side in (-1,1):
+                for i in range(5):
+                    y=170+i*52; ln=190-i*22
+                    p.poly([(256,y),(256+side*ln,y-46),(256+side*(ln-30),y+34),(256,y+44)],fill=shade(pri,0.12*i-0.2))
+                    p.line([(256,y+6),(256+side*(ln-24),y-22)],sec,8)
+            p.rrect([226,190,286,420],30,fill=shade(pri,-0.3))
+            glyph(p,256,300,44,variant%5,sec)
+        elif kind==1:  # tas/guci punggung
+            p.rrect([156,170,356,446],52,fill=pri)
+            p.rrect([156,170,356,258],48,fill=shade(pri,0.3)[:3]+(210,))
+            p.rrect([196,292,316,404],30,fill=sec)
+            p.rrect([196,292,316,340],26,fill=shade(sec,-0.2))
+            for x in (196,316): thick(p,[(x,196),(x,430)],C('#4e342e'),20)
+            p.circ(256,366,34,C('#ffd54f')); glyph(p,256,366,22,variant%5,pri)
+            p.rrect([216,116,296,176],24,fill=C('#8d5a2b'))
+        elif kind==2:  # lentera/matahari
+            glow(img,256,286,190,pri[:3]+(120,),SS)
+            for i in range(12):
+                a=i*math.tau/12
+                p.poly([(256+math.cos(a)*118,286+math.sin(a)*118),
+                        (256+math.cos(a+0.16)*196,286+math.sin(a+0.16)*196),
+                        (256+math.cos(a+0.32)*118,286+math.sin(a+0.32)*118)],fill=pri)
+            p.circ(256,286,118,pri); p.ell([196,206,286,340],fill=shade(pri,0.4)[:3]+(190,))
+            p.circ(256,286,118,outline=C('#ffd54f'),width=12)
+            glyph(p,256,286,58,variant%5,sec)
+            thick(p,[(256,168),(256,96)],C('#4e342e'),16)
+        else:  # perisai/roda segel
+            p.poly([(256,96),(396,160),(396,320),(256,456),(116,320),(116,160)],fill=pri)
+            p.poly([(256,96),(396,160),(396,320),(256,456),(256,96)],fill=shade(pri,-0.24)[:3]+(190,))
+            p.poly([(256,140),(356,186),(356,306),(256,408),(156,306),(156,186)],outline=sec,width=14)
+            for i in range(5):
+                a=-math.pi/2+i*math.tau/5
+                glyph(p,256+math.cos(a)*86,276+math.sin(a)*86,30,i,sec)
+            p.circ(256,276,52,C('#ffd54f')); glyph(p,256,276,34,variant%5,pri)
     else:  # ramuan
         if variant==3:
             p.rrect([130,220,382,430],30,fill=C('#a06a35'))
@@ -1949,10 +1989,10 @@ def main():
     if want('icon'):
         for ids in ITEM_IDS.values():
             for i in ids: jobs.append(('item_icon',(i,)))
-        for i in range(58): jobs.append(('skill_icon',(i,)))
+        for i in range(66): jobs.append(('skill_icon',(i,)))
     if want('newicon'):
-        for i in range(105,135): jobs.append(('item_icon',(i,)))
-        for i in range(46,58): jobs.append(('skill_icon',(i,)))
+        for i in range(135,147): jobs.append(('item_icon',(i,)))
+        for i in range(58,66): jobs.append(('skill_icon',(i,)))
     if args.jobs>1 and len(jobs)>1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=args.jobs) as ex:
@@ -1973,7 +2013,7 @@ def main():
             entries[rel]={'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
             total+=len(data)
     with open(MANIFEST,'w',encoding='utf-8') as fh:
-        json.dump({'version':'2.6.0','generator':'tools/generate_assets.py',
+        json.dump({'version':'2.8.0','generator':'tools/generate_assets.py',
                    'count':len(entries),'totalBytes':total,'assets':entries},fh,indent=1,sort_keys=True)
         fh.write('\n')
     print(f"SELESAI {len(entries)} aset, {total/1048576:.1f} MB -> {OUT}")
