@@ -1,18 +1,19 @@
 {
-  "versionCode": 17,
-  "versionName": "2.8.0",
-  "notes": "Talenta Garis Keturunan + Rahasia, Jurus Terlarang & Jurus Alam/Mode Alam, item punggung, Rumah Berburu bos harian + material + enchant, Kartu Gosok, Tugas Harian & Prestasi, musim/fasilitas/perang klan 3v3, villa & cabang hewan, liga arena mingguan, waktu latihan jurus (Emas instan). Save lama aman.",
-  "apkSha256": "c30c56b82b813330455f22402f62bef2efcb2944481b8c17ae020bde8bf9ccc1",
-  "apkSize": 24028933,
+  "versionCode": 18,
+  "versionName": "2.9.0",
+  "notes": "Loadout 8 jurus, batas rekrut Perak 1x/hari (Emas bebas), Talenta Rahasia kedua Lv.70, Ganti Gear 1x per pertarungan, Toko Gaya 24 pilihan, evolusi hewan Lv.30/60 + fusi Villa Naga Kristal, PvP tim WiFi 2v2/3v3, PvP Bluetooth. Save lama aman; vs versi lama fitur baru terkunci dengan penjelasan dan 1v1 tetap jalan.",
+  "apkSha256": "f10eb3717b7f686e588e7162dce35ffc46ab0d5ce715394a4ff1c7bcb343ab0c",
+  "apkSize": 25242396,
   "patches": [
     {
-      "fromVersionCode": 16,
+      "fromVersionCode": 17,
       "files": [
-        "patch-16-ke-17.gz.b64.000",
-        "patch-16-ke-17.gz.b64.001"
+        "patch-17-ke-18.gz.b64.000",
+        "patch-17-ke-18.gz.b64.001",
+        "patch-17-ke-18.gz.b64.002"
       ],
-      "sha256": "10917cb6af6331036c7f9ee4bbb3d5c3b1ef48616093c4727e5a6da618e1467c",
-      "downloadBytes": 1334676
+      "sha256": "df74b0060acff0a8077a34add6b1d10c3f1cd2254d1c9d21d1671dfd8566739c",
+      "downloadBytes": 1851872
     }
   ],
   "full": {
@@ -61,9 +62,11 @@
       "NinjaDesa.apk.gz.b64.041",
       "NinjaDesa.apk.gz.b64.042",
       "NinjaDesa.apk.gz.b64.043",
-      "NinjaDesa.apk.gz.b64.044"
+      "NinjaDesa.apk.gz.b64.044",
+      "NinjaDesa.apk.gz.b64.045",
+      "NinjaDesa.apk.gz.b64.046"
     ],
-    "sha256": "a152c263a6daeba49c0315b47c0d9c2579a943519c8aff2c2778078535c08d63",
-    "downloadBytes": 31117488
+    "sha256": "f69a1848dabfbe816b89c8c2276f73d70559b6068aa4e1f098d741f6fee088ab",
+    "downloadBytes": 32696384
   }
 }
