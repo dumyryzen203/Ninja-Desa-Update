@@ -64,14 +64,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
-        if (view != null) view.saveCurrent();
+        if (view != null) { view.saveCurrent(); view.setActive(false); }
         Sound.stopMusic();
     }
 
     @Override protected void onResume() {
         super.onResume();
         Sound.startMusic();
-        if (view != null) view.invalidate();
+        if (view != null) { view.setActive(true); view.invalidate(); }
     }
 
     @Override protected void onDestroy() {
@@ -138,7 +138,29 @@ public class MainActivity extends Activity {
         final Handler handler = new Handler(Looper.getMainLooper());
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final List<Btn> buttons = new ArrayList<>();
+        final List<Btn> btnPool = new ArrayList<>();
         final Random rng = new Random();
+        // v2.5.1 optimasi: objek gambar dipakai ulang (nol alokasi
+        // per frame di jalur panas), string HUD ter-cache, lapisan
+        // statis offscreen, dan penjadwal gambar-ulang-saat-perlu.
+        final RectF tmpRect = new RectF();
+        final RectF tmpBmpRect = new RectF();
+        final Path tmpPath = new Path();
+        final Perf.HudText hud = new Perf.HudText();
+        final java.util.Map<Integer, LightingColorFilter> tintCache =
+                new java.util.HashMap<>();
+        Bitmap staticLayer;
+        String staticLayerKey;
+        boolean viewActive = true;
+        boolean frameScheduled = false;
+        final Runnable frameTick = new Runnable() {
+            @Override public void run() {
+                frameScheduled = false;
+                if (!viewActive) return;
+                GameView.super.invalidate();
+                scheduleFrame();
+            }
+        };
 
         int screen = S_SLOTS;
         final Profile[] slots = new Profile[3];
@@ -217,10 +239,20 @@ public class MainActivity extends Activity {
         File downloadedUpdateApk;
 
         static final class Btn {
-            final RectF r; final String id;
-            Btn(float x, float y, float w, float h, String id) {
-                r = new RectF(x, y, x + w, y + h); this.id = id;
+            final RectF r = new RectF();
+            String id = "";
+            Btn set(float x, float y, float w, float h, String id) {
+                r.set(x, y, x + w, y + h); this.id = id; return this;
             }
+        }
+
+        /** Daftarkan tombol sentuh memakai objek dari pool (tanpa alokasi). */
+        void addBtn(float x, float y, float w, float h, String id) {
+            int n = buttons.size();
+            Btn b;
+            if (n < btnPool.size()) b = btnPool.get(n);
+            else { b = new Btn(); btnPool.add(b); }
+            buttons.add(b.set(x, y, w, h, id));
         }
 
         GameView(MainActivity act) {
@@ -234,15 +266,57 @@ public class MainActivity extends Activity {
             graphicsQuality = GraphicsQuality.sanitize(
                     sp.getInt("graphics", GraphicsQuality.DEFAULT));
             Assets.setQuality(graphicsQuality);
-            // Animasi halus ~30fps hanya saat perlu.
-            handler.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (screen == S_BATTLE || screen == S_VILLAGE || screen == S_SLOTS
-                            || (screen == S_PANEL && previewKind >= 0))
-                        invalidate();
-                    handler.postDelayed(this, GraphicsQuality.frameIntervalMs(graphicsQuality));
-                }
-            }, 50);
+            setLayerType(LAYER_TYPE_HARDWARE, null);
+        }
+
+        /**
+         * v2.5.1: gambar ulang HANYA saat perlu. Sebelumnya timer
+         * menggambar ulang seluruh layar desa/slot/pertarungan tiap
+         * 120 ms di Low walau diam total (8,3x/detik x belasan
+         * bitmap besar). Sekarang: Low diam = 0 gambar ulang;
+         * animasi serangan/pratinjau berjalan pada batas fps
+         * tingkat grafik; toast dijadwalkan sekali saat habis;
+         * hitung mundur PvP diperbarui 2x/detik. Sentuhan dan
+         * perubahan keadaan tetap memanggil invalidate() seperti
+         * biasa, yang sekaligus menjadwalkan frame berikutnya
+         * bila memang masih ada animasi.
+         */
+        @Override public void invalidate() {
+            super.invalidate();
+            scheduleFrame();
+        }
+
+        void setActive(boolean active) {
+            viewActive = active;
+            if (!active) {
+                handler.removeCallbacks(frameTick);
+                frameScheduled = false;
+            } else {
+                scheduleFrame();
+            }
+        }
+
+        void scheduleFrame() {
+            if (!viewActive || frameScheduled) return;
+            long now = System.currentTimeMillis();
+            boolean animActive = screen == S_BATTLE && battle != null
+                    && now - animStart < 1000;
+            boolean previewActive = screen == S_PANEL && previewKind >= 0;
+            boolean animatedScreen = screen == S_VILLAGE || screen == S_SLOTS
+                    || screen == S_BATTLE || screen == S_PVP;
+            long delay = -1;
+            if (GraphicsQuality.needsPeriodicFrame(graphicsQuality,
+                    animatedScreen, animActive, previewActive)) {
+                delay = GraphicsQuality.frameIntervalMs(graphicsQuality);
+            } else if (screen == S_BATTLE && battleMode == 3
+                    && battle != null && !battle.finished()) {
+                delay = 500; // hitung mundur giliran PvP
+            } else if (now < toastUntil) {
+                delay = toastUntil - now + 16; // sekali, saat toast hilang
+            }
+            if (delay < 0) return;
+            frameScheduled = true;
+            handler.postDelayed(frameTick, delay);
         }
 
         // ---------- Simpan/muat ----------
@@ -342,7 +416,7 @@ public class MainActivity extends Activity {
         void toast(String m) {
             toastMsg = m;
             toastUntil = System.currentTimeMillis() + 3500;
-            invalidate();
+            invalidate(); // sekaligus menjadwalkan penghapusan toast
         }
 
         void buzz(int ms) {
@@ -476,6 +550,9 @@ public class MainActivity extends Activity {
             saveCurrent();
             closeSession();
             handler.removeCallbacksAndMessages(null);
+            frameScheduled = false;
+            if (staticLayer != null) { staticLayer.recycle(); staticLayer = null; }
+            staticLayerKey = null;
         }
 
         boolean handleBack() {
@@ -881,6 +958,7 @@ public class MainActivity extends Activity {
                 graphicsQuality = GraphicsQuality.sanitize(
                         Integer.parseInt(id.substring(9)));
                 Assets.setQuality(graphicsQuality); // cache dibersihkan, langsung berlaku
+                staticLayerKey = null; // lapisan statis dibangun ulang
                 persistSettings();
                 toast("Grafik " + GraphicsQuality.NAMES[graphicsQuality] + " aktif.");
                 invalidate();
@@ -1776,13 +1854,20 @@ public class MainActivity extends Activity {
             paint.setTextAlign(Paint.Align.LEFT);
         }
 
-        /** Pengukur lebar untuk TextFit (memperhitungkan tebal huruf). */
+        // Pengukur lebar TextFit dibuat sekali, dipakai ulang.
+        final TextFit.Measurer measurerBold = (t, size) -> {
+            paint.setTextSize(size);
+            paint.setFakeBoldText(true);
+            return paint.measureText(t == null ? "" : t);
+        };
+        final TextFit.Measurer measurerPlain = (t, size) -> {
+            paint.setTextSize(size);
+            paint.setFakeBoldText(false);
+            return paint.measureText(t == null ? "" : t);
+        };
+
         TextFit.Measurer measurer(final boolean bold) {
-            return (t, size) -> {
-                paint.setTextSize(size);
-                paint.setFakeBoldText(bold);
-                return paint.measureText(t == null ? "" : t);
-            };
+            return bold ? measurerBold : measurerPlain;
         }
 
         /** Teks tengah yang dijamin muat selebar maxW (font mengecil/…). */
@@ -1802,14 +1887,16 @@ public class MainActivity extends Activity {
         void roundRect(Canvas c, float x, float y, float w, float h, int color) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
-            c.drawRoundRect(new RectF(x, y, x + w, y + h), 18, 18, paint);
+            tmpRect.set(x, y, x + w, y + h);
+            c.drawRoundRect(tmpRect, 18, 18, paint);
         }
 
         void strokeRound(Canvas c, float x, float y, float w, float h, int color, float width) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(width);
             paint.setColor(color);
-            c.drawRoundRect(new RectF(x, y, x + w, y + h), 18, 18, paint);
+            tmpRect.set(x, y, x + w, y + h);
+            c.drawRoundRect(tmpRect, 18, 18, paint);
             paint.setStyle(Paint.Style.FILL);
         }
 
@@ -1831,7 +1918,9 @@ public class MainActivity extends Activity {
         void button(Canvas c, float x, float y, float w, float h, String label, String id, int bg) {
             roundRect(c, x + 3, y + 5, w, h, 0x66000000);
             roundRect(c, x, y, w, h, bg);
-            if (!drawBmp(c, "ui_gloss.webp", x + 3, y + 3, w - 6, h - 6, 0, 110))
+            // Kilau tombol: bitmap di Medium/High, bidang datar di Low.
+            if (graphicsQuality == GraphicsQuality.LOW
+                    || !drawBmp(c, "ui_gloss.webp", x + 3, y + 3, w - 6, h - 6, 0, 110))
                 roundRect(c, x + 3, y + 3, w - 6, h * 0.46f, Art.shade(bg, 0.28f));
             strokeRound(c, x, y, w, h, 0xFF4E2A12, 3);
             strokeRound(c, x + 5, y + 5, w - 10, h - 10, 0x66FFFFFF, 2);
@@ -1841,23 +1930,24 @@ public class MainActivity extends Activity {
             TextFit.Fitted f = TextFit.fit(label, w - 18, size, 14, measurer(true));
             textCenter(c, f.text, x + w / 2 + 2, y + h / 2 + f.size * 0.36f + 2, f.size, 0x66000000, true);
             textCenter(c, f.text, x + w / 2, y + h / 2 + f.size * 0.36f, f.size, 0xFFFFFFFF, true);
-            buttons.add(new Btn(x, y, w, h, id));
+            addBtn(x, y, w, h, id);
         }
 
         void oval(Canvas c, float cx, float cy, float rx, float ry, int color) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
-            c.drawOval(new RectF(cx - rx, cy - ry, cx + rx, cy + ry), paint);
+            tmpRect.set(cx - rx, cy - ry, cx + rx, cy + ry);
+            c.drawOval(tmpRect, paint);
         }
 
         void poly(Canvas c, int color, float... pts) {
-            Path path = new Path();
-            path.moveTo(pts[0], pts[1]);
-            for (int i = 2; i + 1 < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
-            path.close();
+            tmpPath.reset();
+            tmpPath.moveTo(pts[0], pts[1]);
+            for (int i = 2; i + 1 < pts.length; i += 2) tmpPath.lineTo(pts[i], pts[i + 1]);
+            tmpPath.close();
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
-            c.drawPath(path, paint);
+            c.drawPath(tmpPath, paint);
         }
 
         void strokeCircle(Canvas c, float x, float y, float r, int color, float w) {
@@ -1868,11 +1958,16 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
         }
 
-        // ---------- Aset raster v2.4.0 ----------
-        final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        // ---------- Aset raster v2.4.0, dioptimasi v2.5.1 ----------
+        final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
         Bitmap bmp(String name, int maxDim) {
             return Assets.get(act, name, maxDim);
+        }
+
+        /** Aset ada? Tanpa decode (cek lama ikut men-decode salinan lain). */
+        boolean assetExists(String name) {
+            return Assets.has(act, name);
         }
 
         /** Gambar aset raster terentang ke kotak; false bila aset gagal dimuat. */
@@ -1881,11 +1976,57 @@ public class MainActivity extends Activity {
             Bitmap b = bmp(name, (int) Math.max(w, h) * 2);
             if (b == null) return false;
             bmpPaint.setAlpha(alpha);
-            bmpPaint.setColorFilter(tint == 0 ? null : new LightingColorFilter(tint, 0));
-            c.drawBitmap(b, null, new RectF(x, y, x + w, y + h), bmpPaint);
+            bmpPaint.setFilterBitmap(GraphicsQuality.bitmapFilter(graphicsQuality));
+            if (tint == 0) {
+                bmpPaint.setColorFilter(null);
+            } else {
+                LightingColorFilter f = tintCache.get(tint);
+                if (f == null) {
+                    if (tintCache.size() > 64) tintCache.clear();
+                    f = new LightingColorFilter(tint, 0);
+                    tintCache.put(tint, f);
+                }
+                bmpPaint.setColorFilter(f);
+            }
+            tmpBmpRect.set(x, y, x + w, y + h);
+            c.drawBitmap(b, null, tmpBmpRect, bmpPaint);
             bmpPaint.setColorFilter(null);
             bmpPaint.setAlpha(255);
             return true;
+        }
+
+        interface StaticDrawer { void draw(Canvas c); }
+
+        /**
+         * Lapisan statis offscreen (v2.5.1): latar + bangunan/label
+         * desa, latar pertarungan, atau latar+perkamen panel digambar
+         * SEKALI ke satu bitmap lalu dipakai ulang tiap frame sampai
+         * tingkat grafik/varian berubah. Per frame cukup 1 bitmap
+         * lapisan + elemen dinamis, bukan belasan bitmap besar.
+         * Penggambar statis tidak boleh mendaftarkan tombol.
+         */
+        void drawStaticLayer(Canvas c, String variant, StaticDrawer drawer) {
+            if (!GraphicsQuality.staticLayerReusable(staticLayerKey,
+                    graphicsQuality, variant) || staticLayer == null
+                    || staticLayer.isRecycled()) {
+                if (staticLayer != null) staticLayer.recycle();
+                int lw = GraphicsQuality.staticLayerWidth(graphicsQuality);
+                int lh = GraphicsQuality.staticLayerHeight(graphicsQuality);
+                staticLayer = Bitmap.createBitmap(lw, lh,
+                        graphicsQuality == GraphicsQuality.LOW
+                                ? Bitmap.Config.RGB_565
+                                : Bitmap.Config.ARGB_8888);
+                Canvas lc = new Canvas(staticLayer);
+                lc.scale(lw / DW, lh / DH);
+                drawer.draw(lc);
+                staticLayerKey = GraphicsQuality.staticLayerKey(
+                        graphicsQuality, variant);
+            }
+            bmpPaint.setAlpha(255);
+            bmpPaint.setColorFilter(null);
+            bmpPaint.setFilterBitmap(GraphicsQuality.bitmapFilter(graphicsQuality));
+            tmpBmpRect.set(0, 0, DW, DH);
+            c.drawBitmap(staticLayer, null, tmpBmpRect, bmpPaint);
         }
 
         boolean drawBmp(Canvas c, String name, float x, float y, float w, float h) {
@@ -1904,7 +2045,7 @@ public class MainActivity extends Activity {
             int el = element >= 0 && element < 5 ? element : 4;
             int pIdx = pose == 3 ? 3 : hurt || pose == 2 ? 2 : pose == 1 ? 1 : 0;
             String bodyName = AssetCatalog.charLayer("body", gender, pIdx, el);
-            if (bmp(bodyName, 768) == null) return false;
+            if (!assetExists(bodyName)) return false;
             float bob = pIdx == 3 ? 0 : (float) Math.sin(t / 280.0 + x) * 3f * s;
             float size = 252f * s;
             float dx = -size / 2f, dy = y + bob + 86f * s - size;
@@ -1956,7 +2097,7 @@ public class MainActivity extends Activity {
 
         /** Panel perkamen orisinal: gradasi kertas, bingkai ganda, sudut gulungan. */
         void parchment(Canvas c, float x, float y, float w, float h) {
-            if (bmp("ui_parchment.webp", 1024) != null) {
+            if (assetExists("ui_parchment.webp")) {
                 roundRect(c, x + 6, y + 10, w, h, 0x77000000);
                 drawBmp(c, "ui_wood.webp", x - 14, y - 12, w + 28, h + 24);
                 drawBmp(c, "ui_parchment.webp", x, y, w, h);
@@ -2465,7 +2606,7 @@ public class MainActivity extends Activity {
          */
         void drawPet(Canvas c, float x, float y, float s, int petId, long t) {
             if (petId < 0 || petId >= GameData.PETS.length) return;
-            if (bmp(AssetCatalog.pet(petId), 512) != null) {
+            if (assetExists(AssetCatalog.pet(petId))) {
                 float bobP = (float) Math.sin(t / 220.0) * 5f * s;
                 float size = 148f * s;
                 drawBmp(c, AssetCatalog.pet(petId), x - size / 2f,
@@ -4232,7 +4373,7 @@ public class MainActivity extends Activity {
             if (missionId < 0) return;
             int area = missionId / 5, foe = missionId % 5;
             if (foe != 1 && foe != 3
-                    && bmp(AssetCatalog.enemy(area, foe == 4 || boss), 768) != null) {
+                    && assetExists(AssetCatalog.enemy(area, foe == 4 || boss))) {
                 float bobE = (float) Math.sin(t / 240.0 + x) * 4f * s;
                 float size = (foe == 4 || boss ? 330f : 292f) * s;
                 c.save();
@@ -4416,7 +4557,7 @@ public class MainActivity extends Activity {
                 boolean sel = i == selSlot;
                 roundRect(c, 420, y, 740, 90, sel ? 0xFFFFE082 : 0xFFFFFBEB);
                 strokeRound(c, 420, y, 740, 90, sel ? 0xFFC62828 : 0xFFBCAAA4, sel ? 5 : 3);
-                buttons.add(new Btn(420, y, 740, 90, "slot:" + i));
+                addBtn(420, y, 740, 90, "slot:" + i);
                 if (slotCorrupt[i]) {
                     text(c, "Slot " + (i + 1) + ": save rusak", 450, y + 40, 30, 0xFFB71C1C, true);
                     text(c, "Hapus slot ini untuk membuat karakter baru.", 450, y + 72, 24, 0xFF5D4037, false);
@@ -4472,7 +4613,7 @@ public class MainActivity extends Activity {
                 if (i == newElement) strokeRound(c, bx, 562, 128, 64, 0xFFFFFFFF, 6);
                 drawGlyph(c, bx + 26, 594, 17, i, 0xFFFFFFFF);
                 textCenter(c, GameData.ELEMENTS[i], bx + 78, 604, 27, 0xFFFFFFFF, true);
-                buttons.add(new Btn(bx, 562, 128, 64, "element:" + i));
+                addBtn(bx, 562, 128, 64, "element:" + i);
             }
             String[] strong = {"kuat atas Angin", "kuat atas Api", "kuat atas Tanah", "kuat atas Air", "kuat atas Petir"};
             text(c, "Elemen " + GameData.ELEMENTS[newElement] + " " + strong[newElement] + ".",
@@ -4496,7 +4637,7 @@ public class MainActivity extends Activity {
                     c.drawCircle(cx, y, 34, paint);
                     paint.setStyle(Paint.Style.FILL);
                 }
-                buttons.add(new Btn(cx - 36, y - 36, 72, 72, prefix + Integer.toHexString(colors[i])));
+                addBtn(cx - 36, y - 36, 72, 72, prefix + Integer.toHexString(colors[i]));
             }
         }
 
@@ -4525,8 +4666,8 @@ public class MainActivity extends Activity {
             circle(c, cx - r * 0.22f, cy - r * 0.22f, r * 0.16f, 0xFFFFF3D6);
         }
 
-        void drawVillage(Canvas c) {
-            boolean rasterBg = bmp(AssetCatalog.background("village"), 1280) != null;
+        void drawVillageStatic(Canvas c) {
+            boolean rasterBg = assetExists(AssetCatalog.background("village"));
             drawSkyFestival(c, false);
             if (!rasterBg) {
             // Jalan desa isometrik
@@ -4575,11 +4716,17 @@ public class MainActivity extends Activity {
             drawStoneLantern(c, 500, 586);
             drawStoneLantern(c, 780, 586);
             }
-            for (int i = 0; i < BUILDINGS.length; i++) {
+            for (int i = 0; i < BUILDINGS.length; i++)
                 drawBuilding(c, BUILDING_POS[i][0], BUILDING_POS[i][1], BUILDINGS[i][1], i);
-                buttons.add(new Btn(BUILDING_POS[i][0] - 95, BUILDING_POS[i][1] - 130, 190, 190,
-                        "building:" + BUILDINGS[i][0]));
-            }
+        }
+
+        void drawVillage(Canvas c) {
+            // Latar + 10 bangunan + papan nama: lapisan statis sekali
+            // gambar (v2.5.1); tombol bangunan didaftarkan tiap frame.
+            drawStaticLayer(c, "village", lc -> drawVillageStatic(lc));
+            for (int i = 0; i < BUILDINGS.length; i++)
+                addBtn(BUILDING_POS[i][0] - 95, BUILDING_POS[i][1] - 130, 190, 190,
+                        "building:" + BUILDINGS[i][0]);
             // Karakter pemain di desa
             drawProfileChibi(c, 640, 618, 0.8f, profile, 1, 0, System.currentTimeMillis());
             if (profile.petId >= 0)
@@ -4599,8 +4746,8 @@ public class MainActivity extends Activity {
                     VillageLayout.EVENT_PILL_Y + 29,
                     VillageLayout.EVENT_PILL_W - 24, 23,
                     ev.open ? 0xFFFFF8E1 : 0xFFFFCC80, true);
-            buttons.add(new Btn(VillageLayout.EVENT_PILL_X, VillageLayout.EVENT_PILL_Y,
-                    VillageLayout.EVENT_PILL_W, VillageLayout.EVENT_PILL_H, "building:event"));
+            addBtn(VillageLayout.EVENT_PILL_X, VillageLayout.EVENT_PILL_Y,
+                    VillageLayout.EVENT_PILL_W, VillageLayout.EVENT_PILL_H, "building:event");
             // Atur Jurus melayang sisi layar DIHAPUS v2.5.0 (permintaan
             // pengguna): cukup tombol Jurus di bar bawah + pintas pra-bertarung.
             // PvP sisi kanan tetap (tombol Sembuh di atasnya dihapus v2.4.1:
@@ -4610,13 +4757,13 @@ public class MainActivity extends Activity {
                     0xFFFFD54F, 3);
             textFitCenter(c, "PvP", VillageLayout.PVP_CX, VillageLayout.PVP_CY + 9, 72, 26,
                     0xFFFFFFFF, true);
-            buttons.add(new Btn(VillageLayout.PVP_CX - 50, VillageLayout.PVP_CY - 50, 100, 100,
-                    "pvpOpen"));
+            addBtn(VillageLayout.PVP_CX - 50, VillageLayout.PVP_CY - 50, 100, 100,
+                    "pvpOpen");
             // Menu melingkar bawah tengah
             circle(c, 640, 676, 46, 0xFFC62828);
             strokeRound(c, 594, 630, 92, 92, 0xFFFFD54F, 4);
             textFitCenter(c, "MISI", 640, 686, 80, 26, 0xFFFFFFFF, true);
-            buttons.add(new Btn(590, 626, 100, 94, "building:misi"));
+            addBtn(590, 626, 100, 94, "building:misi");
             // Menu ikon bawah: jalan pintas ke katalog (Tas cukup di sini,
             // tombol Tas sisi kiri dihapus v2.4.1).
             String[][] bottom = {{"akademi", "Jurus"}, {"toko", "Toko"}, {"tas", "Tas"},
@@ -4637,10 +4784,10 @@ public class MainActivity extends Activity {
                 else drawElementIcon(c, bx + 24, 664, 16, profile.element);
                 textFit(c, bottom[i][1], bx + 46, 674, VillageLayout.BOTTOM_W - 54, 22,
                         0xFFFFD54F, true);
-                buttons.add(new Btn(bx, VillageLayout.BOTTOM_Y, VillageLayout.BOTTOM_W,
+                addBtn(bx, VillageLayout.BOTTOM_Y, VillageLayout.BOTTOM_W,
                         VillageLayout.BOTTOM_H, bottom[i][0].equals("akademi")
                                 ? VillageLayout.BOTTOM_JURUS_ACTION
-                                : "building:" + bottom[i][0]));
+                                : "building:" + bottom[i][0]);
             }
             // Pengaturan: ikon gerigi tanpa teks, pojok kanan bawah saja.
             circle(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, VillageLayout.GEAR_R,
@@ -4648,8 +4795,8 @@ public class MainActivity extends Activity {
             strokeCircle(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, VillageLayout.GEAR_R,
                     0xFFFFD54F, 3);
             drawGearIcon(c, VillageLayout.GEAR_CX, VillageLayout.GEAR_CY, 21);
-            buttons.add(new Btn(VillageLayout.GEAR_CX - 38, VillageLayout.GEAR_CY - 38, 76, 76,
-                    "building:pengaturan"));
+            addBtn(VillageLayout.GEAR_CX - 38, VillageLayout.GEAR_CY - 38, 76, 76,
+                    "building:pengaturan");
             // Bar XP paling bawah
             paint.setColor(0xFF3E2723);
             c.drawRect(0, DH - 16, DW, DH, paint);
@@ -4664,7 +4811,7 @@ public class MainActivity extends Activity {
                 textFitCenter(c, "🏅 Lv." + profile.level + " • " + profile.rankName()
                                 + " — " + profile.nextRankMessage() + " — ketuk MISI",
                         640, 134, 644, 24, 0xFFFFFFFF, true);
-                buttons.add(new Btn(300, 100, 680, 52, "building:misi"));
+                addBtn(300, 100, 680, 52, "building:misi");
             }
         }
 
@@ -4694,7 +4841,7 @@ public class MainActivity extends Activity {
         }
 
         void drawBuilding(Canvas c, float x, float y, String label, int idx) {
-            if (bmp(AssetCatalog.building(idx), 512) != null) {
+            if (assetExists(AssetCatalog.building(idx))) {
                 float size = 248f;
                 drawBmp(c, AssetCatalog.building(idx), x - size / 2f, y + 116 - size, size, size);
                 float w = Math.min(214, Math.max(132, textWidth(label, 27) + 62));
@@ -4892,8 +5039,8 @@ public class MainActivity extends Activity {
                     profile.headbandColor, 1, false, 0, profile.element, 0);
             textFit(c, profile.name + "  Lv." + profile.level + " " + profile.rankName(),
                     128, 48, 392, 30, 0xFFFFF8E1, true);
-            drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, "HP " + profile.hp + "/" + profile.maxHp());
-            drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, "CP " + profile.cp + "/" + profile.maxCp());
+            drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, hud.hp(profile.hp, profile.maxHp()));
+            drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, hud.cp(profile.cp, profile.maxCp()));
             // Pil ikon emas & token (v2.5.0): ikon + angka, tanpa tulisan
             // panjang; ketuk pil untuk keterangan.
             roundRect(c, VillageLayout.GOLD_PILL_X, VillageLayout.GOLD_PILL_Y,
@@ -4904,10 +5051,10 @@ public class MainActivity extends Activity {
             circle(c, VillageLayout.GOLD_PILL_X + 34, 46, 13, 0xFFFFE082);
             textFitCenter(c, "G", VillageLayout.GOLD_PILL_X + 34, 54, 24, 20,
                     0xFF8D5A00, true);
-            textFit(c, DevCheat.fmt(profile.gold), VillageLayout.GOLD_PILL_X + 62, 57,
+            textFit(c, hud.gold(profile.gold), VillageLayout.GOLD_PILL_X + 62, 57,
                     VillageLayout.GOLD_PILL_W - 74, 30, 0xFFFFECB3, true);
-            buttons.add(new Btn(VillageLayout.GOLD_PILL_X, VillageLayout.GOLD_PILL_Y,
-                    VillageLayout.GOLD_PILL_W, VillageLayout.GOLD_PILL_H, "goldPill"));
+            addBtn(VillageLayout.GOLD_PILL_X, VillageLayout.GOLD_PILL_Y,
+                    VillageLayout.GOLD_PILL_W, VillageLayout.GOLD_PILL_H, "goldPill");
             roundRect(c, VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
                     VillageLayout.TOKEN_PILL_W, VillageLayout.TOKEN_PILL_H, 0xD92B1A0E);
             strokeRound(c, VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
@@ -4918,10 +5065,10 @@ public class MainActivity extends Activity {
             poly(c, 0xFFE1BEE7, VillageLayout.TOKEN_PILL_X + 34, 32,
                     VillageLayout.TOKEN_PILL_X + 46, 46, VillageLayout.TOKEN_PILL_X + 34, 60,
                     VillageLayout.TOKEN_PILL_X + 22, 46);
-            textFit(c, DevCheat.fmt(profile.token), VillageLayout.TOKEN_PILL_X + 62, 57,
+            textFit(c, hud.token(profile.token), VillageLayout.TOKEN_PILL_X + 62, 57,
                     VillageLayout.TOKEN_PILL_W - 74, 30, 0xFFE1BEE7, true);
-            buttons.add(new Btn(VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
-                    VillageLayout.TOKEN_PILL_W, VillageLayout.TOKEN_PILL_H, "tokenPill"));
+            addBtn(VillageLayout.TOKEN_PILL_X, VillageLayout.TOKEN_PILL_Y,
+                    VillageLayout.TOKEN_PILL_W, VillageLayout.TOKEN_PILL_H, "tokenPill");
         }
 
         void drawBar(Canvas c, float x, float y, float w, float h, int val, int max, int color, String label) {
@@ -5347,7 +5494,19 @@ public class MainActivity extends Activity {
         }
 
         // ================= Panel katalog v2.0.0 =================
+        java.util.List<GameData.Item> catalogCache;
+        String catalogCacheKey = "";
+
         java.util.List<GameData.Item> catalogItems() {
+            // Daftar katalog di-cache: hanya dibangun ulang bila
+            // panel/tab/isi tas berubah, bukan tiap frame gulir.
+            long ownedSig = 0;
+            if (panel.equals("tas"))
+                for (GameData.Item it : GameData.ITEMS)
+                    ownedSig = ownedSig * 31 + profile.itemCount(it.id);
+            String key = panel + ":" + shopTab + ":" + ownedSig;
+            if (catalogCache != null && key.equals(catalogCacheKey))
+                return catalogCache;
             java.util.List<GameData.Item> out = new ArrayList<>();
             for (GameData.Item it : GameData.ITEMS) {
                 if (panel.equals("toko") && it.exclusive) continue; // eksklusif tidak dijual
@@ -5362,6 +5521,8 @@ public class MainActivity extends Activity {
                 }
                 if (match) out.add(it);
             }
+            catalogCache = out;
+            catalogCacheKey = key;
             return out;
         }
 
@@ -5458,8 +5619,8 @@ public class MainActivity extends Activity {
                                 + CatalogArt.RARITY_NAMES[CatalogArt.rarity(it)],
                         x + cardW / 2, y + 148, 17, 0xFF6D4C41, false);
                 roundRect(c, x + 8, y + cardH - 4, cardW - 16, 2, 0x00000000);
-                buttons.add(new Btn(x, Math.max(top, y), cardW,
-                        Math.min(cardH, top + 444 - Math.max(top, y)), "cardItem:" + it.id));
+                addBtn(x, Math.max(top, y), cardW,
+                        Math.min(cardH, top + 444 - Math.max(top, y)), "cardItem:" + it.id);
                 textCenter(c, trimTo(status, 17, cardW - 12), x + cardW / 2, y + 108, 17,
                         equipped || profile.itemCount(it.id) > 0 ? 0xFF2E7D32 : 0xFFB7791F, true);
             }
@@ -5594,8 +5755,8 @@ public class MainActivity extends Activity {
                                 + " • " + s.cpCost + " CP";
                 textCenter(c, status, x + cardW / 2, y + 148, 17,
                         lv > 0 ? 0xFF2E7D32 : 0xFF6D4C41, lv > 0);
-                buttons.add(new Btn(x, Math.max(top, y), cardW,
-                        Math.min(cardH, top + 444 - Math.max(top, y)), "cardSkill:" + s.id));
+                addBtn(x, Math.max(top, y), cardW,
+                        Math.min(cardH, top + 444 - Math.max(top, y)), "cardSkill:" + s.id);
             }
             c.restore();
             if (maxScroll > 0) {
@@ -5631,7 +5792,7 @@ public class MainActivity extends Activity {
                                 : DevCheat.fmt(d.buyToken) + " token",
                         x + cardW / 2, y + 136, 18,
                         lv > 0 ? 0xFF2E7D32 : 0xFF6A1B9A, true);
-                buttons.add(new Btn(x, y, cardW, cardH, "cardSkill:" + s.id));
+                addBtn(x, y, cardW, cardH, "cardSkill:" + s.id);
             }
             roundRect(c, 84, 524, 708, 120, 0xFFFFFBEB);
             strokeRound(c, 84, 524, 708, 120, 0xFFC89B5A, 3);
@@ -5772,7 +5933,7 @@ public class MainActivity extends Activity {
                     textCenter(c, "ketuk jurus di bawah", x + slotW / 2, y + 102, 17,
                             0xFF8D6E63, false);
                 }
-                buttons.add(new Btn(x, y, slotW, slotH, "loadoutSlot:" + i));
+                addBtn(x, y, slotW, slotH, "loadoutSlot:" + i);
             }
             // Grid jurus dimiliki
             java.util.List<Integer> owned = profile.ownedBattleSkills();
@@ -5808,14 +5969,14 @@ public class MainActivity extends Activity {
                     textCenter(c, "Slot " + (inSlot + 1) + " ✓", x + 45, y + 30, 18,
                             0xFFFFFFFF, true);
                 }
-                buttons.add(new Btn(x, Math.max(top, y), cardW,
+                addBtn(x, Math.max(top, y), cardW,
                         Math.min(cardH, top + 304 - Math.max(top, y)),
-                        "loadoutPick:" + skillId));
+                        "loadoutPick:" + skillId);
                 // Tombol detail ⓘ di pojok kanan atas kartu (menang sentuhan).
                 circle(c, x + cardW - 24, y + 24, 19, 0xFF1565C0);
                 textCenter(c, "i", x + cardW - 24, y + 32, 24, 0xFFFFFFFF, true);
-                buttons.add(new Btn(x + cardW - 48, Math.max(top, y), 48, 48,
-                        "loadoutDetail:" + skillId));
+                addBtn(x + cardW - 48, Math.max(top, y), 48, 48,
+                        "loadoutDetail:" + skillId);
             }
             c.restore();
             if (maxScroll > 0) {
@@ -5892,7 +6053,7 @@ public class MainActivity extends Activity {
                                 : petPriceText(pet),
                         x + cardW / 2, y + 172, cardW - 16, 20,
                         owned ? 0xFF2E7D32 : 0xFFB7791F, true);
-                buttons.add(new Btn(x, y, cardW, cardH, "cardPet:" + pet.id));
+                addBtn(x, y, cardW, cardH, "cardPet:" + pet.id);
             }
             float x = 804, y = 140, w = 386, h = 504;
             roundRect(c, x, y, w, h, 0xFFFFFBEB);
@@ -5940,7 +6101,7 @@ public class MainActivity extends Activity {
                                 : petPriceText(pet) + " di Toko",
                         x + cardW / 2, y + 180, cardW - 16, 19,
                         owned ? 0xFF2E7D32 : 0xFF6D4C41, active);
-                buttons.add(new Btn(x, y, cardW, cardH, "cardPet:" + pet.id));
+                addBtn(x, y, cardW, cardH, "cardPet:" + pet.id);
             }
             float x = 804, y = 140, w = 386, h = 504;
             roundRect(c, x, y, w, h, 0xFFFFFBEB);
@@ -6041,7 +6202,7 @@ public class MainActivity extends Activity {
                         19, 0xFF6D4C41, true);
                 textCenter(c, it == null ? "Kosong" : trimTo(it.name, 17, gw / 2 - 16),
                         x + (gw / 2 - 6) / 2, y + 114, 17, 0xFF3E2723, false);
-                buttons.add(new Btn(x, y, gw / 2 - 6, 118, "building:tas"));
+                addBtn(x, y, gw / 2 - 6, 118, "building:tas");
             }
             Clan.Info myClan = Clan.info(profile.clanId);
             button(c, 440, 588, 380, 56,
@@ -6147,8 +6308,8 @@ public class MainActivity extends Activity {
                     textFitCenter(c, r.right, 1064, y + rowH / 2 + 10, 196, 26,
                             r.dim ? 0xFF8D6E63 : 0xFF2E7D32, true);
                 if (r.action != null && !r.action.isEmpty())
-                    buttons.add(new Btn(84, Math.max(top, y + 5), 1090,
-                            Math.min(rowH - 10, top + viewH - Math.max(top, y + 5)), r.action));
+                    addBtn(84, Math.max(top, y + 5), 1090,
+                            Math.min(rowH - 10, top + viewH - Math.max(top, y + 5)), r.action);
             }
             c.restore();
             if (maxScroll > 0) {
@@ -6254,11 +6415,13 @@ public class MainActivity extends Activity {
         }
 
         void drawPanel(Canvas c) {
-            drawSkyFestival(c, false);
-            parchment(c, 50, 36, 1180, 648);
+            drawStaticLayer(c, "panel", lc -> {
+                drawSkyFestival(lc, false);
+                parchment(lc, 50, 36, 1180, 648);
+            });
             text(c, trimTo(panelTitle(), 42, 540), 92, 104, 42, 0xFF4E2A12, true);
-            String headerGold = "Emas " + DevCheat.fmt(profile.gold);
-            String headerToken = "Token " + DevCheat.fmt(profile.token) + " • Lv." + profile.level
+            String headerGold = "Emas " + hud.gold(profile.gold);
+            String headerToken = "Token " + hud.token(profile.token) + " • Lv." + profile.level
                     + " " + profile.rankName();
             TextFit.Fitted hg = TextFit.fit(headerGold, 380, 24, 15, measurer(true));
             text(c, hg.text, 1044 - textWidth(hg.text, hg.size) - 8, 84,
@@ -6305,8 +6468,8 @@ public class MainActivity extends Activity {
                     textFitCenter(c, r.right, 1064, y + rowH / 2 + 10, 196, 26,
                             r.dim ? 0xFF8D6E63 : 0xFF2E7D32, true);
                 if (r.action != null && !r.action.isEmpty())
-                    buttons.add(new Btn(84, Math.max(top, y + 5), 1090,
-                            Math.min(rowH - 10, top + viewH - Math.max(top, y + 5)), r.action));
+                    addBtn(84, Math.max(top, y + 5), 1090,
+                            Math.min(rowH - 10, top + viewH - Math.max(top, y + 5)), r.action);
             }
             c.restore();
             if (maxScroll > 0) {
@@ -6406,8 +6569,10 @@ public class MainActivity extends Activity {
         }
 
         void drawPvp(Canvas c) {
-            drawSkyFestival(c, true);
-            parchment(c, 150, 60, 980, 600);
+            drawStaticLayer(c, "pvp", lc -> {
+                drawSkyFestival(lc, true);
+                parchment(lc, 150, 60, 980, 600);
+            });
             textCenter(c, "PvP WiFi Lokal 1 Lawan 1", 640, 132, 44, 0xFF4E2A12, true);
             wrapText(c, pvpStatus, 220, 196, 840, 27, 0xFF5D4037, 4);
             if (session == null) {
@@ -6450,7 +6615,41 @@ public class MainActivity extends Activity {
          * daerah di belakang petarung + partikel daun/salju/abu/bara.
          * Arena/PvP/latihan memakai festival; ujian memakai tema elemen.
          */
-        void drawBattleBackdrop(Canvas c) {
+        /** Latar statis pertarungan: SATU latar saja (dulu festival +
+         *  latar daerah digambar bertumpuk dua-duanya layar penuh). */
+        void drawBattleStatic(Canvas c) {
+            int area = battleMode == 0 && curMission != null ? curMission.id / 5 : -1;
+            if (area < 0) { drawSkyFestival(c, true); return; }
+            drawBattleBackdrop(c, true);
+        }
+
+        /** Hanya partikel daerah (latar sudah di lapisan statis). */
+        void drawBattleParticlesOnly(Canvas c) {
+            if (GraphicsQuality.particleCount(26, graphicsQuality) == 0) return;
+            // Gambar partikel saja: latar raster dilewati karena
+            // drawBattleBackdrop menggambarnya lagi; jadi partikel
+            // digambar langsung di sini dengan rumus yang sama.
+            long t = System.currentTimeMillis();
+            int area = battleMode == 0 && curMission != null ? curMission.id / 5 : -1;
+            if (area < 0) return;
+            for (int i = 0; i < GraphicsQuality.particleCount(26, graphicsQuality); i++) {
+                float px = (i * 149 + t / (area == 5 ? 26 : 15)) % 1300 - 10;
+                float py = 200 + (i * 53 + t / (area == 5 ? 34 : 22)) % 400;
+                switch (area) {
+                    case 1: case 6:
+                        oval(c, px, py, 8, 5, area == 1 ? 0xCC66BB6A : 0xCCF8BBD0);
+                        break;
+                    case 5: circle(c, px, py, 4, 0xEEFFFFFF); break;
+                    case 3: circle(c, px, py, 3, 0xAAFFD54F); break;
+                    case 7:
+                        circle(c, px, py, 3.6f, i % 2 == 0 ? 0xCCFF7043 : 0xCCFFD54F);
+                        break;
+                    default: oval(c, px, py, 7, 4.5f, 0xCCF8BBD0);
+                }
+            }
+        }
+
+        void drawBattleBackdrop(Canvas c, boolean staticOnly) {
             long t = System.currentTimeMillis();
             int area = battleMode == 0 && curMission != null ? curMission.id / 5 : -1;
             if (area < 0) return; // festival arena sudah berlapis
@@ -6536,6 +6735,7 @@ public class MainActivity extends Activity {
                         circle(c, tx, 396, 8, 0xFFC62828);
                     }
             }
+            if (staticOnly) return;
             // Partikel daerah: daun / salju / abu / bara / kelopak
             for (int i = 0; i < GraphicsQuality.particleCount(26, graphicsQuality); i++) {
                 float px = (i * 149 + t / (area == 5 ? 26 : 15)) % 1300 - 10;
@@ -6560,8 +6760,10 @@ public class MainActivity extends Activity {
         }
 
         void drawBattle(Canvas c) {
-            drawSkyFestival(c, true);
-            drawBattleBackdrop(c);
+            int bgArea = battleMode == 0 && curMission != null
+                    ? curMission.id / 5 : -1;
+            drawStaticLayer(c, "battle:" + bgArea, lc -> drawBattleStatic(lc));
+            if (bgArea >= 0) drawBattleParticlesOnly(c);
             if (battle == null) {
                 textCenter(c, "Memuat pertarungan…", 640, 360, 36, 0xFFFFFFFF, true);
                 return;
@@ -6583,7 +6785,8 @@ public class MainActivity extends Activity {
                             && Art.skillTier(battle.lastActionArg) >= 2)
                     || (battle.lastActionType == Battle.ACT_ATTACK && animActor >= 0
                             && CatalogArt.weaponMotion(battle.f[animActor].gear[0]) == 9));
-            if (bigFx) c.translate((float) Math.sin(now / 18.0) * 5f,
+            if (bigFx && GraphicsQuality.screenShake(graphicsQuality))
+                c.translate((float) Math.sin(now / 18.0) * 5f,
                     (float) Math.cos(now / 23.0) * 3f);
             float leftX = 300 + (animActor == 0 ? lunge : 0);
             float rightX = 980 - (animActor == 1 ? lunge : 0);
@@ -6651,14 +6854,14 @@ public class MainActivity extends Activity {
             text(c, left.name + " Lv." + left.level
                             + (profile != null ? " " + profile.rankName() : ""),
                     124, 48, 29, 0xFFFFF8E1, true);
-            drawBar(c, 124, 58, 340, 22, left.hp, left.maxHp, 0xFFE53935, "HP " + left.hp + "/" + left.maxHp);
-            drawBar(c, 124, 86, 340, 20, left.cp, left.maxCp, 0xFF1E88E5, "CP " + left.cp + "/" + left.maxCp);
+            drawBar(c, 124, 58, 340, 22, left.hp, left.maxHp, 0xFFE53935, hud.hp(left.hp, left.maxHp));
+            drawBar(c, 124, 86, 340, 20, left.cp, left.maxCp, 0xFF1E88E5, hud.cp(left.cp, left.maxCp));
             drawBar(c, 124, 112, 340, 14, left.nature, 100, 0xFF43A047, "Energi Alam " + left.nature + "/100");
             // HUD kanan atas: musuh + Tangkap
             roundRect(c, 820, 14, 444, 104, 0xD92B1A0E);
             strokeRound(c, 820, 14, 444, 104, 0xFFFFD54F, 3);
             text(c, right.name + " Lv." + right.level, 844, 50, 28, 0xFFFFF8E1, true);
-            drawBar(c, 844, 62, 300, 22, right.hp, right.maxHp, 0xFFE53935, "HP " + right.hp + "/" + right.maxHp);
+            drawBar(c, 844, 62, 300, 22, right.hp, right.maxHp, 0xFFE53935, hud.hp(right.hp, right.maxHp));
             drawBar(c, 844, 90, 300, 16, right.cp, right.maxCp, 0xFF1E88E5, "CP " + right.cp);
             if (battleMode == 0 && curMission != null && curMission.petId >= 0 &&
                     (profile.petsOwned & (1 << curMission.petId)) == 0 && !battle.finished()) {
@@ -6795,7 +6998,7 @@ public class MainActivity extends Activity {
                 if (versionLocked) textCenter(c, "🔒", sx, sy + 8, 30, 0xFF4A148C, true);
                 else if (cd > 0) textCenter(c, "" + cd, sx, sy + 6, 34, 0xFFB71C1C, true);
                 else textCenter(c, s.cpCost + " CP", sx, sy + 16, 16, 0xFF1565C0, true);
-                buttons.add(new Btn(sx - 46, sy - 46, 92, 92, "selSkill:" + skillIds[i]));
+                addBtn(sx - 46, sy - 46, 92, 92, "selSkill:" + skillIds[i]);
             }
             // Slot aksi di bawah lingkaran
             String[][] actions = {
@@ -6844,7 +7047,7 @@ public class MainActivity extends Activity {
                 textFitCenter(c, "Beli hewan di Toko", 1145, petBy + 50, 176, 17,
                         0xFFFFECB3, false);
             }
-            buttons.add(new Btn(1050, petBy, 190, 62, "petBattleInfo"));
+            addBtn(1050, petBy, 190, 62, "petBattleInfo");
             button(c, 1050, 540, 190, 72, "AKSI!", "doAction", 0xFF2E7D32);
             if (battleMode == 3)
                 button(c, 1050, 470, 190, 56, "Menyerah", "selAction:" + Battle.ACT_SURRENDER, 0xFF8E2424);

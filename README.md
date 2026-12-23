@@ -125,6 +125,32 @@ dumyryzen203/Ninja-Desa-Update dengan patch delta hemat kuota
 Semua karakter, jurus, cerita, gambar, dan musik dibuat sendiri di dalam
 proyek ini (grafik digambar prosedural dengan Canvas, audio disintesis).
 
+## v2.5.1 — optimasi performa (Low benar-benar ringan)
+
+Pengguna melaporkan Low v2.5.0 masih terasa berat. Audit menemukan
+penyebabnya: timer menggambar ulang seluruh layar desa/slot/
+pertarungan tiap 120 ms walau diam, dan ukuran decode dibulatkan ke
+atas (bangunan tampil 248px ter-decode 512px, 9 lapisan karakter
+tampil ~202px masing-masing 512px) sehingga satu layar desa
+(~24 MB bitmap) melampaui cache Low 16 MB — bitmap dibuang lalu
+di-decode ulang dari WebP di UI thread hampir tiap frame.
+
+- **Gambar ulang hanya saat perlu**: Low diam = 0 gambar ulang
+  berkala; animasi serangan dibatasi ~20 fps Low / ~30 fps Medium;
+  timer berhenti saat aplikasi tidak di depan.
+- **Lapisan statis offscreen**: latar + bangunan + label desa,
+  latar pertarungan (satu latar, tidak lagi dua bertumpuk), dan
+  latar + perkamen panel digambar sekali lalu dipakai ulang.
+- **Decode tepat seukuran tampil** dengan batas keras Low per kelas
+  aset (latar 960, bangunan 320, karakter/hewan/musuh 384, ikon
+  160), latar opak RGB_565, salinan ukuran lain dipakai ulang,
+  cek keberadaan aset tanpa decode.
+- **Nol alokasi per frame** di jalur gambar panas (RectF/Path/Paint/
+  filter tint/tombol dipakai ulang, string HUD ter-cache).
+- Low: partikel, animasi latar, guncangan layar, filter bitmap, dan
+  kilau bitmap tombol mati. Medium/High tidak diturunkan.
+  Pilihan grafik pengguna (mis. Low) tetap sesudah pembaruan.
+
 ## v2.5.0 — grafik Low/Medium/High, hewan di toko, progresi Lv.100
 
 - Tombol **Atur Jurus melayang di sisi layar desa dihapus**; tombol
@@ -186,6 +212,7 @@ javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java s
   src/id/animasiid/ninjadesa/UpdaterCore.java src/id/animasiid/ninjadesa/TokenCrypto.java \
   src/id/animasiid/ninjadesa/AssetCatalog.java src/id/animasiid/ninjadesa/TextFit.java \
   src/id/animasiid/ninjadesa/VillageLayout.java src/id/animasiid/ninjadesa/GraphicsQuality.java \
+  src/id/animasiid/ninjadesa/Perf.java \
   tests/TestMain.java tests/DeltaFileTest.java
 java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 ```
@@ -197,7 +224,8 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.
 - `AssetCatalog.java` — katalog nama 375 aset raster v2.4.0 + hitung downsampling/cache; murni Java, teruji di desktop.
-- `Assets.java` — pemuat bitmap dari `assets/art/` dengan cache LRU 56 MB, downsampling, dan fallback prosedural bila aset gagal.
+- `Assets.java` — pemuat bitmap dari `assets/art/`: decode seukuran tampil per tingkat grafik dengan batas per kelas aset (v2.5.1), cache LRU per tingkat, fallback prosedural bila aset gagal.
+- `Perf.java` — cache string HUD emas/token/HP/CP (v2.5.1), murni Java.
 - `tools/generate_assets.py` — generator semua aset raster orisinal (seed tetap, bisa dijalankan ulang; `--only bg,building,char,weapon,pet,enemy,icon,ui`).
 - `asset-manifest.json` — daftar aset hasil generator beserta ukuran & SHA-256.
 - `CatalogArt.java` — deskriptor gambar & animasi katalog v2.0.0 (bentuk/warna/pola/kelangkaan per item, id+nama animasi per jurus & senjata, fasilitas klan); murni Java, keunikannya teruji di desktop.

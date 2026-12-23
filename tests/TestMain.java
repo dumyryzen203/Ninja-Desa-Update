@@ -521,8 +521,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.5.0/code 12", UpdaterCore.CURRENT_VERSION_CODE == 12
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.5.0"));
+        check("Versi updater 2.5.1/code 13", UpdaterCore.CURRENT_VERSION_CODE == 13
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.5.1"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -1359,8 +1359,8 @@ public class TestMain {
                         && !GraphicsQuality.animatedBackground(GraphicsQuality.LOW)
                         && GraphicsQuality.cacheBytes(GraphicsQuality.LOW)
                                 < GraphicsQuality.cacheBytes(GraphicsQuality.HIGH)
-                        && GraphicsQuality.frameIntervalMs(GraphicsQuality.LOW)
-                                > GraphicsQuality.frameIntervalMs(GraphicsQuality.HIGH)
+                        && GraphicsQuality.frameIntervalMs(GraphicsQuality.LOW) == 50
+                        && GraphicsQuality.frameIntervalMs(GraphicsQuality.MEDIUM) == 33
                         && GraphicsQuality.sanitize(99) == GraphicsQuality.HIGH);
         check("Pil ikon emas/token terpisah, muat, tidak menabrak profil",
                 VillageLayout.GOLD_PILL_X > VillageLayout.PROFILE_X + VillageLayout.PROFILE_W
@@ -1435,6 +1435,88 @@ public class TestMain {
                 DevCheat.FORGE_MAX == 30);
         check("Save lama: jurus Lv.10 tersimpan & terbaca",
                 SaveCodec.decode(SaveCodec.encode(skP)).skillLevel(0) == 10);
+
+
+        System.out.println("== v2.5.1 optimasi Low ==");
+        check("Low diam: tidak ada gambar ulang berkala di layar mana pun",
+                !GraphicsQuality.needsPeriodicFrame(GraphicsQuality.LOW, true, false, false)
+                        && !GraphicsQuality.needsPeriodicFrame(GraphicsQuality.LOW, false, false, false));
+        check("Animasi serangan & pratinjau tetap jalan di Low",
+                GraphicsQuality.needsPeriodicFrame(GraphicsQuality.LOW, true, true, false)
+                        && GraphicsQuality.needsPeriodicFrame(GraphicsQuality.LOW, false, false, true));
+        check("Medium/High layar beranimasi tetap berkala, panel diam tidak",
+                GraphicsQuality.needsPeriodicFrame(GraphicsQuality.MEDIUM, true, false, false)
+                        && GraphicsQuality.needsPeriodicFrame(GraphicsQuality.HIGH, true, false, false)
+                        && !GraphicsQuality.needsPeriodicFrame(GraphicsQuality.MEDIUM, false, false, false));
+        check("Batas fps animasi: Low 20fps, Medium 30fps, High seperti semula",
+                GraphicsQuality.frameIntervalMs(GraphicsQuality.LOW) == 50
+                        && GraphicsQuality.frameIntervalMs(GraphicsQuality.MEDIUM) == 33
+                        && GraphicsQuality.frameIntervalMs(GraphicsQuality.HIGH) == 50);
+        check("Batas decode Low per kelas: latar 960 bangunan 320 karakter 384 ikon 160",
+                GraphicsQuality.decodeCap(GraphicsQuality.LOW, GraphicsQuality.CLS_BG) == 960
+                        && GraphicsQuality.decodeCap(GraphicsQuality.LOW, GraphicsQuality.CLS_BUILDING) == 320
+                        && GraphicsQuality.decodeCap(GraphicsQuality.LOW, GraphicsQuality.CLS_CHAR) == 384
+                        && GraphicsQuality.decodeCap(GraphicsQuality.LOW, GraphicsQuality.CLS_ICON) == 160);
+        check("Decode Low seukuran tampil: bangunan 248, karakter desa 202, ikon 100",
+                GraphicsQuality.decodeTarget("building_2_toko.webp", 496, GraphicsQuality.LOW) == 248
+                        && GraphicsQuality.decodeTarget("char_body_g0_p0.webp", 404, GraphicsQuality.LOW) == 202
+                        && GraphicsQuality.decodeTarget("icon_item_10.webp", 200, GraphicsQuality.LOW) == 100);
+        check("Decode Low dipotong batas: latar 1280->960, musuh 394->384, ikon besar->160",
+                GraphicsQuality.decodeTarget("bg_village.webp", 2560, GraphicsQuality.LOW) == 960
+                        && GraphicsQuality.decodeTarget("enemy_0_boss.webp", 788, GraphicsQuality.LOW) == 384
+                        && GraphicsQuality.decodeTarget("icon_skill_0.webp", 560, GraphicsQuality.LOW) == 160);
+        check("Medium/High tidak diturunkan: latar Medium 1280, High 2560",
+                GraphicsQuality.decodeTarget("bg_village.webp", 2560, GraphicsQuality.MEDIUM) == 1280
+                        && GraphicsQuality.decodeTarget("bg_village.webp", 2560, GraphicsQuality.HIGH) == 2560
+                        && GraphicsQuality.decodeTarget("building_2_toko.webp", 496, GraphicsQuality.HIGH) == 496);
+        check("Kelas aset dari nama berkas",
+                GraphicsQuality.assetClass("bg_3.webp") == GraphicsQuality.CLS_BG
+                        && GraphicsQuality.assetClass("pet_5.webp") == GraphicsQuality.CLS_CHAR
+                        && GraphicsQuality.assetClass("weapon_9.webp") == GraphicsQuality.CLS_CHAR
+                        && GraphicsQuality.assetClass("ui_wood.webp") == GraphicsQuality.CLS_UI);
+        String layerKey = GraphicsQuality.staticLayerKey(GraphicsQuality.LOW, "village");
+        check("Lapisan statis dipakai ulang selama kunci sama",
+                GraphicsQuality.staticLayerReusable(layerKey, GraphicsQuality.LOW, "village"));
+        check("Lapisan statis batal saat ganti grafik atau varian layar",
+                !GraphicsQuality.staticLayerReusable(layerKey, GraphicsQuality.MEDIUM, "village")
+                        && !GraphicsQuality.staticLayerReusable(layerKey, GraphicsQuality.LOW, "panel")
+                        && !GraphicsQuality.staticLayerReusable(null, GraphicsQuality.LOW, "village"));
+        check("Ukuran lapisan statis Low 960x540, Medium 1280x720, High 1600x900",
+                GraphicsQuality.staticLayerWidth(GraphicsQuality.LOW) == 960
+                        && GraphicsQuality.staticLayerHeight(GraphicsQuality.LOW) == 540
+                        && GraphicsQuality.staticLayerWidth(GraphicsQuality.MEDIUM) == 1280
+                        && GraphicsQuality.staticLayerWidth(GraphicsQuality.HIGH) == 1600);
+        check("Guncangan layar & filter bitmap mati di Low saja",
+                !GraphicsQuality.screenShake(GraphicsQuality.LOW)
+                        && GraphicsQuality.screenShake(GraphicsQuality.MEDIUM)
+                        && !GraphicsQuality.bitmapFilter(GraphicsQuality.LOW)
+                        && GraphicsQuality.bitmapFilter(GraphicsQuality.HIGH));
+        Perf.HudText hudT = new Perf.HudText();
+        String hg1 = hudT.gold(651981);
+        String hg2 = hudT.gold(651981);
+        String hg3 = hudT.gold(652000);
+        check("Cache string HUD: nilai sama tidak dibuat ulang, berubah dibuat sekali",
+                hg1.equals("651.981") && hg1 == hg2 && hg3.equals("652.000")
+                        && hudT.rebuilds == 2);
+        hudT.hp(100, 200); hudT.hp(100, 200); hudT.cp(50, 90); hudT.token(130725);
+        check("Cache HP/CP/token HUD bekerja",
+                hudT.hp(100, 200).equals("HP 100/200")
+                        && hudT.cp(50, 90).equals("CP 50/90")
+                        && hudT.token(130725).equals("130.725")
+                        && hudT.rebuilds == 5);
+        String[] settingsOut = new String[1];
+        SaveCodec.decodeBackup(SaveCodec.encodeBackup(
+                new Profile[3], "music=true,graphics=" + GraphicsQuality.LOW),
+                settingsOut);
+        check("Pilihan grafik Low tersimpan & terbaca kembali (tetap Low sesudah update)",
+                settingsOut[0] != null && settingsOut[0].contains("graphics=0")
+                        && GraphicsQuality.sanitize(0) == GraphicsQuality.LOW
+                        && GraphicsQuality.DEFAULT == GraphicsQuality.MEDIUM);
+        check("Cache bitmap Low muat satu layar desa hasil optimasi (<16MB)",
+                GraphicsQuality.cacheBytes(GraphicsQuality.LOW) == 16L * 1024 * 1024
+                        && 960L * 540 * 2 + 10L * 248 * 248 * 4
+                                + 9L * 202 * 202 * 4
+                                < GraphicsQuality.cacheBytes(GraphicsQuality.LOW));
 
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);
