@@ -1,17 +1,18 @@
 {
-  "versionCode": 16,
-  "versionName": "2.7.0",
-  "notes": "Perbaikan crash Pengaturan (Info Performa) + Profil Perak/Emas Desa: 6 slot, ramuan 80, bonus harian, Misi Emas Harian, diskon 20%, 3 elemen jurus. Save lama aman.",
-  "apkSha256": "43f3819692aa5352da879e466bd6afa812902328058e6752c9effa09fb85f9ee",
-  "apkSize": 23167273,
+  "versionCode": 17,
+  "versionName": "2.8.0",
+  "notes": "Talenta Garis Keturunan + Rahasia, Jurus Terlarang & Jurus Alam/Mode Alam, item punggung, Rumah Berburu bos harian + material + enchant, Kartu Gosok, Tugas Harian & Prestasi, musim/fasilitas/perang klan 3v3, villa & cabang hewan, liga arena mingguan, waktu latihan jurus (Emas instan). Save lama aman.",
+  "apkSha256": "c30c56b82b813330455f22402f62bef2efcb2944481b8c17ae020bde8bf9ccc1",
+  "apkSize": 24028933,
   "patches": [
     {
-      "fromVersionCode": 15,
+      "fromVersionCode": 16,
       "files": [
-        "patch-15-ke-16.gz.b64"
+        "patch-16-ke-17.gz.b64.000",
+        "patch-16-ke-17.gz.b64.001"
       ],
-      "sha256": "4ccb289789304949b3a55b591353c42b74bf7d24154ba6c6c4567f4c0f66b496",
-      "downloadBytes": 220960
+      "sha256": "10917cb6af6331036c7f9ee4bbb3d5c3b1ef48616093c4727e5a6da618e1467c",
+      "downloadBytes": 1334676
     }
   ],
   "full": {
@@ -58,9 +59,11 @@
       "NinjaDesa.apk.gz.b64.039",
       "NinjaDesa.apk.gz.b64.040",
       "NinjaDesa.apk.gz.b64.041",
-      "NinjaDesa.apk.gz.b64.042"
+      "NinjaDesa.apk.gz.b64.042",
+      "NinjaDesa.apk.gz.b64.043",
+      "NinjaDesa.apk.gz.b64.044"
     ],
-    "sha256": "299ab097be91f44e11cbc83a7ac888255cee4ffa5f12cf7a50badb0f5b49130c",
-    "downloadBytes": 30018216
+    "sha256": "a152c263a6daeba49c0315b47c0d9c2579a943519c8aff2c2778078535c08d63",
+    "downloadBytes": 31117488
   }
 }
