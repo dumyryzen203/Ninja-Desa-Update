@@ -49,6 +49,9 @@ public final class Assets {
     private static final Set<String> FAILED = new HashSet<>();
     private static Set<String> present; // daftar berkas assets/art, sekali baca
     private static long cacheBytes = 0;
+    /** Jumlah decode sungguhan sejak aplikasi dibuka (Info Performa). */
+    private static long decodeCount = 0;
+    public static synchronized long decodeCount() { return decodeCount; }
 
     /** Aset ada di APK? Tanpa decode (dulu cek keberadaan ikut decode). */
     public static synchronized boolean has(Context ctx, String name) {
@@ -62,20 +65,42 @@ public final class Assets {
         return present.contains(name);
     }
 
+    /**
+     * Bitmap yang SUDAH ter-decode saja, tanpa decode baru (v2.5.2):
+     * dipakai grid katalog saat gulir cepat agar frame gulir tidak
+     * tersendat decode ikon; ikon dimuat pada frame sesudah gulir
+     * berhenti. Null bila belum ada di cache.
+     */
+    public static synchronized Bitmap peek(String name, int maxDim) {
+        int target = GraphicsQuality.decodeTarget(name, maxDim, quality);
+        Bitmap best = BEST.get(name);
+        if (best != null && !best.isRecycled()) {
+            int longest = Math.max(best.getWidth(), best.getHeight());
+            if (longest >= target / 2) return best;
+        }
+        return null;
+    }
+
+    /** Muat aset di muka (pose pertarungan sebelum animasi mulai). */
+    public static synchronized void preload(Context ctx, String name, int maxDim) {
+        get(ctx, name, maxDim);
+    }
+
     /** Ambil bitmap aset; maxDim = 2x sisi terpanjang yang ditampilkan. */
     public static synchronized Bitmap get(Context ctx, String name, int maxDim) {
         int target = GraphicsQuality.decodeTarget(name, maxDim, quality);
-        String key = name + "@" + target;
-        Bitmap hit = CACHE.get(key);
-        if (hit != null && !hit.isRecycled()) return hit;
-        // Pakai ulang salinan yang sudah ada bila cukup besar dan
-        // tidak jauh lebih besar (hindari decode duplikat per ukuran).
+        // Jalur cepat tanpa alokasi kunci string: salinan yang sudah
+        // ada dan cukup besar dipakai ulang (kasus terbanyak/frame).
         Bitmap best = BEST.get(name);
         if (best != null && !best.isRecycled()) {
             int longest = Math.max(best.getWidth(), best.getHeight());
             if (longest >= target && longest <= target * 5 / 2) return best;
         }
+        String key = name + "@" + target;
+        Bitmap hit = CACHE.get(key);
+        if (hit != null && !hit.isRecycled()) return hit;
         if (FAILED.contains(key)) return null;
+        decodeCount++;
         Bitmap bmp = decode(ctx, name, target);
         if (bmp == null) {
             FAILED.add(key);

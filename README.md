@@ -125,6 +125,35 @@ dumyryzen203/Ninja-Desa-Update dengan patch delta hemat kuota
 Semua karakter, jurus, cerita, gambar, dan musik dibuat sendiri di dalam
 proyek ini (grafik digambar prosedural dengan Canvas, audio disintesis).
 
+## v2.5.2 — optimasi mendalam semua layar + Info Performa
+
+Pengguna melaporkan Low v2.5.1 masih berat patah-patah di SEMUA
+layar, dari awal login sampai pertarungan selesai. Audit ulang
+menemukan sisa beban: adegan digambar langsung ke layar HP
+2400x1080 (area desain 1920x1080), View memakai hardware layer
+layar-penuh, karakter digambar 9-11 lapisan bitmap alpha per
+frame, TextFit mengukur teks berulang tiap frame, baris panel dan
+daftar katalog dibangun ulang tiap frame gulir, dan pose/ikon
+di-decode di tengah animasi/gulir.
+
+Perbaikan v2.5.2: seluruh adegan semua layar (slot/login, buat
+karakter, desa, menu, pertarungan, PvP) digambar ke permukaan
+render internal — Low 960x540, Medium maks 1600x900, High layar
+penuh — lalu diskalakan sekali ke layar (sentuhan tetap tepat);
+hardware layer View dihapus (hardware acceleration manifest
+tetap); karakter dirakit sekali jadi satu bitmap per
+pose+perlengkapan; lapisan statis per varian layar termasuk slot
+dan buat karakter; cache TextFit, baris panel, daftar katalog,
+dan pembungkus teks; pose pertarungan dimuat sebelum animasi;
+ikon katalog tidak di-decode di tengah gulir; tombol Low opak
+tanpa kilau/bayangan; animasi Low maks sekitar 15 fps; decode
+mengikuti resolusi internal. Pengaturan kini punya **Info
+Performa**: mode grafik, resolusi render, waktu gambar
+rata-rata/maks, FPS terakhir, gambar ulang per detik, cache
+bitmap, dan jumlah decode layar ini — diukur sungguhan di HP
+pengguna untuk screenshot laporan berikutnya. Fitur, aturan,
+save, dan signing tidak berubah; pilihan Low tetap tersimpan.
+
 ## v2.5.1 — optimasi performa (Low benar-benar ringan)
 
 Pengguna melaporkan Low v2.5.0 masih terasa berat. Audit menemukan

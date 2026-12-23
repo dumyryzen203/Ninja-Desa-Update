@@ -147,10 +147,34 @@ public class MainActivity extends Activity {
         final RectF tmpBmpRect = new RectF();
         final Path tmpPath = new Path();
         final Perf.HudText hud = new Perf.HudText();
+        final Perf.TextFitCache textFitCache = new Perf.TextFitCache();
+        final Perf.FrameStats frameStats = new Perf.FrameStats();
         final java.util.Map<Integer, LightingColorFilter> tintCache =
                 new java.util.HashMap<>();
-        Bitmap staticLayer;
-        String staticLayerKey;
+        // v2.5.2: permukaan render internal (Low 960x540) untuk
+        // SEMUA layar — slot/login, desa, menu, pertarungan.
+        Bitmap renderSurface;
+        int renderW = 0, renderH = 0;
+        long decodeAtScreenOpen = 0;
+        int lastScreenForDecode = -1;
+        // Lapisan statis per varian layar (desa/panel/slot/buat/
+        // pertarungan/PvP) agar kembali ke layar lama tidak
+        // menggambar ulang latar+panel dari nol.
+        final java.util.LinkedHashMap<String, Bitmap> staticLayers =
+                new java.util.LinkedHashMap<>(8, 0.75f, true);
+        // Karakter terakit satu bitmap per pose+perlengkapan.
+        final java.util.LinkedHashMap<Long, Bitmap> charComposites =
+                new java.util.LinkedHashMap<>(16, 0.75f, true);
+        final java.util.Map<String, String[]> wrapCache =
+                new java.util.HashMap<>();
+        final int[][] foeGearCache = new int[40][];
+        List<Row> rowsCache;
+        String rowsCachePanel = "";
+        java.util.List<GameData.Skill> skillListCache;
+        int skillListCacheTab = -1, skillListCacheElem = -1;
+        long skillListCacheOwnedSig = -1;
+        java.util.List<Integer> ownedSkillsCache;
+        long ownedSkillsSig = -1;
         boolean viewActive = true;
         boolean frameScheduled = false;
         final Runnable frameTick = new Runnable() {
@@ -266,7 +290,11 @@ public class MainActivity extends Activity {
             graphicsQuality = GraphicsQuality.sanitize(
                     sp.getInt("graphics", GraphicsQuality.DEFAULT));
             Assets.setQuality(graphicsQuality);
-            setLayerType(LAYER_TYPE_HARDWARE, null);
+            // v2.5.2: TIDAK memakai LAYER_TYPE_HARDWARE. Hardware
+            // acceleration tetap aktif (manifest), tetapi layer
+            // View layar-penuh memaksa render target 2400x1080
+            // digambar + dikomposit ulang tiap invalidate.
+            setLayerType(LAYER_TYPE_NONE, null);
         }
 
         /**
@@ -551,8 +579,13 @@ public class MainActivity extends Activity {
             closeSession();
             handler.removeCallbacksAndMessages(null);
             frameScheduled = false;
-            if (staticLayer != null) { staticLayer.recycle(); staticLayer = null; }
-            staticLayerKey = null;
+            for (Bitmap b : staticLayers.values())
+                if (!b.isRecycled()) b.recycle();
+            staticLayers.clear();
+            for (Bitmap b : charComposites.values())
+                if (!b.isRecycled()) b.recycle();
+            charComposites.clear();
+            if (renderSurface != null) { renderSurface.recycle(); renderSurface = null; }
         }
 
         boolean handleBack() {
@@ -578,8 +611,8 @@ public class MainActivity extends Activity {
         float scale = 1f, offX = 0, offY = 0;
 
         @Override public boolean onTouchEvent(MotionEvent e) {
-            float x = (e.getX() - offX) / scale;
-            float y = (e.getY() - offY) / scale;
+            float x = GraphicsQuality.touchDesignX(e.getX(), getWidth(), getHeight());
+            float y = GraphicsQuality.touchDesignY(e.getY(), getWidth(), getHeight());
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
                 dragStartY = y; dragScrollStart = panelScroll; dragged = false;
                 return true;
@@ -604,7 +637,10 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
+                boolean wasDragged = dragged;
                 dragStartY = -1;
+                dragged = false;
+                if (wasDragged) invalidate(); // muat ikon placeholder
                 return true;
             }
             return true;
@@ -613,12 +649,14 @@ public class MainActivity extends Activity {
         void onButton(String id) {
             try {
                 handleButton(id);
+                rowsCache = null; // keadaan berubah: baris panel dibangun ulang sekali
             } catch (Exception e) {
                 toast("Terjadi kesalahan kecil, game tetap berjalan.");
             }
         }
 
         void openPanel(String name) {
+            rowsCache = null;
             panel = name; panelScroll = 0; panelArg = -1;
             previewKind = -1; previewId = -1;
             if (name.equals("toko")) selItemId = 10;
@@ -958,7 +996,7 @@ public class MainActivity extends Activity {
                 graphicsQuality = GraphicsQuality.sanitize(
                         Integer.parseInt(id.substring(9)));
                 Assets.setQuality(graphicsQuality); // cache dibersihkan, langsung berlaku
-                staticLayerKey = null; // lapisan statis dibangun ulang
+                clearRenderCaches(); // lapisan statis + karakter terakit dibangun ulang
                 persistSettings();
                 toast("Grafik " + GraphicsQuality.NAMES[graphicsQuality] + " aktif.");
                 invalidate();
@@ -1364,7 +1402,37 @@ public class MainActivity extends Activity {
             selActionType = Battle.ACT_ATTACK;
             selActionArg = -1;
             screen = S_BATTLE;
+            preloadBattleAssets();
             invalidate();
+        }
+
+        /**
+         * Muat pose kedua petarung + hewan + ikon jurus SEBELUM
+         * animasi pertama, agar tidak ada decode di tengah animasi
+         * (sumber patah-patah v2.5.1). Karakter dirakit jadi satu
+         * bitmap per pose di sini juga.
+         */
+        void preloadBattleAssets() {
+            if (battle == null) return;
+            for (int i = 0; i < 2; i++) {
+                Battle.Fighter f = battle.f[i];
+                for (int pose = 0; pose < 4; pose++)
+                    compositeCharBitmap(f.gender, f.hairColor, f.outfitColor,
+                            f.headbandColor, f.element, pose, f.gear);
+                if (f.petId >= 0)
+                    Assets.preload(act, AssetCatalog.pet(f.petId), 296);
+                if (f.enemyKind >= 0 && f.enemyKind < 40) {
+                    int area = f.enemyKind / 5;
+                    Assets.preload(act, AssetCatalog.enemy(area,
+                            f.enemyKind % 5 == 4 || battleMode == 4), 660);
+                }
+                for (int id : f.loadout)
+                    if (id >= 0) Assets.preload(act, AssetCatalog.skillIcon(id), 100);
+            }
+            int bgArea = battleMode == 0 && curMission != null
+                    ? curMission.id / 5 : -1;
+            Assets.preload(act, AssetCatalog.background(
+                    bgArea >= 0 ? "" + bgArea : "festival"), 2560);
         }
 
         boolean myTurn() {
@@ -1802,31 +1870,112 @@ public class MainActivity extends Activity {
 
         // ---------- Gambar ----------
         @Override protected void onDraw(Canvas c) {
+            long drawStartNs = System.nanoTime();
             super.onDraw(c);
             buttons.clear();
-            scale = Math.min(getWidth() / DW, getHeight() / DH);
-            offX = (getWidth() - DW * scale) / 2f;
-            offY = (getHeight() - DH * scale) / 2f;
-            c.drawColor(0xFF1B120B);
-            c.save();
-            c.translate(offX, offY);
-            c.scale(scale, scale);
-            c.clipRect(0, 0, DW, DH);
+            int vw = getWidth(), vh = getHeight();
+            if (vw <= 0 || vh <= 0) return;
+            scale = GraphicsQuality.screenScale(vw, vh);
+            offX = (vw - DW * scale) / 2f;
+            offY = (vh - DH * scale) / 2f;
+            if (screen != lastScreenForDecode) {
+                lastScreenForDecode = screen;
+                decodeAtScreenOpen = Assets.decodeCount();
+            }
+            // v2.5.2: seluruh adegan (slot/login, desa, menu,
+            // pertarungan, PvP) digambar ke permukaan internal
+            // Low 960x540 / Medium maks 1600x900 / High layar penuh,
+            // lalu diskalakan SEKALI ke layar. Di HP 2400x1080 ini
+            // memotong piksel raster Low dari 2,07 jt ke 0,52 jt.
+            int rw = GraphicsQuality.renderWidth(graphicsQuality, vw, vh);
+            int rh = GraphicsQuality.renderHeight(graphicsQuality, vw, vh);
+            if (renderSurface == null || renderSurface.isRecycled()
+                    || rw != renderW || rh != renderH) {
+                if (renderSurface != null) renderSurface.recycle();
+                renderW = rw; renderH = rh;
+                renderSurface = Bitmap.createBitmap(rw, rh,
+                        graphicsQuality == GraphicsQuality.HIGH
+                                ? Bitmap.Config.ARGB_8888
+                                : Bitmap.Config.RGB_565);
+            }
+            Canvas ic = new Canvas(renderSurface);
+            ic.scale(rw / DW, rh / DH);
+            ic.clipRect(0, 0, DW, DH);
             switch (screen) {
-                case S_SLOTS: drawSlots(c); break;
-                case S_CREATE: drawCreate(c); break;
-                case S_VILLAGE: drawVillage(c); break;
-                case S_PANEL: drawPanel(c); break;
-                case S_BATTLE: drawBattle(c); break;
-                case S_PVP: drawPvp(c); break;
+                case S_SLOTS: drawSlots(ic); break;
+                case S_CREATE: drawCreate(ic); break;
+                case S_VILLAGE: drawVillage(ic); break;
+                case S_PANEL: drawPanel(ic); break;
+                case S_BATTLE: drawBattle(ic); break;
+                case S_PVP: drawPvp(ic); break;
             }
             if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                 float w = Math.min(900, 60 + textWidth(toastMsg, 26));
-                roundRect(c, (DW - w) / 2, DH - 86, w, 58, 0xE62B1A0E);
-                strokeRound(c, (DW - w) / 2, DH - 86, w, 58, 0xFFFFD54F, 3);
-                textFitCenter(c, toastMsg, DW / 2, DH - 48, w - 36, 26, 0xFFFFF8E1, true);
+                roundRect(ic, (DW - w) / 2, DH - 86, w, 58,
+                        graphicsQuality == GraphicsQuality.LOW
+                                ? 0xFF2B1A0E : 0xE62B1A0E);
+                strokeRound(ic, (DW - w) / 2, DH - 86, w, 58, 0xFFFFD54F, 3);
+                textFitCenter(ic, toastMsg, DW / 2, DH - 48, w - 36, 26, 0xFFFFF8E1, true);
             }
-            c.restore();
+            c.drawColor(0xFF1B120B);
+            bmpPaint.setAlpha(255);
+            bmpPaint.setColorFilter(null);
+            // Skala akhir: Low tanpa filter (murah), Medium/High halus.
+            bmpPaint.setFilterBitmap(graphicsQuality != GraphicsQuality.LOW);
+            tmpBmpRect.set(offX, offY, offX + DW * scale, offY + DH * scale);
+            c.drawBitmap(renderSurface, null, tmpBmpRect, bmpPaint);
+            frameStats.record(System.nanoTime() - drawStartNs,
+                    System.currentTimeMillis());
+        }
+
+        /** Bersihkan cache render saat ganti tingkat grafik. */
+        void clearRenderCaches() {
+            for (Bitmap b : staticLayers.values())
+                if (!b.isRecycled()) b.recycle();
+            staticLayers.clear();
+            for (Bitmap b : charComposites.values())
+                if (!b.isRecycled()) b.recycle();
+            charComposites.clear();
+            textFitCache.clear();
+            wrapCache.clear();
+            rowsCache = null;
+            if (renderSurface != null) { renderSurface.recycle(); renderSurface = null; }
+            renderW = 0; renderH = 0;
+        }
+
+        /** Baris Info Performa dari pengukuran nyata di HP ini. */
+        String[] perfInfoLines() {
+            long now = System.currentTimeMillis();
+            int rw = renderW > 0 ? renderW
+                    : GraphicsQuality.renderWidth(graphicsQuality,
+                            Math.max(320, getWidth()), Math.max(180, getHeight()));
+            int rh = rw * 9 / 16;
+            double cacheMb = (Assets.cacheBytes()
+                    + compositeBytes()) / 1048576.0;
+            return new String[]{
+                "Grafik " + GraphicsQuality.NAMES[graphicsQuality]
+                        + " • render " + rw + "x" + rh
+                        + " • layar " + getWidth() + "x" + getHeight(),
+                "Gambar rata-rata " + Perf.oneDecimal(frameStats.avgDrawMs())
+                        + " ms • maks " + Perf.oneDecimal(frameStats.maxDrawMs)
+                        + " ms • FPS terakhir "
+                        + Perf.oneDecimal(frameStats.lastFps(now)),
+                "Gambar ulang " + frameStats.redrawsPerSec(now)
+                        + "/detik • cache bitmap " + Perf.oneDecimal(cacheMb)
+                        + " MB • decode layar ini "
+                        + (Assets.decodeCount() - decodeAtScreenOpen),
+            };
+        }
+
+        long compositeBytes() {
+            long n = 0;
+            for (Bitmap b : charComposites.values())
+                if (!b.isRecycled()) n += b.getByteCount();
+            for (Bitmap b : staticLayers.values())
+                if (!b.isRecycled()) n += b.getByteCount();
+            if (renderSurface != null && !renderSurface.isRecycled())
+                n += renderSurface.getByteCount();
+            return n;
         }
 
         float textWidth(String s, float size) {
@@ -1873,14 +2022,14 @@ public class MainActivity extends Activity {
         /** Teks tengah yang dijamin muat selebar maxW (font mengecil/…). */
         void textFitCenter(Canvas c, String s, float x, float y, float maxW,
                            float size, int color, boolean bold) {
-            TextFit.Fitted f = TextFit.fit(s, maxW, size, 13, measurer(bold));
+            TextFit.Fitted f = textFitCache.fit(s, maxW, size, 13, bold, measurer(bold));
             textCenter(c, f.text, x, y, f.size, color, bold);
         }
 
         /** Teks kiri yang dijamin muat selebar maxW (font mengecil/…). */
         void textFit(Canvas c, String s, float x, float y, float maxW,
                      float size, int color, boolean bold) {
-            TextFit.Fitted f = TextFit.fit(s, maxW, size, 13, measurer(bold));
+            TextFit.Fitted f = textFitCache.fit(s, maxW, size, 13, bold, measurer(bold));
             text(c, f.text, x, y, f.size, color, bold);
         }
 
@@ -1916,19 +2065,22 @@ public class MainActivity extends Activity {
         }
 
         void button(Canvas c, float x, float y, float w, float h, String label, String id, int bg) {
-            roundRect(c, x + 3, y + 5, w, h, 0x66000000);
+            boolean low = graphicsQuality == GraphicsQuality.LOW;
+            if (!low) roundRect(c, x + 3, y + 5, w, h, 0x66000000);
             roundRect(c, x, y, w, h, bg);
-            // Kilau tombol: bitmap di Medium/High, bidang datar di Low.
-            if (graphicsQuality == GraphicsQuality.LOW
-                    || !drawBmp(c, "ui_gloss.webp", x + 3, y + 3, w - 6, h - 6, 0, 110))
-                roundRect(c, x + 3, y + 3, w - 6, h * 0.46f, Art.shade(bg, 0.28f));
+            if (!low) {
+                // Kilau tombol hanya Medium/High (Low: opak datar).
+                if (!drawBmp(c, "ui_gloss.webp", x + 3, y + 3, w - 6, h - 6, 0, 110))
+                    roundRect(c, x + 3, y + 3, w - 6, h * 0.46f, Art.shade(bg, 0.28f));
+                strokeRound(c, x + 5, y + 5, w - 10, h - 10, 0x66FFFFFF, 2);
+                circle(c, x + 14, y + 14, 4, 0xCCFFD54F);
+                circle(c, x + w - 14, y + 14, 4, 0xCCFFD54F);
+            }
             strokeRound(c, x, y, w, h, 0xFF4E2A12, 3);
-            strokeRound(c, x + 5, y + 5, w - 10, h - 10, 0x66FFFFFF, 2);
-            circle(c, x + 14, y + 14, 4, 0xCCFFD54F);
-            circle(c, x + w - 14, y + 14, 4, 0xCCFFD54F);
             float size = h > 64 ? 30 : 25;
-            TextFit.Fitted f = TextFit.fit(label, w - 18, size, 14, measurer(true));
-            textCenter(c, f.text, x + w / 2 + 2, y + h / 2 + f.size * 0.36f + 2, f.size, 0x66000000, true);
+            TextFit.Fitted f = textFitCache.fit(label, w - 18, size, 14, true, measurer(true));
+            if (!low)
+                textCenter(c, f.text, x + w / 2 + 2, y + h / 2 + f.size * 0.36f + 2, f.size, 0x66000000, true);
             textCenter(c, f.text, x + w / 2, y + h / 2 + f.size * 0.36f, f.size, 0xFFFFFFFF, true);
             addBtn(x, y, w, h, id);
         }
@@ -2006,31 +2158,65 @@ public class MainActivity extends Activity {
          * Penggambar statis tidak boleh mendaftarkan tombol.
          */
         void drawStaticLayer(Canvas c, String variant, StaticDrawer drawer) {
-            if (!GraphicsQuality.staticLayerReusable(staticLayerKey,
-                    graphicsQuality, variant) || staticLayer == null
-                    || staticLayer.isRecycled()) {
-                if (staticLayer != null) staticLayer.recycle();
+            String key = GraphicsQuality.staticLayerKey(graphicsQuality, variant);
+            Bitmap layer = staticLayers.get(key);
+            if (layer == null || layer.isRecycled()) {
                 int lw = GraphicsQuality.staticLayerWidth(graphicsQuality);
                 int lh = GraphicsQuality.staticLayerHeight(graphicsQuality);
-                staticLayer = Bitmap.createBitmap(lw, lh,
-                        graphicsQuality == GraphicsQuality.LOW
-                                ? Bitmap.Config.RGB_565
-                                : Bitmap.Config.ARGB_8888);
-                Canvas lc = new Canvas(staticLayer);
+                layer = Bitmap.createBitmap(lw, lh,
+                        graphicsQuality == GraphicsQuality.HIGH
+                                ? Bitmap.Config.ARGB_8888
+                                : Bitmap.Config.RGB_565);
+                Canvas lc = new Canvas(layer);
                 lc.scale(lw / DW, lh / DH);
                 drawer.draw(lc);
-                staticLayerKey = GraphicsQuality.staticLayerKey(
-                        graphicsQuality, variant);
+                staticLayers.put(key, layer);
+                int max = graphicsQuality == GraphicsQuality.LOW ? 6
+                        : graphicsQuality == GraphicsQuality.MEDIUM ? 4 : 2;
+                while (staticLayers.size() > max) {
+                    java.util.Iterator<java.util.Map.Entry<String, Bitmap>> it =
+                            staticLayers.entrySet().iterator();
+                    java.util.Map.Entry<String, Bitmap> e = it.next();
+                    if (e.getValue() != layer && !e.getValue().isRecycled())
+                        e.getValue().recycle();
+                    it.remove();
+                }
             }
             bmpPaint.setAlpha(255);
             bmpPaint.setColorFilter(null);
             bmpPaint.setFilterBitmap(GraphicsQuality.bitmapFilter(graphicsQuality));
             tmpBmpRect.set(0, 0, DW, DH);
-            c.drawBitmap(staticLayer, null, tmpBmpRect, bmpPaint);
+            c.drawBitmap(layer, null, tmpBmpRect, bmpPaint);
         }
 
         boolean drawBmp(Canvas c, String name, float x, float y, float w, float h) {
             return drawBmp(c, name, x, y, w, h, 0, 255);
+        }
+
+        /**
+         * Ikon katalog saat gulir: hanya bitmap yang sudah ada;
+         * yang belum jadi placeholder murah dan dimuat sesudah
+         * gulir berhenti (frame berikutnya), bukan decode di
+         * tengah gerakan gulir.
+         */
+        boolean drawIconMaybePeek(Canvas c, String name, float x, float y,
+                                  float w, float h) {
+            if (dragged && screen == S_PANEL) {
+                Bitmap b = Assets.peek(name, (int) Math.max(w, h) * 2);
+                if (b == null) {
+                    roundRect(c, x + w * 0.18f, y + h * 0.18f,
+                            w * 0.64f, h * 0.64f, 0xFFE8DCC4);
+                    return true;
+                }
+                bmpPaint.setAlpha(255);
+                bmpPaint.setColorFilter(null);
+                bmpPaint.setFilterBitmap(
+                        GraphicsQuality.bitmapFilter(graphicsQuality));
+                tmpBmpRect.set(x, y, x + w, y + h);
+                c.drawBitmap(b, null, tmpBmpRect, bmpPaint);
+                return true;
+            }
+            return drawBmp(c, name, x, y, w, h);
         }
 
         /**
@@ -2039,7 +2225,70 @@ public class MainActivity extends Activity {
          * (tint), ikat kepala (tint), senjata terpasang. Mengembalikan
          * false bila aset tidak ada -> gambar prosedural lama dipakai.
          */
+        /**
+         * v2.5.2: karakter dirakit SEKALI jadi satu bitmap per
+         * pose+perlengkapan+warna, lalu per frame cukup 1 bitmap
+         * (sebelumnya 9-11 lapisan bitmap alpha besar per karakter
+         * per frame — di desa, slot, HUD, dan pertarungan).
+         * Kotak desain rakitan 448x352, titik asal (190,232).
+         */
+        Bitmap compositeCharBitmap(int gender, int hair, int outfit,
+                                   int headband, int element, int pose,
+                                   int[] gear) {
+            int el = element >= 0 && element < 5 ? element : 4;
+            int pIdx = Math.max(0, Math.min(3, pose));
+            if (!assetExists(AssetCatalog.charLayer("body", gender, pIdx, el)))
+                return null;
+            long key = GraphicsQuality.charCacheKey(graphicsQuality, gender,
+                    el, pIdx, hair, outfit, headband, gear);
+            Bitmap hit = charComposites.get(key);
+            if (hit != null && !hit.isRecycled()) return hit;
+            int px = GraphicsQuality.compositeSize(graphicsQuality);
+            int ph = px * 352 / 448;
+            Bitmap bmp = Bitmap.createBitmap(px, ph, Bitmap.Config.ARGB_8888);
+            Canvas cc = new Canvas(bmp);
+            cc.scale(px / 448f, px / 448f);
+            cc.translate(190, 232);
+            drawCharLayers(cc, 0, 0, 1f, gender, hair, outfit, headband,
+                    1, false, 0, el, pIdx, gear);
+            charComposites.put(key, bmp);
+            int max = GraphicsQuality.compositeCacheMax(graphicsQuality);
+            while (charComposites.size() > max) {
+                java.util.Iterator<java.util.Map.Entry<Long, Bitmap>> it =
+                        charComposites.entrySet().iterator();
+                java.util.Map.Entry<Long, Bitmap> e = it.next();
+                if (e.getValue() != bmp && !e.getValue().isRecycled())
+                    e.getValue().recycle();
+                it.remove();
+            }
+            return bmp;
+        }
+
         boolean drawCharSprite(Canvas c, float x, float y, float s, int gender, int hair,
+                               int outfit, int headband, int facing, boolean hurt, long t,
+                               int element, int pose, int[] gear) {
+            int pIdx = pose == 3 ? 3 : hurt || pose == 2 ? 2 : pose == 1 ? 1 : 0;
+            Bitmap comp = compositeCharBitmap(gender, hair, outfit, headband,
+                    element, pIdx, gear);
+            if (comp == null) return false;
+            float bob = pIdx == 3 || graphicsQuality == GraphicsQuality.LOW
+                    && pose == 0 && !hurt
+                    ? (pIdx == 3 ? 0 : (float) Math.sin(t / 280.0 + x) * 3f * s)
+                    : (float) Math.sin(t / 280.0 + x) * 3f * s;
+            bmpPaint.setAlpha(255);
+            bmpPaint.setColorFilter(null);
+            bmpPaint.setFilterBitmap(GraphicsQuality.bitmapFilter(graphicsQuality));
+            c.save();
+            c.translate(x, y + bob);
+            if (facing < 0) c.scale(-1, 1);
+            tmpBmpRect.set(-190f * s, -232f * s, 258f * s, 120f * s);
+            c.drawBitmap(comp, null, tmpBmpRect, bmpPaint);
+            c.restore();
+            return true;
+        }
+
+        /** Lapisan asli karakter; hanya untuk merakit bitmap komposit. */
+        boolean drawCharLayers(Canvas c, float x, float y, float s, int gender, int hair,
                                int outfit, int headband, int facing, boolean hurt, long t,
                                int element, int pose, int[] gear) {
             int el = element >= 0 && element < 5 ? element : 4;
@@ -2097,8 +2346,17 @@ public class MainActivity extends Activity {
 
         /** Panel perkamen orisinal: gradasi kertas, bingkai ganda, sudut gulungan. */
         void parchment(Canvas c, float x, float y, float w, float h) {
+            if (graphicsQuality == GraphicsQuality.LOW && screen == S_BATTLE) {
+                // Panel hasil pertarungan digambar tiap frame: Low
+                // cukup bidang opak + bingkai, tanpa tumpukan bitmap.
+                roundRect(c, x, y, w, h, 0xFFFFF3D6);
+                strokeRound(c, x, y, w, h, 0xFF6D3B12, 5);
+                strokeRound(c, x + 10, y + 10, w - 20, h - 20, 0xFFC89B5A, 2);
+                return;
+            }
             if (assetExists("ui_parchment.webp")) {
-                roundRect(c, x + 6, y + 10, w, h, 0x77000000);
+                if (graphicsQuality != GraphicsQuality.LOW)
+                    roundRect(c, x + 6, y + 10, w, h, 0x77000000);
                 drawBmp(c, "ui_wood.webp", x - 14, y - 12, w + 28, h + 24);
                 drawBmp(c, "ui_parchment.webp", x, y, w, h);
                 strokeRound(c, x, y, w, h, 0xFF6D3B12, 5);
@@ -2134,22 +2392,30 @@ public class MainActivity extends Activity {
 
         void wrapText(Canvas c, String s, float x, float y, float maxW, float size, int color, int maxLines) {
             if (s == null) return;
-            String[] words = s.split(" ");
-            StringBuilder lineB = new StringBuilder();
-            int lines = 0;
-            for (String w : words) {
-                String trial = lineB.length() == 0 ? w : lineB + " " + w;
-                if (textWidth(trial, size) > maxW && lineB.length() > 0) {
-                    text(c, lineB.toString(), x, y + lines * (size + 6), size, color, false);
-                    lines++;
-                    if (lines >= maxLines) return;
-                    lineB = new StringBuilder(w);
-                } else {
-                    lineB = new StringBuilder(trial);
+            String key = (int) maxW + ":" + (int) size + ":" + maxLines + ":" + s;
+            String[] lines = wrapCache.get(key);
+            if (lines == null) {
+                java.util.List<String> out = new ArrayList<>();
+                String[] words = s.split(" ");
+                StringBuilder lineB = new StringBuilder();
+                for (String w : words) {
+                    String trial = lineB.length() == 0 ? w : lineB + " " + w;
+                    if (textWidth(trial, size) > maxW && lineB.length() > 0) {
+                        out.add(lineB.toString());
+                        if (out.size() >= maxLines) break;
+                        lineB = new StringBuilder(w);
+                    } else {
+                        lineB = new StringBuilder(trial);
+                    }
                 }
+                if (lineB.length() > 0 && out.size() < maxLines)
+                    out.add(lineB.toString());
+                lines = out.toArray(new String[0]);
+                if (wrapCache.size() > 256) wrapCache.clear();
+                wrapCache.put(key, lines);
             }
-            if (lineB.length() > 0 && lines < maxLines)
-                text(c, lineB.toString(), x, y + lines * (size + 6), size, color, false);
+            for (int i = 0; i < lines.length; i++)
+                text(c, lines[i], x, y + i * (size + 6), size, color, false);
         }
 
         void drawSkyFestival(Canvas c, boolean arena) {
@@ -3139,7 +3405,7 @@ public class MainActivity extends Activity {
             GameData.Item it = GameData.item(itemId);
             if (it == null) return;
             float iconSize = 122f * s;
-            if (drawBmp(c, AssetCatalog.itemIcon(itemId),
+            if (drawIconMaybePeek(c, AssetCatalog.itemIcon(itemId),
                     cx - iconSize / 2f, cy - iconSize / 2f, iconSize, iconSize)) return;
             int v = CatalogArt.variantOf(it);
             int pri = CatalogArt.primary(it), sec = CatalogArt.secondary(it);
@@ -3542,7 +3808,7 @@ public class MainActivity extends Activity {
             GameData.Skill sk = GameData.skill(skillId);
             if (sk == null) return;
             float iconSize = 140f * s;
-            if (drawBmp(c, AssetCatalog.skillIcon(skillId),
+            if (drawIconMaybePeek(c, AssetCatalog.skillIcon(skillId),
                     cx - iconSize / 2f, cy - iconSize / 2f, iconSize, iconSize)) return;
             int el = sk.element;
             int acc = sk.event ? 0xFFAB47BC : Art.accent(el);
@@ -4396,12 +4662,16 @@ public class MainActivity extends Activity {
             // hewan berkaki empat, penjaga besar, bos raksasa.
             if (foe == 1 || foe == 3) {
                 // Ninja musuh manusia dengan warna daerah + senjata misi
-                int[] gear = new int[6];
-                java.util.Arrays.fill(gear, -1);
-                int[] foeWeapons = {10, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 11, 12, 13, 45};
-                gear[0] = foeWeapons[missionId % foeWeapons.length];
-                gear[1] = 46 + (missionId % 8);
-                gear[2] = 18 + (missionId % 4);
+                int[] gear = foeGearCache[missionId];
+                if (gear == null) {
+                    gear = new int[6];
+                    java.util.Arrays.fill(gear, -1);
+                    int[] foeWeapons = {10, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 11, 12, 13, 45};
+                    gear[0] = foeWeapons[missionId % foeWeapons.length];
+                    gear[1] = 46 + (missionId % 8);
+                    gear[2] = 18 + (missionId % 4);
+                    foeGearCache[missionId] = gear;
+                }
                 drawChibiGear(c, x, y, s, missionId % 2, dark, body, 0xFF212121,
                         -1, hurt, t, element, hurt ? 2 : 0, gear);
             } else if (foe == 0 || foe == 2) {
@@ -4537,7 +4807,10 @@ public class MainActivity extends Activity {
         }
 
         void drawSlots(Canvas c) {
-            drawSkyFestival(c, false);
+            drawStaticLayer(c, "slots", lc -> {
+                drawSkyFestival(lc, false);
+                parchment(lc, 380, 180, 820, 400);
+            });
             textCenter(c, "NINJA DESA", 643, 95, 64, 0xAA000000, true);
             textCenter(c, "NINJA DESA", 640, 92, 64, 0xFFFFD54F, true);
             for (int i = 0; i < 5; i++) drawElementIcon(c, 520 + i * 60, 158, 20, i);
@@ -4550,7 +4823,6 @@ public class MainActivity extends Activity {
                 drawChibi(c, 190, 470, 1.55f, 0, 0xFF263238, 0xFF9E9E9E, 0xFF616161, 1, false,
                         System.currentTimeMillis());
             }
-            parchment(c, 380, 180, 820, 400);
             text(c, "Pilih Karakter", 420, 232, 36, 0xFF4E2A12, true);
             for (int i = 0; i < 3; i++) {
                 float y = 256 + i * 104;
@@ -4581,8 +4853,10 @@ public class MainActivity extends Activity {
         }
 
         void drawCreate(Canvas c) {
-            drawSkyFestival(c, false);
-            parchment(c, 60, 50, 1160, 620);
+            drawStaticLayer(c, "create", lc -> {
+                drawSkyFestival(lc, false);
+                parchment(lc, 60, 50, 1160, 620);
+            });
             text(c, "Buat Karakter Ninja", 100, 112, 42, 0xFF4E2A12, true);
             drawChibi(c, 250, 400, 1.7f, newGender, newHair, newOutfit, newHeadband, 1, false,
                     System.currentTimeMillis(), newElement, 0);
@@ -5446,6 +5720,11 @@ public class MainActivity extends Activity {
                     break;
                 }
                 case "pengaturan":
+                    String[] perf = perfInfoLines();
+                    rows.add(new Row("Info Performa (screenshot untuk laporan)",
+                            perf[0], "", ""));
+                    rows.add(new Row(perf[1], perf[2], "", ""));
+                    rows.add(new Row(perf[3], "Screenshot 3 baris ini bila masih berat.", "", ""));
                     for (int q = 0; q <= 2; q++)
                         rows.add(new Row("Grafik " + GraphicsQuality.NAMES[q]
                                         + (graphicsQuality == q ? "  ✓ AKTIF" : ""),
@@ -5495,7 +5774,9 @@ public class MainActivity extends Activity {
 
         // ================= Panel katalog v2.0.0 =================
         java.util.List<GameData.Item> catalogCache;
-        String catalogCacheKey = "";
+        String catalogCachePanel = "";
+        int catalogCacheTab = -1;
+        long catalogCacheOwnedSig = -1;
 
         java.util.List<GameData.Item> catalogItems() {
             // Daftar katalog di-cache: hanya dibangun ulang bila
@@ -5504,8 +5785,9 @@ public class MainActivity extends Activity {
             if (panel.equals("tas"))
                 for (GameData.Item it : GameData.ITEMS)
                     ownedSig = ownedSig * 31 + profile.itemCount(it.id);
-            String key = panel + ":" + shopTab + ":" + ownedSig;
-            if (catalogCache != null && key.equals(catalogCacheKey))
+            if (catalogCache != null && catalogCachePanel.equals(panel)
+                    && catalogCacheTab == shopTab
+                    && catalogCacheOwnedSig == ownedSig)
                 return catalogCache;
             java.util.List<GameData.Item> out = new ArrayList<>();
             for (GameData.Item it : GameData.ITEMS) {
@@ -5522,7 +5804,9 @@ public class MainActivity extends Activity {
                 if (match) out.add(it);
             }
             catalogCache = out;
-            catalogCacheKey = key;
+            catalogCachePanel = panel;
+            catalogCacheTab = shopTab;
+            catalogCacheOwnedSig = ownedSig;
             return out;
         }
 
@@ -5711,13 +5995,28 @@ public class MainActivity extends Activity {
                     academyTab == 0 ? 0xFFC62828 : 0xFF6D4C41);
             button(c, 434, 140, 340, 48, "★ Jurus Event (Upgrade Token)", "academyTab:1",
                     academyTab == 1 ? 0xFF6A1B9A : 0xFF6D4C41);
-            java.util.List<GameData.Skill> skills = new ArrayList<>();
-            for (GameData.Skill s : GameData.SKILLS) {
-                if (academyTab == 1) {
-                    if (s.event && profile.skillLevel(s.id) > 0) skills.add(s);
-                } else if (!s.event && (s.element < 0 || s.element == profile.element)) {
-                    skills.add(s);
+            long ownedSig = 0;
+            if (academyTab == 1)
+                for (GameData.Skill s : GameData.SKILLS)
+                    if (s.event) ownedSig = ownedSig * 31 + profile.skillLevel(s.id);
+            java.util.List<GameData.Skill> skills;
+            if (skillListCache != null && skillListCacheTab == academyTab
+                    && skillListCacheElem == profile.element
+                    && skillListCacheOwnedSig == ownedSig) {
+                skills = skillListCache;
+            } else {
+                skills = new ArrayList<>();
+                for (GameData.Skill s : GameData.SKILLS) {
+                    if (academyTab == 1) {
+                        if (s.event && profile.skillLevel(s.id) > 0) skills.add(s);
+                    } else if (!s.event && (s.element < 0 || s.element == profile.element)) {
+                        skills.add(s);
+                    }
                 }
+                skillListCache = skills;
+                skillListCacheTab = academyTab;
+                skillListCacheElem = profile.element;
+                skillListCacheOwnedSig = ownedSig;
             }
             boolean argOk = false;
             for (GameData.Skill s : skills) if (s.id == panelArg) argOk = true;
@@ -5936,7 +6235,17 @@ public class MainActivity extends Activity {
                 addBtn(x, y, slotW, slotH, "loadoutSlot:" + i);
             }
             // Grid jurus dimiliki
-            java.util.List<Integer> owned = profile.ownedBattleSkills();
+            long oSig = profile.element;
+            for (GameData.Skill sk : GameData.SKILLS)
+                oSig = oSig * 31 + profile.skillLevel(sk.id);
+            java.util.List<Integer> owned;
+            if (ownedSkillsCache != null && ownedSkillsSig == oSig) {
+                owned = ownedSkillsCache;
+            } else {
+                owned = profile.ownedBattleSkills();
+                ownedSkillsCache = owned;
+                ownedSkillsSig = oSig;
+            }
             float top = 298, cardW = 164, cardH = 138;
             int cols = 4;
             int rowsN = (owned.size() + cols - 1) / cols;
@@ -6423,10 +6732,10 @@ public class MainActivity extends Activity {
             String headerGold = "Emas " + hud.gold(profile.gold);
             String headerToken = "Token " + hud.token(profile.token) + " • Lv." + profile.level
                     + " " + profile.rankName();
-            TextFit.Fitted hg = TextFit.fit(headerGold, 380, 24, 15, measurer(true));
+            TextFit.Fitted hg = textFitCache.fit(headerGold, 380, 24, 15, true, measurer(true));
             text(c, hg.text, 1044 - textWidth(hg.text, hg.size) - 8, 84,
                     hg.size, 0xFF6D4C41, true);
-            TextFit.Fitted ht = TextFit.fit(headerToken, 380, 24, 15, measurer(true));
+            TextFit.Fitted ht = textFitCache.fit(headerToken, 380, 24, 15, true, measurer(true));
             text(c, ht.text, 1044 - textWidth(ht.text, ht.size) - 8, 114,
                     ht.size, 0xFF6D4C41, true);
             button(c, 1060, 58, 140, 58, "✕ Tutup", "toVillage", 0xFF8E2424);
@@ -6441,7 +6750,19 @@ public class MainActivity extends Activity {
             if (panel.equals("klan")) { drawClanPanel(c); return; }
             if (panel.equals("mode")) { drawModeChoice(c); return; }
 
-            List<Row> rows = panelRows();
+            // Baris panel dibangun sekali, bukan tiap frame gulir;
+            // Pengaturan dikecualikan agar Info Performa segar.
+            List<Row> rows;
+            if (!panel.equals("pengaturan") && rowsCache != null
+                    && rowsCachePanel.equals(panel)) {
+                rows = rowsCache;
+            } else {
+                rows = panelRows();
+                if (!panel.equals("pengaturan")) {
+                    rowsCache = rows;
+                    rowsCachePanel = panel;
+                }
+            }
             float top = 140, rowH = 86, viewH = 500;
             int contentH = rows.size() * (int) rowH;
             int maxScroll = Math.max(0, contentH - (int) viewH);
@@ -6480,7 +6801,7 @@ public class MainActivity extends Activity {
         }
 
         String trimTo(String s, float size, float maxW) {
-            return TextFit.ellipsize(s, maxW, size, measurer(true));
+            return textFitCache.fit(s, maxW, size, size, true, measurer(true)).text;
         }
 
         void drawSkillDetail(Canvas c) {
@@ -6798,7 +7119,8 @@ public class MainActivity extends Activity {
                 Battle.Fighter actor = battle.f[animActor];
                 float ax = animActor == 0 ? leftX : rightX;
                 float auraR = 118 + Art.attackLean(animFrac) * 46;
-                circle(c, ax, 452, auraR, (Art.accent(actor.element) & 0x00FFFFFF) | 0x33000000);
+                if (graphicsQuality != GraphicsQuality.LOW)
+                    circle(c, ax, 452, auraR, (Art.accent(actor.element) & 0x00FFFFFF) | 0x33000000);
                 strokeCircle(c, ax, 452, auraR, (Art.accent(actor.element) & 0x00FFFFFF) | 0xAA000000, 6);
                 for (int i = 0; i < 8; i++) {
                     double a = i * Math.PI / 4 + now / 300.0;
@@ -7096,7 +7418,7 @@ public class MainActivity extends Activity {
                 }
                 strokeCircle(c, ax, 452, 96 + frac * 30, Art.accent(actor.element), 5);
             } else if (type == Battle.ACT_DODGE) {
-                for (int i = 1; i <= 3; i++)
+                for (int i = 1; i <= (graphicsQuality == GraphicsQuality.LOW ? 0 : 3); i++)
                     drawChibiGear(c, ax - dir * i * 44 * frac, 470, 1.35f, actor.gender,
                             actor.hairColor, actor.outfitColor, actor.headbandColor, dir,
                             false, now, actor.element, 0, actor.gear);
