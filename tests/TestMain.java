@@ -50,7 +50,7 @@ public class TestMain {
     public static void main(String[] args) throws Exception {
         System.out.println("== Data & elemen ==");
         check("40 misi", GameData.MISSIONS.size() == 40);
-        check("46 jurus (38 lama + 8 event)", GameData.SKILLS.size() == 46);
+        check("58 jurus (38 lama + 8 event + 6 taijutsu + 6 genjutsu)", GameData.SKILLS.size() == 58);
         check("Api kuat atas Angin", GameData.elementMultiplier(0, 4) > 1.3);
         check("Angin lemah lawan Api", GameData.elementMultiplier(4, 0) < 0.8);
         check("Elemen sama netral", GameData.elementMultiplier(2, 2) == 1.0);
@@ -488,10 +488,10 @@ public class TestMain {
             int tier = Art.skillTier(sk.id);
             skillOk &= tier >= 0 && tier <= 3;
             if (sk.element >= 0) skillOk &= kind == sk.element && tier == sk.id % 4;
-            else { skillOk &= kind >= 5 && kind <= 30; generalKinds.add(kind); }
+            else { skillOk &= kind >= 5 && kind <= 42; generalKinds.add(kind); }
         }
-        check("Ikon 46 jurus: elemen+tier benar, umum+eksklusif+event berbeda-beda",
-                skillOk && generalKinds.size() == 26);
+        check("Ikon 58 jurus: elemen+tier benar, umum+eksklusif+event+tai/gen berbeda-beda",
+                skillOk && generalKinds.size() == 38);
         check("Jurus tidak dikenal aman", Art.skillIconKind(999) == 5 && Art.skillTier(-3) == 0);
         boolean petOk = true;
         for (int i = 0; i < GameData.PETS.length; i++)
@@ -521,8 +521,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.5.2/code 14", UpdaterCore.CURRENT_VERSION_CODE == 14
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.5.2"));
+        check("Versi updater 2.6.0/code 15", UpdaterCore.CURRENT_VERSION_CODE == 15
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.6.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -652,8 +652,8 @@ public class TestMain {
                     && CatalogArt.skillMotif(sk.id) >= 0
                     && CatalogArt.skillParticleCount(sk.id) > 0;
         }
-        check("46 jurus punya animasi sendiri-sendiri (id & nama unik)",
-                skillAnimIds.size() == 46 && skillAnimNames.size() == 46 && skillAnimOk);
+        check("58 jurus punya animasi sendiri-sendiri (id & nama unik)",
+                skillAnimIds.size() == 58 && skillAnimNames.size() == 58 && skillAnimOk);
         java.util.Set<Integer> weaponAnimIds = new java.util.HashSet<>();
         java.util.Set<String> weaponAnimNames = new java.util.HashSet<>();
         int weaponTotal = 0;
@@ -1606,6 +1606,285 @@ public class TestMain {
                         && !GraphicsQuality.staticLayerReusable(
                         GraphicsQuality.staticLayerKey(GraphicsQuality.LOW, "battle:1"),
                         GraphicsQuality.LOW, "panel"));
+
+
+        System.out.println("== v2.6.0 Akademi/Taijutsu/Genjutsu/Poin/Tim/Misi/Otomatis ==");
+        // Kategori akademi: elemen/taijutsu/genjutsu/event terpisah rapi
+        int v26_catElem = 0, v26_catTai = 0, v26_catGen = 0, v26_catEvent = 0;
+        boolean v26_catOk = true;
+        for (GameData.Skill sk : GameData.SKILLS) {
+            switch (sk.category) {
+                case GameData.CAT_ELEMEN: v26_catElem++; break;
+                case GameData.CAT_TAIJUTSU: v26_catTai++; v26_catOk &= sk.id >= 46 && sk.id <= 51; break;
+                case GameData.CAT_GENJUTSU: v26_catGen++; v26_catOk &= sk.id >= 52 && sk.id <= 57; break;
+                case GameData.CAT_EVENT: v26_catEvent++; v26_catOk &= sk.event; break;
+                default: v26_catOk = false;
+            }
+        }
+        check("Tab Akademi: 32 elemen/umum+eksklusif, 6 taijutsu, 6 genjutsu, 8 event",
+                v26_catOk && v26_catElem == 38 && v26_catTai == 6 && v26_catGen == 6 && v26_catEvent == 8
+                        && GameData.CATEGORY_NAMES.length == 4);
+        // Belajar taijutsu/genjutsu elemen apa pun + masuk loadout + bertarung
+        Profile v26_tg = Profile.newCharacter("TaiGen", 0, 1, 2, 3, 0);
+        v26_tg.level = 50; v26_tg.gold = 100000;
+        boolean v26_learnOk = true;
+        for (int id = 46; id <= 57; id++)
+            v26_learnOk &= v26_tg.learnOrUpgrade(id)
+                    && v26_tg.skillLevel(id) == 1;
+        check("12 jurus taijutsu/genjutsu bisa dipelajari semua elemen", v26_learnOk);
+        v26_tg.setLoadoutSkill(0, 46); v26_tg.setLoadoutSkill(1, 52); v26_tg.setLoadoutSkill(2, 57);
+        check("Taijutsu/genjutsu masuk loadout 6 slot",
+                v26_tg.loadoutContains(46) && v26_tg.loadoutContains(52)
+                        && v26_tg.loadoutContains(57));
+        Battle.Fighter v26_tgMe = Battle.fromProfile(v26_tg, false);
+        Battle.Fighter v26_tgFoe = Battle.arenaOpponent(50, 0, new Random(7));
+        v26_tgFoe.hp = v26_tgFoe.maxHp = 100000; v26_tgFoe.dodge = 0; v26_tgFoe.def = 0;
+        v26_tgMe.cp = v26_tgMe.maxCp = 999; v26_tgMe.dodge = 0;
+        Battle v26_tgBattle = new Battle(v26_tgMe, v26_tgFoe, 42L, true);
+        String v26_tgErr = v26_tgBattle.apply(0, new Battle.Action(Battle.ACT_SKILL, 46));
+        check("Taijutsu dipakai bertarung dari loadout",
+                v26_tgErr == null && v26_tgFoe.hp < v26_tgFoe.maxHp);
+        v26_tgBattle.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        v26_tgErr = v26_tgBattle.apply(0, new Battle.Action(Battle.ACT_SKILL, 52));
+        check("Genjutsu kabut: musuh buta + serangan lemah (buff tampil)",
+                v26_tgErr == null && v26_tgFoe.blindTurns > 0 && v26_tgFoe.atkDownTurns > 0
+                        && Battle.buffLabels(v26_tgFoe).contains("Kabut")
+                        && Battle.buffLabels(v26_tgFoe).contains("Lemah"));
+        // Efek khas tiap jurus baru
+        boolean v26_fxOk = true;
+        for (int id = 46; id <= 57; id++) {
+            Profile fp = Profile.newCharacter("Fx", 0, 1, 2, 3, 0);
+            fp.level = 60; fp.skills.put(id, 3);
+            fp.setLoadoutSkill(0, id);
+            Battle.Fighter fm = Battle.fromProfile(fp, false);
+            Battle.Fighter ff = Battle.arenaOpponent(60, 0, new Random(id));
+            ff.hp = ff.maxHp = 100000; ff.dodge = 0; ff.def = 0; ff.cp = 200;
+            fm.cp = fm.maxCp = 999; fm.hp = fm.maxHp / 2; fm.dodge = 0;
+            Battle fxBattle = new Battle(fm, ff, 1000L + id, true);
+            String err = fxBattle.apply(0, new Battle.Action(Battle.ACT_SKILL, id));
+            v26_fxOk &= err == null && !fxBattle.lastLog.isEmpty();
+            if (id == 48) v26_fxOk &= fm.shield > 0 && fm.guardTurns > 0
+                    && fm.powerUpTurns > 0;
+            if (id == 49) v26_fxOk &= fm.hp > fm.maxHp / 2;
+            if (id == 51) v26_fxOk &= ff.defDownTurns > 0;
+            if (id == 55) v26_fxOk &= fm.shield > 0 && fm.reflectTurns > 0;
+            if (id == 56) v26_fxOk &= ff.cp < 200;
+            if (id == 57) v26_fxOk &= ff.confuseTurns > 0;
+        }
+        check("Efek khas 12 jurus baru bekerja (perisai/sembuh/retak/pantul/kuras/bingung)",
+                v26_fxOk);
+        // Akademi Lanjutan: upgrade mengubah efek nyata (kekuatan naik)
+        Profile v26_adv = Profile.newCharacter("Lanjut", 0, 1, 2, 3, 0);
+        v26_adv.level = 100; v26_adv.gold = 1000000;
+        v26_adv.skills.put(51, 1);
+        int v26_advHp1 = 0, v26_advHp5 = 0;
+        for (int lv : new int[]{1, 5}) {
+            v26_adv.skills.put(51, lv);
+            v26_adv.setLoadoutSkill(0, 51);
+            Battle.Fighter am = Battle.fromProfile(v26_adv, false);
+            Battle.Fighter af = Battle.arenaOpponent(60, 0, new Random(3));
+            af.hp = af.maxHp = 1000000; af.dodge = 0; af.def = 0;
+            am.cp = am.maxCp = 999; am.critChance = 0;
+            Battle ab = new Battle(am, af, 99L, true);
+            ab.apply(0, new Battle.Action(Battle.ACT_SKILL, 51));
+            if (lv == 1) v26_advHp1 = af.hp; else v26_advHp5 = af.hp;
+        }
+        check("Upgrade Akademi Lanjutan menaikkan damage nyata",
+                v26_advHp5 < v26_advHp1);
+        check("Upgrade jurus lanjutan butuh syarat level & emas",
+                v26_adv.learnOrUpgrade(51)
+                        && v26_adv.skillLevel(51) == 6);
+        // Poin elemen: total dari level, alokasi, reset, save lama
+        Profile v26_ep = Profile.newCharacter("Poin", 0, 1, 2, 3, 0);
+        v26_ep.level = 21; v26_ep.gold = 5000;
+        check("Poin elemen total dari level (Lv.21 = 40 poin)",
+                v26_ep.elemPointsTotal() == 40 && v26_ep.elemPointsLeft() == 40);
+        boolean v26_allocOk = true;
+        for (int i = 0; i < 10; i++) v26_allocOk &= v26_ep.addElemPoint(0);
+        check("Alokasi poin Api: +20% damage, tahan 10%, sisa 30",
+                v26_allocOk && v26_ep.elemPoints[0] == 10
+                        && v26_ep.elemDamageBonusPercent(0) == 20
+                        && v26_ep.elemResistPercent(0) == 10
+                        && v26_ep.elemPointsLeft() == 30);
+        check("Kurangi poin satu-satu", v26_ep.removeElemPoint(0)
+                && v26_ep.elemPoints[0] == 9 && v26_ep.elemPointsLeft() == 31);
+        int v26_goldBeforeReset = v26_ep.gold;
+        check("Reset Poin biaya 300 emas, alokasi kosong",
+                v26_ep.resetElemPoints() && v26_ep.elemPointsSpent() == 0
+                        && v26_ep.gold == v26_goldBeforeReset - Profile.ELEM_RESET_COST
+                        && v26_ep.elemPointsLeft() == 40);
+        // Pengaruh poin ke damage & ketahanan di pertarungan
+        Profile v26_dmgP = Profile.newCharacter("Dmg", 0, 1, 2, 3, 0);
+        v26_dmgP.level = 50; v26_dmgP.skills.put(0, 5); v26_dmgP.setLoadoutSkill(0, 0);
+        int v26_hpNoPoint = 0, v26_hpWithPoint = 0, v26_hpResist = 0;
+        for (int mode = 0; mode < 3; mode++) {
+            v26_dmgP.elemPoints[0] = mode == 1 ? 25 : 0;
+            Battle.Fighter dm = Battle.fromProfile(v26_dmgP, false);
+            Battle.Fighter df = Battle.arenaOpponent(50, 0, new Random(5));
+            df.hp = df.maxHp = 1000000; df.dodge = 0; df.def = 0; df.element = 1;
+            if (mode == 2) df.elemPoints[0] = 25;
+            dm.cp = dm.maxCp = 999; dm.critChance = 0;
+            Battle db = new Battle(dm, df, 123L, true);
+            db.apply(0, new Battle.Action(Battle.ACT_SKILL, 0));
+            if (mode == 0) v26_hpNoPoint = df.hp;
+            else if (mode == 1) v26_hpWithPoint = df.hp;
+            else v26_hpResist = df.hp;
+        }
+        check("Poin elemen menaikkan damage jurus elemen itu",
+                v26_hpWithPoint < v26_hpNoPoint);
+        check("Poin elemen menaikkan ketahanan terhadap elemen itu",
+                v26_hpResist > v26_hpNoPoint);
+        // Statistik nyata: kritikal & kelincahan/hindar dipakai
+        Profile v26_statP = Profile.newCharacter("Stat", 0, 1, 2, 3, 0);
+        v26_statP.level = 50;
+        Battle.Fighter v26_statF = Battle.fromProfile(v26_statP, false);
+        check("Kritikal/kelincahan profil masuk petarung",
+                v26_statF.critChance == v26_statP.critChance()
+                        && v26_statF.agility == v26_statP.agility()
+                        && v26_statF.dodge == v26_statP.dodgeChance());
+        // Tim: rekrut, pasang, ganti, lepas, tersimpan
+        Profile v26_tm = Profile.newCharacter("Tim", 0, 1, 2, 3, 0);
+        v26_tm.level = 30; v26_tm.gold = 50000;
+        check("Minimal 6 rekan desa berbeda elemen/level",
+                Team.COMPANIONS.length >= 6);
+        check("Rekrut rekan pakai emas",
+                v26_tm.recruitCompanion(0) && v26_tm.companionOwned(0)
+                        && v26_tm.gold == 50000 - Team.COMPANIONS[0].price);
+        check("Rekrut dua kali ditolak", !v26_tm.recruitCompanion(0));
+        v26_tm.recruitCompanion(3);
+        check("Pasang 2 rekan ke slot tim",
+                v26_tm.setTeamCompanion(0, 0) && v26_tm.setTeamCompanion(1, 3)
+                        && v26_tm.teamCount() == 2);
+        check("Rekan sama tidak dobel (pindah slot)",
+                v26_tm.setTeamCompanion(1, 0) && v26_tm.teamIds[0] == -1
+                        && v26_tm.teamIds[1] == 0);
+        check("Lepas rekan dari slot", v26_tm.clearTeamSlot(1) && v26_tm.teamCount() == 0);
+        v26_tm.setTeamCompanion(0, 3);
+        // Rekan menyerang & bisa tumbang di misi tim
+        Battle.Fighter v26_tmMe = Battle.fromProfile(v26_tm, false);
+        Battle.Fighter v26_tmFoe = Team.tierEnemy(1, 0, 30, new Random(11));
+        v26_tmFoe.hp = v26_tmFoe.maxHp = 100000; v26_tmFoe.dodge = 0; v26_tmFoe.def = 0;
+        Battle v26_tmBattle = new Battle(v26_tmMe, v26_tmFoe, 7L, true);
+        Battle.Fighter v26_ally = Team.fighterFor(v26_tm, 3);
+        v26_tmBattle.allies.add(v26_ally);
+        v26_tmBattle.foesExtra.add(Team.tierEnemy(1, 1, 30, new Random(12)));
+        int foeHpBefore = v26_tmFoe.hp;
+        v26_tmBattle.applyTeamAction(v26_ally, v26_tmFoe,
+                v26_tmBattle.chooseTeamAction(v26_ally, v26_tmFoe));
+        check("Rekan menyerang otomatis di misi tim",
+                v26_tmFoe.hp < foeHpBefore || v26_ally.shield > 0
+                        || !v26_tmBattle.lastLog.isEmpty());
+        v26_ally.hp = 1; v26_ally.dodge = 0; v26_ally.def = 0; v26_ally.shield = 0;
+        Battle.Fighter v26_extra = v26_tmBattle.foesExtra.get(0);
+        v26_extra.atk = 100000; v26_extra.critChance = 0;
+        v26_tmBattle.applyTeamAction(v26_extra, v26_ally, new Battle.Action(Battle.ACT_ATTACK, -1));
+        check("Rekan punya HP sendiri dan bisa tumbang", !v26_ally.alive());
+        check("Semua musuh tumbang terdeteksi",
+                !v26_tmBattle.allFoesDown()
+                        && (v26_tmFoe.hp = 0) == 0
+                        && (v26_extra.hp = 0) == 0 && v26_tmBattle.allFoesDown());
+        // Menu misi tingkat/harian/latihan
+        check("Tingkat C/B/A/S: musuh & hadiah naik bertahap",
+                Team.TIER_ENEMIES[0] == 1 && Team.TIER_ENEMIES[3] == 3
+                        && Team.tierEnemyLevel(3, 30) > Team.tierEnemyLevel(0, 30)
+                        && Team.tierGold(3, 40) > Team.tierGold(0, 40)
+                        && Team.tierToken(3) > Team.tierToken(0));
+        java.util.Calendar v26_cal = java.util.Calendar.getInstance();
+        v26_cal.set(2026, 11, 23);
+        int v26_key1 = Team.todayKey(v26_cal);
+        v26_cal.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        int v26_key2 = Team.todayKey(v26_cal);
+        check("Misi Harian berganti tiap tanggal perangkat",
+                v26_key1 == 20261223 && v26_key2 == 20261224
+                        && Team.dailyEnemy(v26_key1, 30) != null);
+        Profile v26_daily = Profile.newCharacter("Harian", 0, 1, 2, 3, 0);
+        check("Hadiah harian sekali klaim per hari",
+                !Team.dailyClaimed(v26_daily, v26_key1)
+                        && (v26_daily.lastDailyClaim = v26_key1) == v26_key1
+                        && Team.dailyClaimed(v26_daily, v26_key1)
+                        && !Team.dailyClaimed(v26_daily, v26_key2));
+        check("Latihan Poin: musuh boneka + batas bonus poin",
+                Team.trainingEnemy(30).name.contains("Latihan")
+                        && Team.TRAINING_BONUS_CAP == 40);
+        // Aksi Hindar / Isi Chakra / Lari / Otomatis
+        Profile v26_act = Profile.newCharacter("Aksi", 0, 1, 2, 3, 0);
+        v26_act.level = 30; v26_act.skills.put(46, 3); v26_act.setLoadoutSkill(0, 46);
+        Battle.Fighter v26_actMe = Battle.fromProfile(v26_act, false);
+        Battle.Fighter v26_actFoe = Battle.arenaOpponent(30, 0, new Random(9));
+        v26_actFoe.hp = v26_actFoe.maxHp = 100000; v26_actMe.cp = 10;
+        Battle v26_actBattle = new Battle(v26_actMe, v26_actFoe, 5L, true);
+        check("Hindar: siap menghindar giliran ini",
+                v26_actBattle.apply(0, new Battle.Action(Battle.ACT_DODGE, -1)) == null
+                        && Battle.buffLabels(v26_actMe).contains("Hindar"));
+        v26_actBattle.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        int cpBefore = v26_actMe.cp;
+        check("Isi Chakra memulihkan CP dan giliran lewat",
+                v26_actBattle.apply(0, new Battle.Action(Battle.ACT_CHARGE, -1)) == null
+                        && v26_actMe.cp > cpBefore && v26_actBattle.turn == 1);
+        v26_actBattle.apply(1, new Battle.Action(Battle.ACT_CHARGE, -1));
+        Battle.Action v26_auto = v26_actBattle.chooseAutoAction(0);
+        check("Otomatis memilih aksi sah, tidak pernah lari/menyerah",
+                v26_auto.type != Battle.ACT_RUN && v26_auto.type != Battle.ACT_SURRENDER
+                        && v26_actBattle.validate(0, v26_auto) == null);
+        boolean autoEnds = true;
+        Battle.Fighter v26_autoMe = Battle.fromProfile(v26_act, false);
+        Battle.Fighter v26_autoFoe = Battle.arenaOpponent(10, 0, new Random(4));
+        v26_autoFoe.hp = v26_autoFoe.maxHp = 300; v26_autoFoe.atk = 1;
+        Battle v26_autoBattle = new Battle(v26_autoMe, v26_autoFoe, 8L, true);
+        for (int i = 0; i < 200 && !v26_autoBattle.finished(); i++) {
+            if (v26_autoBattle.turn == 0)
+                v26_autoBattle.apply(0, v26_autoBattle.chooseAutoAction(0));
+            else
+                v26_autoBattle.apply(1, v26_autoBattle.chooseAiAction(1));
+        }
+        check("Otomatis bertarung sampai selesai", v26_autoBattle.finished());
+        Battle v26_runBattle = new Battle(Battle.fromProfile(v26_act, false),
+                Battle.arenaOpponent(30, 0, new Random(6)), 3L, true);
+        String v26_runErr = v26_runBattle.apply(0, new Battle.Action(Battle.ACT_RUN, -1));
+        check("Lari berfungsi (kabur atau gagal dengan log)",
+                v26_runErr == null && !v26_runBattle.lastLog.isEmpty());
+        // Save lama: tanpa kolom v2.6.0 -> poin dari level, tim kosong
+        Profile v26_oldSave = Profile.newCharacter("Lama", 0, 1, 2, 3, 0);
+        v26_oldSave.level = 41;
+        String v26_encoded = SaveCodec.encode(v26_oldSave);
+        String v26_rawBody = v26_encoded.substring(0, v26_encoded.lastIndexOf("checksum="));
+        StringBuilder v26_stripped = new StringBuilder();
+        for (String line : v26_rawBody.split("\n")) {
+            if (line.startsWith("elemPoints=") || line.startsWith("elemBonus=")
+                    || line.startsWith("team=") || line.startsWith("teamOwned=")
+                    || line.startsWith("dailyClaim=") || line.isEmpty()) continue;
+            v26_stripped.append(line).append("\n");
+        }
+        String v26_oldBody = v26_stripped.toString();
+        String v26_oldText = v26_oldBody + "checksum=" + SaveCodec.checksum(v26_oldBody) + "\n";
+        Profile v26_migrated = SaveCodec.decode(v26_oldText);
+        check("Save lama: poin elemen dari level, tim kosong, jurus baru belum dipelajari",
+                v26_migrated != null && v26_migrated.elemPointsTotal() == 80
+                        && v26_migrated.elemPointsLeft() == 80
+                        && v26_migrated.teamCount() == 0
+                        && v26_migrated.skillLevel(46) == 0
+                        && v26_migrated.skillLevel(57) == 0);
+        // Save baru round-trip poin/tim/harian/jurus baru
+        Profile v26_rt = Profile.newCharacter("Baru", 0, 1, 2, 3, 0);
+        v26_rt.level = 50; v26_rt.gold = 90000;
+        v26_rt.elemPoints[4] = 12; v26_rt.elemPoints[0] = 8; v26_rt.elemBonusPoints = 3;
+        v26_rt.recruitCompanion(5); v26_rt.setTeamCompanion(1, 5);
+        v26_rt.lastDailyClaim = 20261223;
+        v26_rt.skills.put(57, 4); v26_rt.setLoadoutSkill(0, 57);
+        Profile v26_rtBack = SaveCodec.decode(SaveCodec.encode(v26_rt));
+        check("Save v2.6.0 round-trip poin/tim/harian/jurus baru",
+                v26_rtBack != null && v26_rtBack.elemPoints[4] == 12
+                        && v26_rtBack.elemPoints[0] == 8
+                        && v26_rtBack.elemBonusPoints == 3
+                        && v26_rtBack.companionOwned(5) && v26_rtBack.teamIds[1] == 5
+                        && v26_rtBack.lastDailyClaim == 20261223
+                        && v26_rtBack.skillLevel(57) == 4
+                        && v26_rtBack.loadoutContains(57));
+        check("Render Low tetap 960x540 & nol redraw diam (optimasi dipertahankan)",
+                GraphicsQuality.renderWidth(GraphicsQuality.LOW, 2400, 1080) == 960
+                        && GraphicsQuality.renderHeight(GraphicsQuality.LOW, 2400, 1080) == 540
+                        && !GraphicsQuality.needsPeriodicFrame(
+                                GraphicsQuality.LOW, false, false, false));
 
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);

@@ -1770,9 +1770,9 @@ def skill_icon(sid):
     name=f"icon_skill_{sid}.webp"; rng=rng_for(name); S=512; SS=2
     img,p=canvas(S,S,SS)
     element=sid//4 if sid<20 else -1
-    pri=ELEM_COLS[element] if element>=0 else (C('#7b1fa2') if sid>=38 else C('#5d7a2a'))
+    pri=ELEM_COLS[element] if element>=0 else (C('#b45309') if 46<=sid<=51 else C('#6d28d9') if sid>=52 else C('#7b1fa2') if sid>=38 else C('#5d7a2a'))
     sec=ELEM_LIGHT[element] if element>=0 else C('#ffd54f')
-    rarity=3 if sid>=32 else min(2,sid//14)
+    rarity=3 if sid>=32 and not 46<=sid<=57 else 2 if sid>=46 else min(2,sid//14)
     icon_frame(p,rng,pri,sec,rarity)
     glow(img,256,256,190,pri[:3]+(90,),SS)
     # motif besar per jurus: elemen + bentuk khas id
@@ -1795,7 +1795,8 @@ def skill_icon(sid):
                 p.poly([(150+i*42,150),(176+i*42,92),(202+i*42,150)],fill=sec[:3]+(220,))
     else:
         motifs={20:0,21:4,22:4,23:4,24:2,25:0,26:4,27:3,28:4,29:4,30:3,31:4,
-                32:4,33:4,34:4,35:2,36:4,37:2,38:2,39:1,40:2,41:4,42:4,43:0,44:3,45:1}
+                32:4,33:4,34:4,35:2,36:4,37:2,38:2,39:1,40:2,41:4,42:4,43:0,44:3,45:1,
+                46:3,47:4,48:3,49:4,50:2,51:3,52:4,53:2,54:4,55:1,56:1,57:4}
         glyph(p,256,256,142,motifs.get(sid,4),pri)
         glyph(p,256,256,88,motifs.get(sid,4),sec[:3]+(225,))
         if sid in (22,27,29,30,39,45):  # perisai/cermin
@@ -1831,6 +1832,36 @@ def skill_icon(sid):
                 x=120+i*46
                 p.line([(256,430),(x,300),(x+rng.uniform(-30,30),150)],C('#6d4c41'),17)
                 foliage(p,rng,x,150,42,[C('#66bb6a'),C('#a5d6a7')],n=24)
+        elif 46<=sid<=51:  # taijutsu: kepalan/kaki/kuda-kuda orisinal
+            p.ell([176,206,336,366],fill=C('#ffcc99'))
+            for i in range(4):
+                p.circ(196+i*40,196,34,C('#ffcc99'))
+            for i in range(3):
+                p.arc([116+i*20,116+i*20,396-i*20,396-i*20],-40,140,sec,15)
+            if sid in (47,50):
+                for i in range(5):
+                    a=-0.6+i*0.5
+                    p.line([(256,256),(256+math.cos(a)*170,256+math.sin(a)*170)],C('#ffd54f',220),13)
+            if sid in (48,51):
+                p.poly([(116,436),(216,300),(256,436)],fill=C('#78909c'))
+                p.poly([(256,436),(316,300),(406,436)],fill=C('#546e7a'))
+        elif sid>=52:  # genjutsu: kabut/bulan/cermin orisinal
+            for i in range(9):
+                x=126+i*33; y=300+math.sin(i*1.7)*52
+                p.circ(x,y,52,C('#b39ddb',190))
+            p.circ(346,156,58,C('#fff8e1')); p.circ(376,140,48,pri)
+            if sid in (55,56):
+                p.ell([176,116,336,396],outline=C('#ffd54f'),width=20)
+                p.line([(216,170),(300,340)],(255,255,255,200),16)
+            if sid==53:
+                p.poly([(196,326),(226,166),(286,166),(316,326)],fill=C('#ffd54f'))
+                p.rrect([176,316,336,352],14,fill=C('#8d5a2b'))
+            if sid==54:
+                for k in range(6):
+                    a=k*math.tau/6
+                    p.ell([256+math.cos(a)*96-42,226+math.sin(a)*96-28,
+                           256+math.cos(a)*96+42,226+math.sin(a)*96+28],fill=C('#f48fb1',230))
+                p.circ(256,226,38,C('#ffd54f'))
         elif sid in (35,38,40):  # segel/kritikal bintang
             for k in range(5):
                 a=-math.pi/2+k*math.tau/5
@@ -1918,9 +1949,10 @@ def main():
     if want('icon'):
         for ids in ITEM_IDS.values():
             for i in ids: jobs.append(('item_icon',(i,)))
-        for i in range(46): jobs.append(('skill_icon',(i,)))
+        for i in range(58): jobs.append(('skill_icon',(i,)))
     if want('newicon'):
         for i in range(105,135): jobs.append(('item_icon',(i,)))
+        for i in range(46,58): jobs.append(('skill_icon',(i,)))
     if args.jobs>1 and len(jobs)>1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=args.jobs) as ex:
@@ -1941,7 +1973,7 @@ def main():
             entries[rel]={'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
             total+=len(data)
     with open(MANIFEST,'w',encoding='utf-8') as fh:
-        json.dump({'version':'2.5.0','generator':'tools/generate_assets.py',
+        json.dump({'version':'2.6.0','generator':'tools/generate_assets.py',
                    'count':len(entries),'totalBytes':total,'assets':entries},fh,indent=1,sort_keys=True)
         fh.write('\n')
     print(f"SELESAI {len(entries)} aset, {total/1048576:.1f} MB -> {OUT}")

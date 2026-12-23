@@ -49,6 +49,14 @@ public final class SaveCodec {
             lo.append(p.loadout[i]);
         }
         put(b, "loadout", lo.toString());
+        // v2.6.0: poin elemen, tim ninja, misi harian (opsional save lama).
+        StringBuilder ep = new StringBuilder();
+        for (int i = 0; i < 5; i++) { if (i > 0) ep.append(','); ep.append(p.elemPoints[i]); }
+        put(b, "elemPoints", ep.toString());
+        put(b, "elemBonus", p.elemBonusPoints);
+        put(b, "team", p.teamIds[0] + "," + p.teamIds[1]);
+        put(b, "teamOwned", p.teamOwned);
+        put(b, "dailyClaim", p.lastDailyClaim);
         String body = b.toString();
         return body + "checksum=" + checksum(body) + "\n";
     }
@@ -154,7 +162,7 @@ public final class SaveCodec {
             GameData.Item it = GameData.item(id);
             p.equipped[i] = (it != null && it.slot == i) ? id : -1;
         }
-        decodeMap(req(kv, "skills"), p.skills, 0, 45, 1, 10);
+        decodeMap(req(kv, "skills"), p.skills, 0, 57, 1, 10);
         decodeMap(req(kv, "inventory"), p.inventory, 0, 199, 1, 9999);
         // Migrasi pangkat v2.2.0. Save aturan baru (rankRule>=2) dipercaya
         // apa adanya, termasuk hasil cheat lulus ujian berurutan. Save
@@ -188,12 +196,29 @@ public final class SaveCodec {
             String[] parts = kv.get("loadout").split(",", -1);
             for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
                 int id = i < parts.length ? parse(parts[i]) : -1;
-                p.loadout[i] = range(id, -1, 45);
+                p.loadout[i] = range(id, -1, 57);
             }
             p.sanitizeLoadout();
         } else {
             p.autoFillLoadout();
         }
+        // v2.6.0 opsional: save lama tanpa kolom ini mulai dengan poin
+        // elemen belum dialokasikan (total sesuai level), tim kosong.
+        if (kv.containsKey("elemPoints")) {
+            String[] parts = kv.get("elemPoints").split(",", -1);
+            for (int i = 0; i < 5 && i < parts.length; i++)
+                p.elemPoints[i] = range(parse(parts[i]), 0, Profile.ELEM_POINT_CAP);
+        }
+        p.elemBonusPoints = optRange(kv, "elemBonus", 0, Team.TRAINING_BONUS_CAP);
+        p.sanitizeElemPoints();
+        if (kv.containsKey("team")) {
+            String[] parts = kv.get("team").split(",", -1);
+            for (int i = 0; i < 2 && i < parts.length; i++)
+                p.teamIds[i] = range(parse(parts[i]), -1, Team.COMPANIONS.length - 1);
+        }
+        p.teamOwned = optRange(kv, "teamOwned", 0, (1 << Team.COMPANIONS.length) - 1);
+        p.sanitizeTeam();
+        p.lastDailyClaim = optRange(kv, "dailyClaim", 0, 99999999);
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;
         return p;

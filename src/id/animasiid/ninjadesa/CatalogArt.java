@@ -236,6 +236,13 @@ public final class CatalogArt {
         "Bintang Jatuh Menusuk Titik Lemah", "Rantai Waktu Mengunci Giliran",
         "Akar Bulan Menghisap Kehidupan", "Kabut Bara Beracun Membakar",
         "Gembok Chakra Langit Mengunci", "Bayangan Cermin Membalas Serangan",
+        // Taijutsu 46..51 + Genjutsu 52..57 (v2.6.0, orisinal)
+        "Pukulan Gerbang Bergetar", "Tendangan Putar Tiga Bambu",
+        "Kuda-Kuda Batu Berdiri Kokoh", "Napas Pagi Mengalir Tenang",
+        "Siku Senyap Membelah Udara", "Hantaman Akar Menggetarkan Tanah",
+        "Kabut Mimpi Menyelimuti Arena", "Lonceng Sunyi Berdentang Jauh",
+        "Kelopak Bunga Tidur Berguguran", "Cermin Kabut Pagi Berkilau",
+        "Bisikan Sumur Tua Bergema", "Gerbang Mimpi Berputar Terbalik",
     };
     /** Motif animasi jurus: 0 semburan, 1 lingkaran, 2 hujan, 3 panggilan,
      *  4 bilah, 5 duri, 6 gelombang, 7 rantai, 8 badai, 9 dinding,
@@ -251,6 +258,7 @@ public final class CatalogArt {
         11, 12, 13, 3, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
         26, 27, 28, 29, 30, 31,
         32, 33, 34, 35, 36, 37, 38, 39,
+        40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
     };
 
     /** Id animasi jurus unik (1000+id); -1 bila jurus tidak dikenal. */

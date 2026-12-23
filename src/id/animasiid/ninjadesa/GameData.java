@@ -21,6 +21,9 @@ public final class GameData {
 
     public static final int SKILL_DAMAGE = 0, SKILL_HEAL = 1, SKILL_SHIELD = 2,
             SKILL_STATUS = 3, SKILL_SUMMON = 4, SKILL_PASSIVE = 5;
+    /** Kategori Akademi v2.6.0: 0 elemen/umum, 1 taijutsu, 2 genjutsu, 3 event. */
+    public static final int CAT_ELEMEN = 0, CAT_TAIJUTSU = 1, CAT_GENJUTSU = 2, CAT_EVENT = 3;
+    public static final String[] CATEGORY_NAMES = {"Jurus Elemen", "Taijutsu", "Genjutsu", "Jurus Event"};
 
     public static final class Skill {
         public final int id, element, type, power, cpCost, cooldown, unlockLevel, statusKind;
@@ -33,6 +36,8 @@ public final class GameData {
         public final int tokenPrice;
         /** Biaya Energi Alam tambahan; 0 bila tidak memakai. */
         public final int natureCost;
+        /** Kategori Akademi (lihat CAT_*). */
+        public final int category;
         Skill(int id, String name, int element, int type, int power, int cp, int cd,
               int unlock, int statusKind, String desc) {
             this(id, name, element, type, power, cp, cd, unlock, statusKind, desc, false);
@@ -52,6 +57,9 @@ public final class GameData {
             this.event = event;
             this.tokenPrice = tokenPrice;
             this.natureCost = natureCost;
+            this.category = event ? CAT_EVENT
+                    : id >= 46 && id <= 51 ? CAT_TAIJUTSU
+                    : id >= 52 && id <= 57 ? CAT_GENJUTSU : CAT_ELEMEN;
         }
     }
 
@@ -141,6 +149,32 @@ public final class GameData {
         SKILLS.add(new Skill(45, "Bayangan Cermin Pembalas", -1, SKILL_STATUS, 180, 60, 6, 1, 0,
                 "Jurus event fokus serangan balik/hindar: postur cermin menghindar dan membalas otomatis.",
                 false, true, 9500, 35));
+        // ---- v2.6.0 Taijutsu orisinal (46..51): fisik jarak dekat ----
+        SKILLS.add(new Skill(46, "Pukulan Gerbang Desa", -1, SKILL_DAMAGE, 58, 18, 2, 6, 0,
+                "Taijutsu: pukulan lurus sekuat gerbang desa, peluang kritikal naik."));
+        SKILLS.add(new Skill(47, "Tendangan Putar Bambu", -1, SKILL_DAMAGE, 76, 26, 3, 12, 0,
+                "Taijutsu: tiga tendangan berputar seperti ruas bambu diterpa angin."));
+        SKILLS.add(new Skill(48, "Kuda-Kuda Batu Desa", -1, SKILL_SHIELD, 70, 24, 4, 10, 0,
+                "Taijutsu: kuda-kuda kokoh memberi perisai dan mengurangi damage masuk."));
+        SKILLS.add(new Skill(49, "Napas Pendekar Pagi", -1, SKILL_HEAL, 70, 28, 4, 14, 0,
+                "Taijutsu: atur napas pagi, memulihkan HP dan sebagian chakra."));
+        SKILLS.add(new Skill(50, "Siku Petir Senyap", -1, SKILL_DAMAGE, 105, 36, 4, 20, 0,
+                "Taijutsu: sikuan senyap secepat kilat dengan kritikal besar."));
+        SKILLS.add(new Skill(51, "Hantaman Akar Gunung", -1, SKILL_DAMAGE, 140, 48, 5, 30, 0,
+                "Taijutsu: hantaman berat yang meretakkan pertahanan lawan beberapa giliran."));
+        // ---- v2.6.0 Genjutsu orisinal (52..57): ilusi pengendali ----
+        SKILLS.add(new Skill(52, "Kabut Mimpi Desa", -1, SKILL_STATUS, 45, 24, 4, 8, 0,
+                "Genjutsu: kabut mimpi membuat serangan lawan sering meleset."));
+        SKILLS.add(new Skill(53, "Lonceng Sunyi Kuil", -1, SKILL_STATUS, 60, 30, 5, 14, 3,
+                "Genjutsu: bunyi lonceng sunyi dapat melumpuhkan lawan segiliran."));
+        SKILLS.add(new Skill(54, "Taman Bunga Tidur", -1, SKILL_STATUS, 70, 34, 5, 20, 2,
+                "Genjutsu: aroma bunga tidur meracuni dan menidurkan lawan."));
+        SKILLS.add(new Skill(55, "Cermin Kabut Pagi", -1, SKILL_SHIELD, 85, 36, 5, 26, 0,
+                "Genjutsu: cermin kabut memberi perisai dan memantulkan sebagian serangan."));
+        SKILLS.add(new Skill(56, "Bisikan Sumur Tua", -1, SKILL_STATUS, 85, 40, 6, 34, 0,
+                "Genjutsu: bisikan sumur tua menguras chakra lawan."));
+        SKILLS.add(new Skill(57, "Gerbang Mimpi Terbalik", -1, SKILL_STATUS, 120, 52, 6, 45, 0,
+                "Genjutsu: mimpi terbalik membuat lawan bingung dan bisa menyerang dirinya."));
     }
 
     public static Skill skill(int id) {

@@ -60,7 +60,7 @@ public final class Art {
         GameData.Skill s = GameData.skill(skillId);
         if (s == null) return 5;
         if (s.element >= 0) return s.element;
-        return 5 + Math.max(0, Math.min(25, s.id - 20)); // 20..45 -> kind 5..30
+        return 5 + Math.max(0, Math.min(37, s.id - 20)); // 20..57 -> kind 5..42
     }
 
     /** Tingkat visual jurus 0..3 (jumlah titik emas di ikon). */

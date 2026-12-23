@@ -64,6 +64,22 @@ public final class Profile {
      */
     public static final int LOADOUT_SLOTS = 6;
     public final int[] loadout = new int[LOADOUT_SLOTS];
+    /**
+     * Poin Elemen v2.6.0: dialokasikan ke Angin/Api/Petir/Air/Tanah
+     * (urutan tampilan profil; indeks simpan mengikuti GameData.ELEMENTS
+     * 0 Api,1 Air,2 Petir,3 Tanah,4 Angin). Total poin = 2 per level di
+     * atas 1 + bonus Latihan Poin; save lama otomatis punya poin sesuai
+     * levelnya karena total dihitung dari level, bukan disimpan.
+     */
+    public final int[] elemPoints = new int[5];
+    public int elemBonusPoints = 0;
+    public static final int ELEM_POINT_CAP = 50;
+    public static final int ELEM_RESET_COST = 300;
+    /** Tim Ninja v2.6.0: 2 slot rekan AI desa, -1 kosong. */
+    public final int[] teamIds = {-1, -1};
+    public int teamOwned = 0; // bitmask rekan yang sudah direkrut
+    /** Tanggal klaim Misi Harian terakhir (yyyyMMdd), 0 = belum. */
+    public int lastDailyClaim = 0;
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
@@ -117,7 +133,11 @@ public final class Profile {
         int passive = skills.containsKey(27) ? 6 + skills.get(27) * 2 : 0;
         return 4 + level + gearSum(1) + passive + forgeArmor * 2;
     }
-    public int dodgeChance() { return 5 + (skills.containsKey(26) ? 4 + skills.get(26) * 2 : 0); }
+    public int dodgeChance() {
+        // Kelincahan nyata: tiap 25 poin kelincahan = +1% hindar (maks +8).
+        return 5 + (skills.containsKey(26) ? 4 + skills.get(26) * 2 : 0)
+                + Math.min(8, agility() / 25);
+    }
 
     // Statistik turunan untuk panel profil (v2.0.0). Kelincahan, kritikal,
     // dan pemurnian adalah angka tampilan yang diturunkan dari level,
@@ -450,5 +470,93 @@ public final class Profile {
         int[] out = new int[list.size()];
         for (int i = 0; i < out.length; i++) out[i] = list.get(i);
         return out;
+    }
+
+    // ---------- Poin Elemen (v2.6.0) ----------
+    public int elemPointsTotal() {
+        return Math.max(0, (level - 1) * 2) + Math.max(0, elemBonusPoints);
+    }
+    public int elemPointsSpent() {
+        int n = 0;
+        for (int v : elemPoints) n += Math.max(0, v);
+        return n;
+    }
+    public int elemPointsLeft() {
+        return Math.max(0, elemPointsTotal() - elemPointsSpent());
+    }
+    public boolean addElemPoint(int element) {
+        if (element < 0 || element > 4) return false;
+        if (elemPoints[element] >= ELEM_POINT_CAP || elemPointsLeft() <= 0) return false;
+        elemPoints[element]++;
+        return true;
+    }
+    public boolean removeElemPoint(int element) {
+        if (element < 0 || element > 4 || elemPoints[element] <= 0) return false;
+        elemPoints[element]--;
+        return true;
+    }
+    /** Reset semua alokasi; biaya emas kecil, gratis bila belum ada alokasi. */
+    public boolean resetElemPoints() {
+        if (elemPointsSpent() <= 0) return true;
+        if (gold < ELEM_RESET_COST) return false;
+        gold -= ELEM_RESET_COST;
+        for (int i = 0; i < 5; i++) elemPoints[i] = 0;
+        return true;
+    }
+    /** Bonus damage jurus elemen ini dari poin (persen, maks +100%). */
+    public int elemDamageBonusPercent(int element) {
+        if (element < 0 || element > 4) return 0;
+        return Math.min(100, Math.max(0, elemPoints[element]) * 2);
+    }
+    /** Ketahanan terhadap elemen ini dari poin (persen, maks 50%). */
+    public int elemResistPercent(int element) {
+        if (element < 0 || element > 4) return 0;
+        return Math.min(50, Math.max(0, elemPoints[element]));
+    }
+    /** Rapikan alokasi save rusak: batas per elemen dan total poin. */
+    public void sanitizeElemPoints() {
+        for (int i = 0; i < 5; i++)
+            elemPoints[i] = Math.max(0, Math.min(ELEM_POINT_CAP, elemPoints[i]));
+        int over = elemPointsSpent() - elemPointsTotal();
+        for (int i = 4; i >= 0 && over > 0; i--) {
+            int cut = Math.min(elemPoints[i], over);
+            elemPoints[i] -= cut;
+            over -= cut;
+        }
+    }
+
+    // ---------- Tim Ninja (v2.6.0) ----------
+    public boolean companionOwned(int id) {
+        return id >= 0 && id < Team.COMPANIONS.length && (teamOwned & (1 << id)) != 0;
+    }
+    public boolean recruitCompanion(int id) {
+        if (id < 0 || id >= Team.COMPANIONS.length || companionOwned(id)) return false;
+        int price = Team.COMPANIONS[id].price;
+        if (gold < price) return false;
+        gold -= price;
+        teamOwned |= (1 << id);
+        return true;
+    }
+    /** Pasang rekan ke slot tim; rekan yang sama tidak dobel (pindah slot). */
+    public boolean setTeamCompanion(int slot, int id) {
+        if (slot < 0 || slot > 1 || !companionOwned(id)) return false;
+        if (teamIds[1 - slot] == id) teamIds[1 - slot] = -1;
+        teamIds[slot] = id;
+        return true;
+    }
+    public boolean clearTeamSlot(int slot) {
+        if (slot < 0 || slot > 1) return false;
+        teamIds[slot] = -1;
+        return true;
+    }
+    public int teamCount() {
+        int n = 0;
+        for (int id : teamIds) if (companionOwned(id)) n++;
+        return n;
+    }
+    public void sanitizeTeam() {
+        for (int i = 0; i < 2; i++)
+            if (!companionOwned(teamIds[i])) teamIds[i] = -1;
+        if (teamIds[0] >= 0 && teamIds[0] == teamIds[1]) teamIds[1] = -1;
     }
 }

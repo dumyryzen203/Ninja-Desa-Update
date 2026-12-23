@@ -125,6 +125,31 @@ dumyryzen203/Ninja-Desa-Update dengan patch delta hemat kuota
 Semua karakter, jurus, cerita, gambar, dan musik dibuat sendiri di dalam
 proyek ini (grafik digambar prosedural dengan Canvas, audio disintesis).
 
+## v2.6.0 — Akademi baru, Poin Elemen, Tim Ninja, pertarungan tim
+
+Tata letak dan konsep fitur generik dari referensi pengguna, semua
+nama/gambar/jurus orisinal: Akademi dengan panel kiri karakter +
+Jurus Dipelajari + Pasang/Upgrade/Reset, tab Jurus Elemen (tab
+Angin/Api/Petir/Air/Tanah), Taijutsu, Genjutsu, Jurus Event, dan
+Akademi Lanjutan (detail sekarang -> berikutnya); 6 jurus Taijutsu
+dan 6 Genjutsu orisinal baru (total 58 jurus, ikon+animasi sendiri,
+masuk loadout 6 slot). Profil dengan Poin Elemen (2 poin/level +
+bonus Latihan Poin, alokasi Angin/Api/Petir/Air/Tanah +/-, Reset
+300 emas; damage jurus elemen +2%/poin, ketahanan +1%/poin;
+Kelincahan/Kritikal/Hindar nyata dipakai bertarung). Tim Ninja
+Saya: 2 slot rekan dari 8 rekan desa orisinal (rekrut emas,
+ganti/lepas, tersimpan) yang ikut bertarung di misi; menu misi
+gulungan Event Khusus/Misi Harian (berganti tanggal, hadiah sekali
+klaim)/Latihan Poin/Tingkat S/A/B/C/papan misi lama; musuh misi tim
+bisa lebih dari satu. Pertarungan: bar aksi bawah berikon
+Serang/Hindar/Isi Chakra/Lari + slot loadout, buff di atas
+petarung, penanda giliran, nama+level+bar HP semua petarung, dan
+tombol Otomatis (auto battle, bisa dimatikan; tidak di PvP).
+Optimasi v2.5.2 dipertahankan (Low 960x540, karakter 1 bitmap
+termasuk rekan, lapisan statis, nol redraw diam, Info Performa).
+Save lama kompatibel: poin elemen dihitung dari level, tim kosong,
+jurus baru belum dipelajari. PvP WiFi tetap 1v1; Bluetooth belum.
+
 ## v2.5.2 — optimasi mendalam semua layar + Info Performa
 
 Pengguna melaporkan Low v2.5.1 masih berat patah-patah di SEMUA
@@ -234,7 +259,7 @@ baik-baik agar pembaruan berikutnya bisa dipasang menimpa tanpa menghapus save.
 ```sh
 javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java src/id/animasiid/ninjadesa/Event.java src/id/animasiid/ninjadesa/Art.java src/id/animasiid/ninjadesa/CatalogArt.java \
   src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Exam.java src/id/animasiid/ninjadesa/Clan.java \
-  src/id/animasiid/ninjadesa/Battle.java \
+  src/id/animasiid/ninjadesa/Battle.java src/id/animasiid/ninjadesa/Team.java \
   src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/DevCheat.java \
   src/id/animasiid/ninjadesa/Lan.java \
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
@@ -248,7 +273,8 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 
 ## Struktur
 
-- `GameData.java` — elemen, 46 jurus, 129 item, 40 misi, hewan.
+- `GameData.java` — elemen, 58 jurus, 129 item, 40 misi, hewan.
+- `Team.java` — 8 rekan desa, misi tingkat C/B/A/S, Misi Harian, Latihan Poin.
 - `Event.java` — Festival Segel Langit: jadwal 10 hari buka/4 hari tutup, harga & upgrade token, efek per level jurus event.
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.

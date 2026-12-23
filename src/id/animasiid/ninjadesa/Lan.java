@@ -107,7 +107,7 @@ public final class Lan {
             int petLevel = range(parse(p[2]), 1, Profile.MAX_LEVEL);
             Map<Integer, Integer> skills = new HashMap<>();
             Map<Integer, Integer> items = new HashMap<>();
-            decodeMap(p[3].replace('/', ','), skills, 0, 45, 1, 5);
+            decodeMap(p[3].replace("/", ","), skills, 0, 57, 1, 10);
             decodeMap(p[4].replace('/', ','), items, 0, 199, 0, 999);
             if (skills.isEmpty()) return false;
             String[] gear = p[5].split("/", -1);
@@ -155,7 +155,7 @@ public final class Lan {
         if (parts.length != Profile.LOADOUT_SLOTS) return false;
         int[] values = new int[Profile.LOADOUT_SLOTS];
         try {
-            for (int i = 0; i < parts.length; i++) values[i] = range(parse(parts[i]), -1, 45);
+            for (int i = 0; i < parts.length; i++) values[i] = range(parse(parts[i]), -1, 57);
         } catch (Exception e) {
             return false;
         }
@@ -191,7 +191,7 @@ public final class Lan {
         f.dodge = range(parse(p[13]), 0, 60);
         f.petId = range(parse(p[14]), -1, 5);
         f.petLevel = range(parse(p[15]), 1, Profile.MAX_LEVEL);
-        decodeMap(p[16], f.skillLevels, 0, 45, 1, 10);
+        decodeMap(p[16], f.skillLevels, 0, 57, 1, 10);
         decodeMap(p[17], f.items, 0, 199, 0, 999);
         if (f.skillLevels.isEmpty()) throw new IllegalArgumentException("Tidak ada jurus");
         return f;
@@ -336,7 +336,7 @@ public final class Lan {
             st.poison[i] = range(parse(p[4]), 0, 20);
             st.stun[i] = range(parse(p[5]), 0, 20);
             st.dodging[i] = parse(p[6]) != 0;
-            decodeMap(p[7].replace('/', ','), st.cooldowns.get(i), 0, 45, 0, 20);
+            decodeMap(p[7].replace("/", ","), st.cooldowns.get(i), 0, 57, 0, 20);
             decodeMap(p[8].replace('/', ','), st.items.get(i), 0, 199, 0, 999);
             st.nature[i] = range(parse(p[9]), 0, 100);
         }

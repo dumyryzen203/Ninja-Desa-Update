@@ -1452,9 +1452,57 @@
    "bytes": 50678,
    "sha256": "be81cba81f8a7e3d494b9a8c82ec9e4a4ccdb7c076379c36c9baf630e201eda8"
   },
+  "assets/art/icon_skill_46.webp": {
+   "bytes": 44742,
+   "sha256": "0899c5583423d2251a138ba9e838c7ba56cd251574e81e388389e018aa0d1c46"
+  },
+  "assets/art/icon_skill_47.webp": {
+   "bytes": 46290,
+   "sha256": "acf5fa29de877d13e2ea441ea8c728e9896520e515d3b0c3d6953409bcf116f8"
+  },
+  "assets/art/icon_skill_48.webp": {
+   "bytes": 44518,
+   "sha256": "45cf5304112cadad004205c5394929a6c7a78e9c1d99856ee8e93eb33db9df72"
+  },
+  "assets/art/icon_skill_49.webp": {
+   "bytes": 43714,
+   "sha256": "45b929432c9424690520f15ea399d12a715dbba6b3c53c065571098e3738f9fe"
+  },
   "assets/art/icon_skill_5.webp": {
    "bytes": 49888,
    "sha256": "cdd27037cad99fcbefbb2911d4d9279ceecb73a5f48840eebd6cd2411442bc32"
+  },
+  "assets/art/icon_skill_50.webp": {
+   "bytes": 47092,
+   "sha256": "e2fb571de1f8eec8be367407b4f02e73460480bb3e5fb84a64f3f7ff57a10487"
+  },
+  "assets/art/icon_skill_51.webp": {
+   "bytes": 43848,
+   "sha256": "c3e346d8ba2f4a0074e958b7184bb8cf63639bc6570b56930fc7cb449cf022bf"
+  },
+  "assets/art/icon_skill_52.webp": {
+   "bytes": 42992,
+   "sha256": "69e864941aed94c013968c38addcf704d07ef09ce59eeabadabbead8b97addf7"
+  },
+  "assets/art/icon_skill_53.webp": {
+   "bytes": 43212,
+   "sha256": "c0f4553d9e929b4560758efb5c6ea8229d8217299aa714b86a945d1b5c05ad12"
+  },
+  "assets/art/icon_skill_54.webp": {
+   "bytes": 48584,
+   "sha256": "7b3d7cfd1ebeda0bfa28fca4f4767c257298ff33fbde72aeb9ea81d8ee452513"
+  },
+  "assets/art/icon_skill_55.webp": {
+   "bytes": 51024,
+   "sha256": "9347c7a0871a19b403f44937c910ea02e971dd6274188e37e8d34202d0b400f1"
+  },
+  "assets/art/icon_skill_56.webp": {
+   "bytes": 50662,
+   "sha256": "e8402884e770ccf8155b2f0adc0f53f80a1124fb136226725c81d21dddfb0984"
+  },
+  "assets/art/icon_skill_57.webp": {
+   "bytes": 44282,
+   "sha256": "4f0288c9d9ee21a4436af1212e668abaef95b65f470e55860b61b82bf004df6c"
   },
   "assets/art/icon_skill_6.webp": {
    "bytes": 48758,
@@ -1641,8 +1689,8 @@
    "sha256": "eb16a2fcdd2d67908accc5c93e08ac6452dbf0cde0b044e496688e38dd8cbe0e"
   }
  },
- "count": 410,
+ "count": 422,
  "generator": "tools/generate_assets.py",
- "totalBytes": 22014800,
- "version": "2.5.0"
+ "totalBytes": 22565760,
+ "version": "2.6.0"
 }
