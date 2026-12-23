@@ -1,18 +1,17 @@
 {
-  "versionCode": 15,
-  "versionName": "2.6.0",
-  "notes": "Akademi baru (Elemen/Taijutsu/Genjutsu/Event/Lanjutan), 12 jurus baru, Poin Elemen, Tim Ninja + menu misi tingkat/harian/latihan, pertarungan tim + Otomatis. Save lama aman.",
-  "apkSha256": "b09069ab3dbcee0a33ce6889d8a0871eedd722a548d58b02453a7d0444d3b6df",
-  "apkSize": 23150889,
+  "versionCode": 16,
+  "versionName": "2.7.0",
+  "notes": "Perbaikan crash Pengaturan (Info Performa) + Profil Perak/Emas Desa: 6 slot, ramuan 80, bonus harian, Misi Emas Harian, diskon 20%, 3 elemen jurus. Save lama aman.",
+  "apkSha256": "43f3819692aa5352da879e466bd6afa812902328058e6752c9effa09fb85f9ee",
+  "apkSize": 23167273,
   "patches": [
     {
-      "fromVersionCode": 14,
+      "fromVersionCode": 15,
       "files": [
-        "patch-14-ke-15.gz.b64.000",
-        "patch-14-ke-15.gz.b64.001"
+        "patch-15-ke-16.gz.b64"
       ],
-      "sha256": "e7ad0119f77d9d87e46419da15d7057026004f5728a161bdfbd83729fc733368",
-      "downloadBytes": 980276
+      "sha256": "4ccb289789304949b3a55b591353c42b74bf7d24154ba6c6c4567f4c0f66b496",
+      "downloadBytes": 220960
     }
   ],
   "full": {
@@ -61,7 +60,7 @@
       "NinjaDesa.apk.gz.b64.041",
       "NinjaDesa.apk.gz.b64.042"
     ],
-    "sha256": "0fff82cbcfa40724a76457b02e3a1a4ce37fe37435300251a397b6315db73e8b",
-    "downloadBytes": 30008724
+    "sha256": "299ab097be91f44e11cbc83a7ac888255cee4ffa5f12cf7a50badb0f5b49130c",
+    "downloadBytes": 30018216
   }
 }
