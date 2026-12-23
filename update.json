@@ -1,17 +1,17 @@
 {
-  "versionCode": 13,
-  "versionName": "2.5.1",
-  "notes": "Optimasi performa: Low jauh lebih ringan (layar diam tidak digambar ulang, gambar seukuran tampil, lapisan statis), Medium/High tetap. Pilihan grafik tetap.",
-  "apkSha256": "efb0d7edd9bc3d15802551a40ff34067e379a6b4ba750e2c5da53627d08422f2",
-  "apkSize": 22543781,
+  "versionCode": 14,
+  "versionName": "2.5.2",
+  "notes": "Optimasi mendalam semua layar: Low render internal 960x540, karakter satu gambar terakit, animasi maks 15 fps, Info Performa di Pengaturan. Pilihan grafik dan save tetap.",
+  "apkSha256": "be5cab8f6749eff0c35bcc94e049099b820a6af7384e7da0b0202f254bf3e7a9",
+  "apkSize": 22556069,
   "patches": [
     {
-      "fromVersionCode": 12,
+      "fromVersionCode": 13,
       "files": [
-        "patch-12-ke-13.gz.b64"
+        "patch-13-ke-14.gz.b64"
       ],
-      "sha256": "62903bc22b18bb3a9253daa0ba260c7f420f379c1bbcc248efc3d289253a8b8b",
-      "downloadBytes": 205672
+      "sha256": "53f82cebd53bd9a92ce386d491da81a727bdb3a5bb110f040b558d458b2780e6",
+      "downloadBytes": 204376
     }
   ],
   "full": {
@@ -59,7 +59,7 @@
       "NinjaDesa.apk.gz.b64.040",
       "NinjaDesa.apk.gz.b64.041"
     ],
-    "sha256": "31ee9e1681686c4d50b9414cae3b1d9adaea8e9685a926b6f59e10c0dd74677d",
-    "downloadBytes": 29237672
+    "sha256": "0ca93c83985a6c863afc510ea22bbb7c0be27b3649ed460a2b08f32500b1346e",
+    "downloadBytes": 29244016
   }
 }
