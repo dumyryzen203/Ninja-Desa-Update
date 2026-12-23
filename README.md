@@ -258,7 +258,7 @@ baik-baik agar pembaruan berikutnya bisa dipasang menimpa tanpa menghapus save.
 
 ```sh
 javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java src/id/animasiid/ninjadesa/Event.java src/id/animasiid/ninjadesa/Art.java src/id/animasiid/ninjadesa/CatalogArt.java \
-  src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Exam.java src/id/animasiid/ninjadesa/Clan.java \
+  src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Premium.java src/id/animasiid/ninjadesa/Exam.java src/id/animasiid/ninjadesa/Clan.java \
   src/id/animasiid/ninjadesa/Battle.java src/id/animasiid/ninjadesa/Team.java \
   src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/DevCheat.java \
   src/id/animasiid/ninjadesa/Lan.java \
@@ -274,6 +274,7 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 ## Struktur
 
 - `GameData.java` — elemen, 58 jurus, 129 item, 40 misi, hewan.
+- `Premium.java` — Profil Perak (gratis) vs Profil Emas Desa (5.000 token sekali, permanen): 6 slot, ramuan 80, reset/ganti nama/gaya gratis, bonus harian + Misi Emas Harian, diskon 20%, 3 elemen jurus.
 - `Team.java` — 8 rekan desa, misi tingkat C/B/A/S, Misi Harian, Latihan Poin.
 - `Event.java` — Festival Segel Langit: jadwal 10 hari buka/4 hari tutup, harga & upgrade token, efek per level jurus event.
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.

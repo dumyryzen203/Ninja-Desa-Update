@@ -137,6 +137,28 @@ public final class Perf {
         }
     }
 
+    /**
+     * Baris Info Performa untuk panel Pengaturan: {judul, subjudul}.
+     * v2.7.0 perbaikan crash: panel lama membaca perf[3] padahal
+     * perfInfoLines hanya mengembalikan 3 baris, sehingga membuka
+     * Pengaturan selalu ArrayIndexOutOfBounds di onDraw. Helper ini
+     * aman untuk array null/kurang dari 3 baris.
+     */
+    public static String[][] perfRows(String[] lines) {
+        String a = lines != null && lines.length > 0 && lines[0] != null
+                ? lines[0] : "Grafik belum terukur";
+        String b = lines != null && lines.length > 1 && lines[1] != null
+                ? lines[1] : "Gambar belum terukur";
+        String c = lines != null && lines.length > 2 && lines[2] != null
+                ? lines[2] : "Cache belum terukur";
+        return new String[][]{
+            {"Info Performa (screenshot untuk laporan)", a},
+            {b, c},
+            {"Screenshot 3 baris ini bila masih berat.",
+                    "Kirim screenshot Pengaturan untuk laporan."},
+        };
+    }
+
     /** Format satu angka desimal gaya Indonesia (koma). */
     public static String oneDecimal(double v) {
         long t = Math.round(v * 10);

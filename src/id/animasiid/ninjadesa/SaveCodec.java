@@ -57,6 +57,11 @@ public final class SaveCodec {
         put(b, "team", p.teamIds[0] + "," + p.teamIds[1]);
         put(b, "teamOwned", p.teamOwned);
         put(b, "dailyClaim", p.lastDailyClaim);
+        // v2.7.0 Profil Emas + elemen tambahan (opsional save lama).
+        put(b, "premiumGold", p.premiumGold ? 1 : 0);
+        put(b, "extraElements", p.extraElements[0] + "," + p.extraElements[1]);
+        put(b, "goldDailyClaim", p.lastGoldDailyClaim);
+        put(b, "goldMissionClaim", p.lastGoldMissionClaim);
         String body = b.toString();
         return body + "checksum=" + checksum(body) + "\n";
     }
@@ -219,6 +224,16 @@ public final class SaveCodec {
         p.teamOwned = optRange(kv, "teamOwned", 0, (1 << Team.COMPANIONS.length) - 1);
         p.sanitizeTeam();
         p.lastDailyClaim = optRange(kv, "dailyClaim", 0, 99999999);
+        p.premiumGold = kv.containsKey("premiumGold")
+                && range(num(kv, "premiumGold"), 0, 1) == 1;
+        if (kv.containsKey("extraElements")) {
+            String[] parts = kv.get("extraElements").split(",", -1);
+            for (int i = 0; i < 2 && i < parts.length; i++)
+                p.extraElements[i] = range(parse(parts[i]), -1, 4);
+        }
+        p.sanitizeExtraElements();
+        p.lastGoldDailyClaim = optRange(kv, "goldDailyClaim", 0, 99999999);
+        p.lastGoldMissionClaim = optRange(kv, "goldMissionClaim", 0, 99999999);
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;
         return p;
@@ -271,12 +286,12 @@ public final class SaveCodec {
     public static Profile[] decodeBackup(String text, String[] settingsOut) {
         if (text == null || text.length() > 1_000_000 || !text.startsWith("NINJADESA-BACKUP-1"))
             throw new IllegalArgumentException("Berkas cadangan tidak dikenal");
-        Profile[] out = new Profile[3];
+        Profile[] out = new Profile[Premium.GOLD_SLOTS];
         for (String line : text.split("\n")) {
             if (line.startsWith("settings=") && settingsOut != null && settingsOut.length > 0)
                 settingsOut[0] = line.substring(9);
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < Premium.GOLD_SLOTS; i++) {
             String start = "SLOT " + i + "\n";
             int a = text.indexOf(start);
             if (a < 0) continue;

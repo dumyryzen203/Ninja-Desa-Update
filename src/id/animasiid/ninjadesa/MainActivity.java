@@ -49,6 +49,10 @@ public class MainActivity extends Activity {
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try {
                 FileOutputStream o = new FileOutputStream(new File(getFilesDir(), "crash.txt"));
+                String layar = view == null ? "awal" : view.screenName();
+                o.write(("layar=" + layar + " | " + e.getClass().getSimpleName()
+                        + ": " + String.valueOf(e.getMessage()) + "\n")
+                        .getBytes(StandardCharsets.UTF_8));
                 o.write((e.toString() + "\n").getBytes(StandardCharsets.UTF_8));
                 for (StackTraceElement el : e.getStackTrace())
                     o.write((el.toString() + "\n").getBytes(StandardCharsets.UTF_8));
@@ -187,8 +191,12 @@ public class MainActivity extends Activity {
         };
 
         int screen = S_SLOTS;
-        final Profile[] slots = new Profile[3];
-        final boolean[] slotCorrupt = new boolean[3];
+        final Profile[] slots = new Profile[Premium.GOLD_SLOTS];
+        final boolean[] slotCorrupt = new boolean[Premium.GOLD_SLOTS];
+        /** Profil Emas Desa tingkat akun lokal (v2.7.0). */
+        boolean premiumGold = false;
+        /** Ringkasan crash terakhir untuk ditampilkan di Pengaturan. */
+        String lastCrashSummary = "";
         int selSlot = 0;
         Profile profile;
         String toastMsg = "";
@@ -296,6 +304,8 @@ public class MainActivity extends Activity {
             vibrateOn = sp.getBoolean("vibrate", true);
             graphicsQuality = GraphicsQuality.sanitize(
                     sp.getInt("graphics", GraphicsQuality.DEFAULT));
+            premiumGold = sp.getBoolean("premiumGold", false);
+            lastCrashSummary = sp.getString("lastCrash", "");
             Assets.setQuality(graphicsQuality);
             // v2.5.2: TIDAK memakai LAYER_TYPE_HARDWARE. Hardware
             // acceleration tetap aktif (manifest), tetapi layer
@@ -357,8 +367,33 @@ public class MainActivity extends Activity {
         // ---------- Simpan/muat ----------
         File slotFile(int i) { return new File(act.getFilesDir(), "save" + i + ".dat"); }
 
+        String screenName() {
+            switch (screen) {
+                case S_SLOTS: return "slot karakter";
+                case S_CREATE: return "buat karakter";
+                case S_VILLAGE: return "desa";
+                case S_PANEL: return "panel " + panel;
+                case S_BATTLE: return "pertarungan";
+                case S_PVP: return "PvP WiFi";
+                default: return "layar " + screen;
+            }
+        }
+
+        /** Samakan bendera Emas ke akun + semua slot, simpan permanen. */
+        void setPremiumGold(boolean gold, boolean saveAll) {
+            premiumGold = gold;
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] != null) {
+                    slots[i].premiumGold = gold;
+                    if (saveAll) saveSlot(i);
+                }
+            }
+            if (profile != null) profile.premiumGold = gold;
+            persistSettings();
+        }
+
         void loadAll() {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < slots.length; i++) {
                 slots[i] = null; slotCorrupt[i] = false;
                 File f = slotFile(i);
                 if (!f.exists()) continue;
@@ -374,10 +409,25 @@ public class MainActivity extends Activity {
                     }
                 }
             }
+            // Profil Emas permanen per data lokal: prefs ATAU save
+            // mana pun yang menandainya (mis. sesudah impor cadangan).
+            boolean gold = premiumGold;
+            for (Profile p : slots) if (p != null && p.premiumGold) gold = true;
+            setPremiumGold(gold, false);
             if (Updater.autoCheckDue(act)) checkUpdate(true);
-            if (new File(act.getFilesDir(), "crash.txt").exists()) {
+            File crashFile = new File(act.getFilesDir(), "crash.txt");
+            if (crashFile.exists()) {
+                try {
+                    String text = readFile(crashFile);
+                    String first = text.split("\n")[0].trim();
+                    if (!first.isEmpty()) {
+                        lastCrashSummary = first.length() > 180
+                                ? first.substring(0, 180) : first;
+                        persistSettings();
+                    }
+                } catch (Exception ignored) {}
                 toast("Game sempat tertutup karena kesalahan. Progres terakhir tetap tersimpan.");
-                new File(act.getFilesDir(), "crash.txt").delete();
+                crashFile.delete();
             }
             invalidate();
         }
@@ -423,13 +473,14 @@ public class MainActivity extends Activity {
         String makeBackup() {
             return SaveCodec.encodeBackup(slots,
                     "music=" + Sound.musicOn + ",sfx=" + Sound.sfxOn + ",vibrate=" + vibrateOn
-                    + ",graphics=" + graphicsQuality);
+                    + ",graphics=" + graphicsQuality
+                    + ",premium=" + (premiumGold ? 1 : 0));
         }
 
         void applyBackup(String text) {
             String[] settings = new String[1];
             Profile[] restored = SaveCodec.decodeBackup(text, settings);
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < slots.length && i < restored.length; i++) {
                 slots[i] = restored[i];
                 if (slots[i] != null) saveSlot(i);
                 else slotFile(i).delete();
@@ -441,8 +492,12 @@ public class MainActivity extends Activity {
                 for (int q = 0; q <= 2; q++)
                     if (settings[0].contains("graphics=" + q)) graphicsQuality = q;
                 Assets.setQuality(graphicsQuality);
+                if (settings[0].contains("premium=1")) premiumGold = true;
                 persistSettings();
             }
+            boolean gold = premiumGold;
+            for (Profile p : slots) if (p != null && p.premiumGold) gold = true;
+            setPremiumGold(gold, true);
             profile = null;
             screen = S_SLOTS;
             invalidate();
@@ -467,7 +522,9 @@ public class MainActivity extends Activity {
                     .putBoolean("music", Sound.musicOn)
                     .putBoolean("sfx", Sound.sfxOn)
                     .putBoolean("vibrate", vibrateOn)
-                    .putInt("graphics", graphicsQuality).apply();
+                    .putInt("graphics", graphicsQuality)
+                    .putBoolean("premiumGold", premiumGold)
+                    .putString("lastCrash", lastCrashSummary).apply();
         }
 
         // ---------- Pembaruan dalam aplikasi ----------
@@ -717,9 +774,27 @@ public class MainActivity extends Activity {
         }
 
         void handleButton(String id) {
-            if (id.startsWith("slot:")) { selSlot = Integer.parseInt(id.substring(5)); return; }
-            if (id.equals("create")) { screen = S_CREATE; return; }
+            if (id.startsWith("slot:")) {
+                selSlot = Math.max(0, Math.min(slots.length - 1,
+                        Integer.parseInt(id.substring(5))));
+                return;
+            }
+            if (id.equals("premiumLocked")) {
+                toast("Slot 4-6 perlu Profil Emas Desa. Masuk karakter, buka Profil > Profil Emas.");
+                return;
+            }
+            if (id.equals("create")) {
+                if (!Premium.slotUnlocked(selSlot, premiumGold)) {
+                    toast("Slot ini terkunci: perlu Profil Emas Desa.");
+                    return;
+                }
+                screen = S_CREATE; return;
+            }
             if (id.equals("play")) {
+                if (!Premium.slotUnlocked(selSlot, premiumGold)) {
+                    toast("Karakter slot ini aman tersimpan, tetapi perlu Profil Emas Desa untuk dimainkan.");
+                    return;
+                }
                 if (slots[selSlot] == null) { screen = S_CREATE; return; }
                 profile = slots[selSlot];
                 profile.clampVitals();
@@ -737,6 +812,7 @@ public class MainActivity extends Activity {
             if (id.startsWith("headband:")) { newHeadband = (int) Long.parseLong(id.substring(9), 16); return; }
             if (id.equals("confirmCreate")) {
                 Profile p = Profile.newCharacter(newName, newGender, newHair, newOutfit, newHeadband, newElement);
+                p.premiumGold = premiumGold;
                 slots[selSlot] = p;
                 profile = p;
                 saveSlot(selSlot);
@@ -886,6 +962,93 @@ public class MainActivity extends Activity {
                 invalidate();
                 return;
             }
+            if (id.equals("premiumBuy")) {
+                if (premiumGold) toast("Profil Emas Desa sudah aktif permanen.");
+                else if (profile == null) toast("Masuk karakter dulu untuk membeli Profil Emas.");
+                else if (profile.token < Premium.PRICE_TOKEN)
+                    toast("Token kurang: Profil Emas Desa butuh "
+                            + DevCheat.fmt(Premium.PRICE_TOKEN) + " token (kamu "
+                            + DevCheat.fmt(profile.token) + ").");
+                else new AlertDialog.Builder(act)
+                        .setTitle("Beli Profil Emas Desa?")
+                        .setMessage("Sekali bayar " + DevCheat.fmt(Premium.PRICE_TOKEN)
+                                + " token, permanen untuk data permainan ini. "
+                                + "Tanpa iklan dan tanpa uang asli.")
+                        .setPositiveButton("Beli", (d, w) -> {
+                            if (Premium.buyGold(profile)) {
+                                setPremiumGold(true, true);
+                                saveCurrent(); Sound.sfx(4);
+                                toast("Profil Emas Desa aktif! 6 slot karakter terbuka.");
+                            } else toast("Token tidak cukup.");
+                            invalidate();
+                        })
+                        .setNegativeButton("Batal", null).show();
+                invalidate();
+                return;
+            }
+            if (id.equals("premiumDaily")) {
+                int today = Team.todayKey();
+                if (!premiumGold) toast("Bonus harian khusus Profil Emas Desa.");
+                else if (Premium.claimDailyToken(profile, today)) {
+                    saveCurrent(); Sound.sfx(6);
+                    toast("Bonus Emas harian diklaim: +" + Premium.DAILY_TOKEN + " token.");
+                } else toast("Bonus Emas hari ini sudah diklaim. Kembali besok.");
+                invalidate();
+                return;
+            }
+            if (id.equals("missionGoldDaily")) {
+                if (!premiumGold) {
+                    toast("Misi Emas Harian khusus Profil Emas Desa.");
+                    openPanel("premium");
+                } else startGoldDailyMission();
+                return;
+            }
+            if (id.equals("renameProfile")) {
+                int cost = Premium.renameCost(premiumGold);
+                askText("Ganti nama (" + (cost == 0 ? "gratis Emas" : cost + " emas") + ")",
+                        profile.name, name -> {
+                            if (profile.rename(name)) {
+                                saveCurrent();
+                                toast("Nama sekarang " + profile.name + ".");
+                            } else toast("Emas kurang untuk ganti nama (" + cost + ").");
+                        });
+                return;
+            }
+            if (id.equals("restyleProfile")) {
+                int[] hairs = {0xFF263238, 0xFF4E342E, 0xFFB71C1C, 0xFF6A1B9A, 0xFF1565C0, 0xFFF9A825};
+                int[] outfits = {0xFF1565C0, 0xFFC62828, 0xFF2E7D32, 0xFF6A1B9A, 0xFFEF6C00, 0xFF263238};
+                int[] bands = {0xFFC62828, 0xFF1565C0, 0xFF2E7D32, 0xFFFFD54F, 0xFF6A1B9A, 0xFF212121};
+                int idx = 0;
+                for (int i = 0; i < hairs.length; i++)
+                    if (hairs[i] == profile.hairColor) idx = i;
+                int next = (idx + 1) % hairs.length;
+                int cost = Premium.styleCost(premiumGold);
+                if (profile.restyle(hairs[next], outfits[next], bands[next])) {
+                    clearRenderCaches(); saveCurrent(); Sound.sfx(6);
+                    toast("Gaya diganti" + (cost == 0 ? " gratis (Emas)." : " (-" + cost + " emas)."));
+                } else toast("Emas kurang untuk ganti gaya (" + cost + ").");
+                invalidate();
+                return;
+            }
+            if (id.startsWith("extraElem:")) {
+                int el = Integer.parseInt(id.substring(10));
+                if (profile.chooseExtraElement(el)) {
+                    saveCurrent();
+                    toast("Elemen tambahan: " + GameData.ELEMENTS[el]
+                            + ". Jurusnya bisa dipelajari di Akademi.");
+                } else toast(premiumGold
+                        ? "Sudah 3 elemen (maksimum Emas)."
+                        : "Profil Perak maks 2 elemen. Emas boleh 3 elemen.");
+                invalidate();
+                return;
+            }
+            if (id.equals("crashClear")) {
+                lastCrashSummary = "";
+                persistSettings();
+                toast("Catatan crash terakhir dihapus.");
+                invalidate();
+                return;
+            }
             if (id.startsWith("elemPlus:") || id.startsWith("elemMinus:")) {
                 int el = Integer.parseInt(id.substring(id.indexOf(':') + 1));
                 boolean ok = id.startsWith("elemPlus:")
@@ -902,7 +1065,8 @@ public class MainActivity extends Activity {
                     toast("Belum ada poin elemen yang dialokasikan.");
                 } else if (profile.resetElemPoints()) {
                     saveCurrent();
-                    toast("Poin elemen direset (-" + Profile.ELEM_RESET_COST + " emas).");
+                    toast(premiumGold ? "Poin elemen direset gratis (Profil Emas)."
+                            : "Poin elemen direset (-" + Profile.ELEM_RESET_COST + " emas).");
                 } else {
                     toast("Emas kurang: Reset Poin butuh " + Profile.ELEM_RESET_COST + " emas.");
                 }
@@ -986,7 +1150,12 @@ public class MainActivity extends Activity {
                             ? "Jurus eksklusif: hanya dari hadiah ujian/misi Hard."
                             : profile.level < req ? "Butuh level karakter " + req + "." :
                             profile.skillLevel(panelArg) >= Profile.MAX_SKILL_LEVEL
-                                    ? "Sudah level maksimum Lv.10." : "Emas tidak cukup.");
+                                    ? "Sudah level maksimum Lv.10."
+                                    : s.element >= 0 && !profile.elementAllowed(s.element)
+                                            ? (premiumGold
+                                                    ? "Sudah 3 elemen (maksimum Emas)."
+                                                    : "Profil Perak maks 2 elemen; Profil Emas boleh 3.")
+                                            : "Emas tidak cukup.");
                 }
                 return;
             }
@@ -1016,7 +1185,10 @@ public class MainActivity extends Activity {
                 } else if (profile.buyItem(itemId)) {
                     saveCurrent(); Sound.sfx(6);
                     toast(GameData.item(itemId).name + " dibeli.");
-                } else toast("Emas/token tidak cukup.");
+                } else toast(buyIt != null && profile.consumableFull(itemId)
+                        ? "Tas penuh: maks " + Premium.consumableCap(premiumGold)
+                                + " per jenis ramuan (" + profile.profileTierName() + ")."
+                        : "Emas/token tidak cukup.");
                 return;
             }
             if (id.startsWith("equip:")) {
@@ -1139,6 +1311,8 @@ public class MainActivity extends Activity {
             if (id.startsWith("cheat:")) {
                 int cheatId = Integer.parseInt(id.substring(6));
                 String hasil = DevCheat.apply(profile, cheatId);
+                if (cheatId == DevCheat.PREMIUM_GOLD)
+                    setPremiumGold(profile.premiumGold, true);
                 saveCurrent(); Sound.sfx(6); buzz(30);
                 toast(hasil);
                 return;
@@ -1548,6 +1722,25 @@ public class MainActivity extends Activity {
             beginBattleUi();
         }
 
+        /** Misi harian tambahan khusus Profil Emas Desa (v2.7.0). */
+        void startGoldDailyMission() {
+            curMission = null;
+            curExam = -1;
+            battleMode = 8;
+            battleModeSub = Team.todayKey();
+            Battle.Fighter me = Battle.fromProfile(profile, false);
+            battle = new Battle(me,
+                    Team.dailyEnemy(battleModeSub + 1, profile.level),
+                    rng.nextLong(), true);
+            battle.f[1].name = "Penjaga Gerbang Emas";
+            battle.f[1].maxHp = (int) (battle.f[1].maxHp * 1.25);
+            battle.f[1].hp = battle.f[1].maxHp;
+            battle.foesExtra.add(Team.tierEnemy(2, 1, profile.level, rng));
+            addTeamAllies();
+            battle.lastLog = "Misi Emas Harian: kalahkan Penjaga Gerbang Emas!";
+            beginBattleUi();
+        }
+
         void startTrainingPoints() {
             curMission = null;
             curExam = -1;
@@ -1933,7 +2126,8 @@ public class MainActivity extends Activity {
                     Sound.sfx(5);
                 }
 
-            } else if (battleMode == 5 || battleMode == 6 || battleMode == 7) {
+            } else if (battleMode == 5 || battleMode == 6 || battleMode == 7
+                    || battleMode == 8) {
                 if (battle.winner == 0) {
                     int levelBefore = profile.level;
                     int gold, xp, token;
@@ -1956,6 +2150,21 @@ public class MainActivity extends Activity {
                             xp = 40 + profile.level * 8;
                             token = 0;
                             r.append("Misi Harian selesai lagi (hadiah harian "
+                                    + "sudah diklaim hari ini). ");
+                        }
+                    } else if (battleMode == 8) {
+                        if (premiumGold
+                                && !Premium.goldMissionClaimed(profile, battleModeSub)) {
+                            gold = Premium.goldMissionGold(profile.level);
+                            xp = Premium.goldMissionXp(profile.level);
+                            token = Premium.goldMissionToken();
+                            profile.lastGoldMissionClaim = battleModeSub;
+                            r.append("Misi Emas Harian selesai, hadiah Emas diklaim! ");
+                        } else {
+                            gold = 80 + profile.level * 5;
+                            xp = 50 + profile.level * 9;
+                            token = 2;
+                            r.append("Misi Emas Harian selesai lagi (hadiah khusus "
                                     + "sudah diklaim hari ini). ");
                         }
                     } else {
@@ -5359,9 +5568,9 @@ public class MainActivity extends Activity {
         }
 
         void drawSlots(Canvas c) {
-            drawStaticLayer(c, "slots", lc -> {
+            drawStaticLayer(c, "slots6", lc -> {
                 drawSkyFestival(lc, false);
-                parchment(lc, 380, 180, 820, 400);
+                parchment(lc, 380, 176, 820, 528);
             });
             textCenter(c, "NINJA DESA", 643, 95, 64, 0xAA000000, true);
             textCenter(c, "NINJA DESA", 640, 92, 64, 0xFFFFD54F, true);
@@ -5369,39 +5578,57 @@ public class MainActivity extends Activity {
             textCenter(c, "Jalan Elemen — Full Offline", 640, 132, 30, 0xFFFFF8E1, true);
             Profile shown = slots[selSlot];
             if (shown != null) {
-                drawProfileChibi(c, 190, 470, 1.55f, shown, 1, 0, System.currentTimeMillis());
-                if (shown.petId >= 0) drawPet(c, 310, 590, 1.0f, shown.petId, System.currentTimeMillis());
+                drawProfileChibi(c, 190, 452, 1.4f, shown, 1, 0, System.currentTimeMillis());
+                if (shown.petId >= 0) drawPet(c, 300, 566, 0.9f, shown.petId, System.currentTimeMillis());
             } else {
-                drawChibi(c, 190, 470, 1.55f, 0, 0xFF263238, 0xFF9E9E9E, 0xFF616161, 1, false,
+                drawChibi(c, 190, 452, 1.4f, 0, 0xFF263238, 0xFF9E9E9E, 0xFF616161, 1, false,
                         System.currentTimeMillis());
             }
-            text(c, "Pilih Karakter", 420, 232, 36, 0xFF4E2A12, true);
-            for (int i = 0; i < 3; i++) {
-                float y = 256 + i * 104;
+            drawPremiumBadge(c, 96, 606, premiumGold);
+            text(c, "Pilih Karakter", 420, 216, 34, 0xFF4E2A12, true);
+            textFit(c, premiumGold ? "6 slot Profil Emas Desa terbuka"
+                            : "3 slot Perak • slot 4-6 Profil Emas Desa",
+                    700, 214, 440, 20, premiumGold ? 0xFF8D6E00 : 0xFF607D8B, true);
+            for (int i = 0; i < slots.length; i++) {
+                float y = 228 + i * 68;
                 boolean sel = i == selSlot;
-                roundRect(c, 420, y, 740, 90, sel ? 0xFFFFE082 : 0xFFFFFBEB);
-                strokeRound(c, 420, y, 740, 90, sel ? 0xFFC62828 : 0xFFBCAAA4, sel ? 5 : 3);
-                addBtn(420, y, 740, 90, "slot:" + i);
+                boolean locked = !Premium.slotUnlocked(i, premiumGold);
+                roundRect(c, 420, y, 740, 60,
+                        locked ? 0xFFE8DCC4 : sel ? 0xFFFFE082 : 0xFFFFFBEB);
+                strokeRound(c, 420, y, 740, 60,
+                        sel ? 0xFFC62828 : locked ? 0xFF90A4AE : 0xFFBCAAA4,
+                        sel ? 5 : 3);
+                addBtn(420, y, 740, 60, locked && slots[i] == null
+                        ? "premiumLocked" : "slot:" + i);
                 if (slotCorrupt[i]) {
-                    text(c, "Slot " + (i + 1) + ": save rusak", 450, y + 40, 30, 0xFFB71C1C, true);
-                    text(c, "Hapus slot ini untuk membuat karakter baru.", 450, y + 72, 24, 0xFF5D4037, false);
+                    textFit(c, "Slot " + (i + 1) + ": save rusak", 450, y + 38,
+                            680, 27, 0xFFB71C1C, true);
                 } else if (slots[i] == null) {
-                    text(c, "Slot " + (i + 1) + ": Buat Karakter", 450, y + 56, 32, 0xFF5D4037, true);
+                    textFit(c, locked
+                                    ? "Slot " + (i + 1) + ": Terkunci — perlu Profil Emas Desa"
+                                    : "Slot " + (i + 1) + ": Buat Karakter",
+                            450, y + 39, 680, 27,
+                            locked ? 0xFF78909C : 0xFF5D4037, true);
                 } else {
                     Profile p = slots[i];
-                    drawElementIcon(c, 478, y + 45, 30, p.element);
-                    text(c, p.name + "  Lv." + p.level + " • " + p.rankName(), 526, y + 40, 32, 0xFF3E2723, true);
-                    text(c, (p.gender == 1 ? "Perempuan" : "Laki-laki") + " • Elemen " +
-                            GameData.ELEMENTS[p.element] + " • Misi selesai " + p.missionsCompletedCount() + "/40"
-                                    + (p.rankTier < 4 ? " • " + p.nextRankMessage() : ""),
-                            526, y + 72, 24, 0xFF6D4C41, false);
+                    drawElementIcon(c, 468, y + 30, 22, p.element);
+                    textFit(c, p.name + "  Lv." + p.level + " • " + p.rankName()
+                                    + (locked ? "  (terkunci Emas)" : ""),
+                            506, y + 27, 630, 27, 0xFF3E2723, true);
+                    textFit(c, (p.gender == 1 ? "Perempuan" : "Laki-laki")
+                                    + " • Elemen " + GameData.ELEMENTS[p.element]
+                                    + " • Misi selesai " + p.missionsCompletedCount() + "/40",
+                            506, y + 51, 630, 20, 0xFF6D4C41, false);
                 }
             }
-            button(c, 880, 606, 320, 76, shown != null ? "▶ MAIN" : "BUAT KARAKTER",
-                    shown != null ? "play" : "create", 0xFF2E7D32);
+            boolean selLocked = !Premium.slotUnlocked(selSlot, premiumGold);
+            button(c, 880, 640, 280, 52,
+                    selLocked ? "PERLU EMAS" : shown != null ? "▶ MAIN" : "BUAT KARAKTER",
+                    selLocked ? "premiumLocked" : shown != null ? "play" : "create",
+                    selLocked ? 0xFFEF6C00 : 0xFF2E7D32);
             if (shown != null || slotCorrupt[selSlot])
-                button(c, 560, 606, 280, 76, "Hapus Slot", "deleteSlot", 0xFF8E2424);
-            text(c, "Tanpa internet • Tanpa login • PvP lewat WiFi lokal", 60, 690, 24, 0xFFFFF8E1, true);
+                button(c, 560, 640, 280, 52, "Hapus Slot", "deleteSlot", 0xFF8E2424);
+            text(c, "Tanpa internet • Tanpa login • PvP WiFi lokal", 60, 692, 22, 0xFFFFF8E1, true);
         }
 
         void drawCreate(Canvas c) {
@@ -5864,7 +6091,10 @@ public class MainActivity extends Activity {
             drawChibi(c, 72, 92, 0.42f, profile.gender, profile.hairColor, profile.outfitColor,
                     profile.headbandColor, 1, false, 0, profile.element, 0);
             textFit(c, profile.name + "  Lv." + profile.level + " " + profile.rankName(),
-                    128, 48, 392, 30, 0xFFFFF8E1, true);
+                    128, 48, 195, 28, 0xFFFFF8E1, true);
+            // Lencana Perak/Emas di HUD desa (v2.7.0), ketuk untuk tabel.
+            drawPremiumBadge(c, 330, 22, premiumGold);
+            addBtn(330, 22, premiumGold ? 196 : 168, 40, "building:premium");
             drawBar(c, 128, 58, 380, 20, profile.hp, profile.maxHp(), 0xFFE53935, hud.hp(profile.hp, profile.maxHp()));
             drawBar(c, 128, 84, 380, 18, profile.cp, profile.maxCp(), 0xFF1E88E5, hud.cp(profile.cp, profile.maxCp()));
             // Pil ikon emas & token (v2.5.0): ikon + angka, tanpa tulisan
@@ -5941,6 +6171,7 @@ public class MainActivity extends Activity {
                 case "klan": return "Klan Desa (Offline)";
                 case "perjalanan": return "Perjalanan Antar Daerah";
                 case "pengaturan": return "Pengaturan";
+                case "premium": return "Profil Perak vs Emas Desa";
                 case "developer": return "Mode Developer (Cheat Tes)";
                 case "pandai": return "Pandai Besi";
                 case "berburu": return "Rumah Berburu Bos";
@@ -6270,14 +6501,47 @@ public class MainActivity extends Activity {
                     rows.add(new Row("Pandai Besi Maksimum +" + DevCheat.FORGE_MAX, "Senjata +" + profile.forgeWeapon + " • Pelindung +" + profile.forgeArmor + ".", "Cheat ▶", "cheat:" + DevCheat.FORGE_MAX_CHEAT));
                     rows.add(new Row("Perlengkapan Terbaik + Dipakai", "Tingkat tertinggi tiap slot. Serang " + profile.attack() + " • Tahan " + profile.defense() + ".", "Cheat ▶", "cheat:" + DevCheat.BEST_GEAR));
                     rows.add(new Row("Poin Arena +1.000", "Sekarang " + DevCheat.fmt(profile.arenaPoints) + " poin (" + GameData.arenaRank(profile.arenaPoints) + ").", "Cheat ▶", "cheat:" + DevCheat.ARENA_1000));
+                    rows.add(new Row("Profil Emas Desa (tes)",
+                            premiumGold ? "Sedang AKTIF. Ketuk untuk mematikan (slot 4-6 terkunci lagi, karakter tidak dihapus)."
+                                    : "Sedang Perak. Ketuk untuk mengaktifkan Emas tanpa token demi tes.",
+                            "Cheat ▶", "cheat:" + DevCheat.PREMIUM_GOLD));
                     break;
                 }
-                case "pengaturan":
-                    String[] perf = perfInfoLines();
-                    rows.add(new Row("Info Performa (screenshot untuk laporan)",
-                            perf[0], "", ""));
-                    rows.add(new Row(perf[1], perf[2], "", ""));
-                    rows.add(new Row(perf[3], "Screenshot 3 baris ini bila masih berat.", "", ""));
+                case "pengaturan": {
+                    // v2.7.0 PERBAIKAN CRASH: dulu baris ketiga membaca
+                    // perf[3] padahal perfInfoLines hanya 3 baris,
+                    // jadi membuka Pengaturan selalu crash di onDraw.
+                    // Sekarang lewat Perf.perfRows yang aman + tiap
+                    // bagian dibungkus agar satu baris gagal tidak
+                    // menjatuhkan game.
+                    try {
+                        for (String[] pr : Perf.perfRows(perfInfoLines()))
+                            rows.add(new Row(pr[0], pr[1], "", ""));
+                    } catch (Exception e) {
+                        rows.add(new Row("Info Performa",
+                                "Belum bisa diukur di layar ini.", "", ""));
+                    }
+                    try {
+                        rows.add(new Row(profile.profileTierName()
+                                        + (premiumGold ? " ★ AKTIF" : " (gratis)"),
+                                premiumGold
+                                        ? "6 slot, ramuan 80, bonus harian, 3 elemen."
+                                        : "Profil Emas Desa: " + DevCheat.fmt(Premium.PRICE_TOKEN)
+                                                + " token sekali, permanen.",
+                                premiumGold ? "Lihat" : "Beli/Lihat",
+                                "building:premium"));
+                        int today = Team.todayKey();
+                        rows.add(new Row("Bonus Harian Profil Emas",
+                                !premiumGold ? "Khusus Profil Emas Desa."
+                                        : Premium.dailyTokenClaimed(profile, today)
+                                                ? "Sudah diklaim hari ini."
+                                                : "Klaim +" + Premium.DAILY_TOKEN + " token hari ini.",
+                                premiumGold && !Premium.dailyTokenClaimed(profile, today)
+                                        ? "Klaim" : "", "premiumDaily"));
+                    } catch (Exception ignored) {}
+                    if (lastCrashSummary != null && !lastCrashSummary.isEmpty())
+                        rows.add(new Row("Crash terakhir (untuk laporan)",
+                                lastCrashSummary, "Hapus", "crashClear"));
                     for (int q = 0; q <= 2; q++)
                         rows.add(new Row("Grafik " + GraphicsQuality.NAMES[q]
                                         + (graphicsQuality == q ? "  ✓ AKTIF" : ""),
@@ -6321,6 +6585,7 @@ public class MainActivity extends Activity {
                     rows.add(new Row("Tentang Izin", "Game offline. Jaringan hanya untuk PvP WiFi lokal "
                             + "dan pembaruan dari GitHub; tanpa iklan/pelacak.", "", ""));
                     break;
+                }
             }
             return rows;
         }
@@ -6368,8 +6633,11 @@ public class MainActivity extends Activity {
             int shown = Clan.discountedPrice(profile, it.price);
             String price = it.price > 0 ? DevCheat.fmt(shown) + " emas"
                     + (shown < it.price ? " (diskon klan)" : "") : "";
-            if (it.tokenPrice > 0)
-                price += (price.isEmpty() ? "" : " + ") + it.tokenPrice + " token";
+            if (it.tokenPrice > 0) {
+                int tp = profile.shopTokenPrice(it);
+                price += (price.isEmpty() ? "" : " + ") + tp + " token"
+                        + (tp < it.tokenPrice ? " (diskon EMAS)" : "");
+            }
             return price.isEmpty() ? "Gratis" : price;
         }
 
@@ -7070,6 +7338,69 @@ public class MainActivity extends Activity {
         }
 
         /** Markas = profil detail: karakter besar berperlengkapan + statistik. */
+        /** Lencana orisinal Perak (abu) vs Emas Desa (emas) v2.7.0. */
+        void drawPremiumBadge(Canvas c, float x, float y, boolean gold) {
+            float w = gold ? 196 : 168, h = 40;
+            roundRect(c, x, y, w, h, gold ? 0xFFFFC107 : 0xFFB0BEC5);
+            strokeRound(c, x, y, w, h, gold ? 0xFF8D6E00 : 0xFF607D8B, 3);
+            // Permata lencana digambar sendiri.
+            float cx = x + 26, cy = y + h / 2;
+            poly(c, gold ? 0xFFFFF8E1 : 0xFFECEFF1,
+                    cx, cy - 13, cx + 11, cy, cx, cy + 13, cx - 11, cy);
+            poly(c, gold ? 0xFFFF8F00 : 0xFF90A4AE,
+                    cx, cy - 7, cx + 6, cy, cx, cy + 7, cx - 6, cy);
+            textFit(c, gold ? "★ EMAS DESA" : "PERAK", x + 46, y + 27,
+                    w - 54, 21, gold ? 0xFF4E2A12 : 0xFF37474F, true);
+        }
+
+        /** Tabel perbandingan Profil Perak vs Emas Desa (v2.7.0). */
+        void drawPremiumPanel(Canvas c) {
+            drawPremiumBadge(c, 92, 132, premiumGold);
+            textFit(c, premiumGold
+                            ? "Profil Emas Desa aktif permanen untuk data ini."
+                            : "Kamu memakai Profil Perak (gratis). Emas sekali bayar "
+                                    + DevCheat.fmt(Premium.PRICE_TOKEN)
+                                    + " token, permanen, tanpa iklan/uang asli.",
+                    312, 158, 760, 22, 0xFF5D4037, true);
+            float tx = 92, ty = 190, col0 = 330, col1 = 330, col2 = 436;
+            roundRect(c, tx, ty, col0 + col1 + col2, 46, 0xFF6D4C41);
+            textFit(c, "Manfaat", tx + 18, ty + 31, col0 - 30, 23, 0xFFFFF8E1, true);
+            textFit(c, "Profil Perak", tx + col0 + 18, ty + 31, col1 - 30, 23,
+                    0xFFECEFF1, true);
+            textFit(c, "★ Profil Emas Desa", tx + col0 + col1 + 18, ty + 31,
+                    col2 - 30, 23, 0xFFFFD54F, true);
+            float ry = ty + 46;
+            String[][] rows = Premium.comparisonRows();
+            for (int i = 0; i < rows.length; i++) {
+                int bg = i % 2 == 0 ? 0xFFFFFBEB : 0xFFF3E5C8;
+                roundRect(c, tx, ry, col0 + col1 + col2, 34, bg);
+                strokeRound(c, tx, ry, col0 + col1 + col2, 34, 0xFFBCAAA4, 1);
+                textFit(c, rows[i][0], tx + 18, ry + 24, col0 - 30, 20,
+                        0xFF3E2723, true);
+                textFit(c, rows[i][1], tx + col0 + 18, ry + 24, col1 - 30, 20,
+                        0xFF455A64, false);
+                textFit(c, rows[i][2], tx + col0 + col1 + 18, ry + 24,
+                        col2 - 30, 20, 0xFF8D6E00, true);
+                ry += 34;
+            }
+            int today = Team.todayKey();
+            if (!premiumGold) {
+                button(c, 92, ry + 14, 430, 58,
+                        "Beli Emas " + DevCheat.fmt(Premium.PRICE_TOKEN) + " token",
+                        "premiumBuy", 0xFFEF6C00);
+                textFit(c, "Tokenmu: " + DevCheat.fmt(profile.token),
+                        542, ry + 50, 300, 24, 0xFF6A1B9A, true);
+            } else {
+                button(c, 92, ry + 14, 430, 58,
+                        Premium.dailyTokenClaimed(profile, today)
+                                ? "Bonus harian sudah diklaim"
+                                : "Klaim bonus +" + Premium.DAILY_TOKEN + " token",
+                        "premiumDaily", 0xFF2E7D32);
+                button(c, 542, ry + 14, 430, 58, "Misi Emas Harian ▶",
+                        "missionGoldDaily", 0xFFEF6C00);
+            }
+        }
+
         /**
          * Profil v2.6.0 seperti gambar referensi: kiri nama/level/pangkat
          * + bar HP/CP/XP + statistik nyata, tengah Poin Elemen
@@ -7082,7 +7413,8 @@ public class MainActivity extends Activity {
             // Kiri: identitas + bar + statistik
             float mx = 84, mw = 380;
             roundRect(c, mx, 140, mw, 504, 0xFFFFFBEB);
-            strokeRound(c, mx, 140, mw, 504, 0xFFC89B5A, 3);
+            strokeRound(c, mx, 140, mw, 504,
+                    premiumGold ? 0xFFFF8F00 : 0xFF90A4AE, premiumGold ? 6 : 3);
             textCenter(c, trimTo(profile.name, 36, mw - 40), mx + mw / 2, 182,
                     36, 0xFF3E2723, true);
             textCenter(c, "Lv." + profile.level + " • " + profile.rankTitle()
@@ -7121,33 +7453,43 @@ public class MainActivity extends Activity {
             roundRect(c, ex, 140, ew, 504, 0xFFFFFBEB);
             strokeRound(c, ex, 140, ew, 504, 0xFF6A1B9A, 3);
             textCenter(c, "Poin Elemen", ex + ew / 2, 182, 30, 0xFF4A148C, true);
-            textCenter(c, "Poin Tersisa: " + profile.elemPointsLeft()
+            textFitCenter(c, "Poin Tersisa: " + profile.elemPointsLeft()
                             + " (total " + profile.elemPointsTotal() + ")",
-                    ex + ew / 2, 216, 23, 0xFFC62828, true);
+                    ex + ew / 2, 216, ew - 24, 23, 0xFFC62828, true);
             textFitCenter(c, "Damage jurus +2%/poin • ketahanan +1%/poin",
                     ex + ew / 2, 244, ew - 24, 17, 0xFF6D4C41, false);
             int[] order = {4, 0, 2, 1, 3}; // Angin Api Petir Air Tanah
             float ey = 262;
             for (int el : order) {
-                roundRect(c, ex + 16, ey, ew - 32, 58, 0xFFF3E5C8);
-                strokeRound(c, ex + 16, ey, ew - 32, 58, 0xFFC89B5A, 2);
-                drawElementIcon(c, ex + 48, ey + 29, 19, el);
-                text(c, GameData.ELEMENTS[el], ex + 76, ey + 26, 23,
+                roundRect(c, ex + 16, ey, ew - 32, 52, 0xFFF3E5C8);
+                strokeRound(c, ex + 16, ey, ew - 32, 52, 0xFFC89B5A, 2);
+                drawElementIcon(c, ex + 48, ey + 26, 19, el);
+                text(c, GameData.ELEMENTS[el], ex + 76, ey + 24, 23,
                         0xFF3E2723, true);
-                text(c, "+" + profile.elemDamageBonusPercent(el) + "% • tahan "
+                textFit(c, "+" + profile.elemDamageBonusPercent(el) + "% • tahan "
                                 + profile.elemResistPercent(el) + "%",
-                        ex + 76, ey + 50, 16, 0xFF6D4C41, false);
-                button(c, ex + ew - 148, ey + 8, 42, 42, "−",
+                        ex + 76, ey + 45, 100, 16, 0xFF6D4C41, false);
+                button(c, ex + ew - 148, ey + 5, 42, 42, "−",
                         "elemMinus:" + el, 0xFF6D4C41);
                 textCenter(c, "" + profile.elemPoints[el], ex + ew - 84,
-                        ey + 38, 26, 0xFFC62828, true);
-                button(c, ex + ew - 60, ey + 8, 42, 42, "+",
+                        ey + 35, 26, 0xFFC62828, true);
+                button(c, ex + ew - 60, ey + 5, 42, 42, "+",
                         "elemPlus:" + el, 0xFF2E7D32);
-                ey += 66;
+                ey += 60;
             }
-            button(c, ex + 16, ey + 2, ew - 32, 50,
-                    "Reset Poin (" + Profile.ELEM_RESET_COST + " emas)",
+            button(c, ex + 16, ey + 2, ew - 32, 42,
+                    premiumGold ? "Reset Poin (gratis Emas)"
+                            : "Reset Poin (" + Profile.ELEM_RESET_COST + " emas)",
                     "elemReset", 0xFF8E2424);
+            StringBuilder elems = new StringBuilder("Elemen jurus: ")
+                    .append(GameData.ELEMENTS[profile.element]);
+            for (int el : profile.extraElements)
+                if (el >= 0) elems.append(" + ").append(GameData.ELEMENTS[el]);
+            elems.append(" (").append(Premium.maxElements(premiumGold))
+                    .append(" elemen ").append(premiumGold ? "Emas" : "Perak")
+                    .append(")");
+            textFitCenter(c, elems.toString(), ex + ew / 2, ey + 72,
+                    ew - 24, 18, 0xFF4A148C, true);
             // Kanan: karakter besar + perlengkapan + saldo
             float gx = 844, gw = 346;
             roundRect(c, gx, 140, gw, 504, 0xFFFFFBEB);
@@ -7159,7 +7501,8 @@ public class MainActivity extends Activity {
                 drawPet(c, gx + gw - 58, 386, 0.8f, profile.petId,
                         System.currentTimeMillis());
             drawRankBadge(c, gx + gw - 52, 196, 0.72f, profile.rankTier);
-            drawElementIcon(c, gx + 52, 196, 22, profile.element);
+            drawPremiumBadge(c, gx + 18, 162, premiumGold);
+            addBtn(gx + 18, 162, premiumGold ? 196 : 168, 40, "building:premium");
             for (int slot = 0; slot < 6; slot++) {
                 float x = gx + 14 + slot * 54;
                 int itemId = profile.equipped[slot];
@@ -7172,17 +7515,23 @@ public class MainActivity extends Activity {
             }
             textFitCenter(c, "Perlengkapan terpasang (ketuk untuk Tas)",
                     gx + gw / 2, 508, gw - 24, 18, 0xFF6D4C41, false);
-            textFit(c, "Emas " + DevCheat.fmt(profile.gold), gx + 20, 546, 132,
+            textFit(c, "Emas " + DevCheat.fmt(profile.gold), gx + 20, 542, 132,
                     23, 0xFF8D6E00, true);
-            textFit(c, "Token " + DevCheat.fmt(profile.token), gx + 20, 584, 132,
+            textFit(c, "Token " + DevCheat.fmt(profile.token), gx + 20, 580, 132,
                     23, 0xFF6A1B9A, true);
             Clan.Info myClan = Clan.info(profile.clanId);
-            button(c, gx + 168, 516, 160, 52,
+            button(c, gx + 168, 512, 160, 46,
                     myClan == null ? "Klan Desa" : "Klan: " + myClan.name,
                     "building:klan", 0xFFAD1457);
-            button(c, gx + 168, 576, 76, 52, "Jurus", "openLoadout", 0xFF6A1B9A);
-            button(c, gx + 252, 576, 76, 52, "Atur", "building:pengaturan",
+            button(c, gx + 168, 564, 76, 42, "Jurus", "openLoadout", 0xFF6A1B9A);
+            button(c, gx + 252, 564, 76, 42, "Atur", "building:pengaturan",
                     0xFF6D4C41);
+            button(c, gx + 14, 600, 160, 38,
+                    premiumGold ? "Ganti Nama (gratis)" : "Ganti Nama 500",
+                    "renameProfile", 0xFF1565C0);
+            button(c, gx + 182, 600, 150, 38,
+                    premiumGold ? "Ganti Gaya (gratis)" : "Ganti Gaya 300",
+                    "restyleProfile", 0xFF6A1B9A);
         }
 
 
@@ -7236,7 +7585,8 @@ public class MainActivity extends Activity {
                 textFitCenter(c, comp.name, x + 59, y + 90, 110, 16,
                         0xFF3E2723, true);
                 textFitCenter(c, inTeam ? "Di Tim ✓" : owned ? "Direkrut ✓"
-                                : DevCheat.fmt(comp.price) + " emas",
+                                : DevCheat.fmt(Premium.companionPrice(profile, comp.id))
+                                        + " emas" + (premiumGold ? " EMAS" : ""),
                         x + 59, y + 108, 110, 15,
                         owned ? 0xFF2E7D32 : 0xFF8D6E00, true);
                 addBtn(x, y, 118, 118, "selCompanion:" + i);
@@ -7256,7 +7606,8 @@ public class MainActivity extends Activity {
                 wrapText(c, sel.desc, 610, 224, 168, 16, 0xFF5D4037, 3);
                 if (!profile.companionOwned(sel.id)) {
                     button(c, 610, 286, 168, 44,
-                            "Rekrut " + DevCheat.fmt(sel.price),
+                            "Rekrut " + DevCheat.fmt(Premium.companionPrice(profile, sel.id))
+                                    + (premiumGold ? " EMAS" : ""),
                             "recruit:" + sel.id, 0xFF2E7D32);
                 } else if (profile.teamIds[teamSlotSel] == sel.id) {
                     button(c, 610, 286, 168, 44, "Lepas dari Slot",
@@ -7277,6 +7628,11 @@ public class MainActivity extends Activity {
             boolean claimed = Team.dailyClaimed(profile, today);
             String[][] menu = {
                 {"★ Event Khusus", Event.NAME, "building:event"},
+                {"★ Misi Emas Harian", premiumGold
+                        ? (Premium.goldMissionClaimed(profile, today)
+                                ? "Hadiah Emas sudah klaim hari ini"
+                                : "Hadiah khusus Emas: " + Premium.goldMissionToken() + " token")
+                        : "Khusus Profil Emas Desa", "missionGoldDaily"},
                 {"Misi Harian", Team.dailyTaskName(today)
                         + (claimed ? " • hadiah sudah klaim" : " • hadiah "
                                 + DevCheat.fmt(Team.dailyGold(profile.level))
@@ -7295,13 +7651,13 @@ public class MainActivity extends Activity {
             };
             float my = 206;
             for (String[] row : menu) {
-                roundRect(c, mx + 16, my, mw - 32, 52, 0xFFFFFBEB);
-                strokeRound(c, mx + 16, my, mw - 32, 52, 0xFFC89B5A, 2);
-                textFit(c, row[0], mx + 32, my + 24, mw - 64, 22, 0xFF3E2723, true);
-                textFit(c, row[1], mx + 32, my + 45, mw - 64, 16,
+                roundRect(c, mx + 16, my, mw - 32, 46, 0xFFFFFBEB);
+                strokeRound(c, mx + 16, my, mw - 32, 46, 0xFFC89B5A, 2);
+                textFit(c, row[0], mx + 32, my + 21, mw - 64, 21, 0xFF3E2723, true);
+                textFit(c, row[1], mx + 32, my + 40, mw - 64, 15,
                         0xFF6D4C41, false);
-                addBtn(mx + 16, my, mw - 32, 52, row[2]);
-                my += 58;
+                addBtn(mx + 16, my, mw - 32, 46, row[2]);
+                my += 50;
             }
         }
 
@@ -7541,6 +7897,7 @@ public class MainActivity extends Activity {
             if (panel.equals("markas")) { drawProfilePanel(c); return; }
             if (panel.equals("klan")) { drawClanPanel(c); return; }
             if (panel.equals("mode")) { drawModeChoice(c); return; }
+            if (panel.equals("premium")) { drawPremiumPanel(c); return; }
 
             // Baris panel dibangun sekali, bukan tiap frame gulir;
             // Pengaturan dikecualikan agar Info Performa segar.

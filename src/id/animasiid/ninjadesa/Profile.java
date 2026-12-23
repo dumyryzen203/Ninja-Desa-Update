@@ -80,6 +80,18 @@ public final class Profile {
     public int teamOwned = 0; // bitmask rekan yang sudah direkrut
     /** Tanggal klaim Misi Harian terakhir (yyyyMMdd), 0 = belum. */
     public int lastDailyClaim = 0;
+    /**
+     * Profil Emas Desa v2.7.0: permanen per data permainan lokal.
+     * Bendera ini disalin ke semua slot + SharedPreferences oleh
+     * MainActivity agar layar slot tahu sebelum karakter dipilih;
+     * save lama tanpa kolom ini = Profil Perak (gratis).
+     */
+    public boolean premiumGold = false;
+    /** Elemen tambahan pilihan karakter (maks 2; Perak memakai 1). */
+    public final int[] extraElements = {-1, -1};
+    /** Tanggal klaim bonus harian Emas / Misi Emas Harian (yyyyMMdd). */
+    public int lastGoldDailyClaim = 0;
+    public int lastGoldMissionClaim = 0;
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
@@ -253,17 +265,40 @@ public final class Profile {
     public int missionsCompletedCount() { return Long.bitCount(missionsDone & ((1L << 40) - 1)); }
 
     public int itemCount(int id) { Integer v = inventory.get(id); return v == null ? 0 : v; }
+    /**
+     * Tambah/kurangi item. Barang konsumsi dibatasi kapasitas profil
+     * (Perak 40, Emas 80 per jenis, v2.7.0) juga saat menerima hadiah;
+     * barang yang sudah melebihi batas tidak dihapus, hanya tidak
+     * bertambah lagi sampai di bawah batas.
+     */
     public void addItem(int id, int n) {
-        if (GameData.item(id) == null || n == 0) return;
+        GameData.Item it = GameData.item(id);
+        if (it == null || n == 0) return;
         int v = Math.max(0, itemCount(id) + n);
+        if (n > 0 && it.consumable())
+            v = Math.min(v, Math.max(itemCount(id),
+                    Premium.consumableCap(premiumGold)));
         if (v == 0) inventory.remove(id); else inventory.put(id, v);
+    }
+
+    /** Ramuan jenis ini sudah penuh menurut kapasitas profil? */
+    public boolean consumableFull(int id) {
+        GameData.Item it = GameData.item(id);
+        return it != null && it.consumable()
+                && itemCount(id) >= Premium.consumableCap(premiumGold);
+    }
+
+    /** Harga token toko sesudah diskon Profil Emas (bertanda EMAS di UI). */
+    public int shopTokenPrice(GameData.Item it) {
+        return it == null ? 0 : Premium.discounted(it.tokenPrice, premiumGold);
     }
 
     public boolean buyItem(int id) {
         GameData.Item it = GameData.item(id);
         int price = Clan.discountedPrice(this, it == null ? 0 : it.price);
-        if (it == null || it.exclusive || gold < price || token < it.tokenPrice) return false;
-        gold -= price; token -= it.tokenPrice;
+        if (it == null || it.exclusive || gold < price
+                || token < shopTokenPrice(it) || consumableFull(id)) return false;
+        gold -= price; token -= shopTokenPrice(it);
         addItem(id, 1);
         return true;
     }
@@ -307,7 +342,12 @@ public final class Profile {
         int cur = skillLevel(skillId);
         if (s.exclusive && cur <= 0) return false;
         if (level < skillReqLevel(s, cur + 1)) return false;
-        if (s.element >= 0 && s.element != element) return false;
+        // v2.7.0: Perak boleh 2 elemen, Emas 3 elemen. Jurus yang
+        // sudah dimiliki selalu boleh di-upgrade (tidak dikunci lagi);
+        // belajar jurus elemen baru mencatat elemen tambahan pilihan
+        // bila slot elemennya masih tersedia.
+        if (s.element >= 0 && s.element != element && cur <= 0
+                && !chooseExtraElement(s.element)) return false;
         if (cur >= MAX_SKILL_LEVEL) return false;
         int cost = cur == 0 ? learnCostGold(s) : upgradeCostGold(s);
         if (gold < cost) return false;
@@ -340,8 +380,9 @@ public final class Profile {
         if (id < 0 || id >= GameData.PETS.length || petOwned(id)) return false;
         GameData.Pet pet = GameData.PETS[id];
         int price = Clan.discountedPrice(this, pet.priceGold);
-        if (gold < price || token < pet.priceToken) return false;
-        gold -= price; token -= pet.priceToken;
+        int tokenPrice = Premium.discounted(pet.priceToken, premiumGold);
+        if (gold < price || token < tokenPrice) return false;
+        gold -= price; token -= tokenPrice;
         petsOwned |= (1 << id);
         return true;
     }
@@ -495,11 +536,12 @@ public final class Profile {
         elemPoints[element]--;
         return true;
     }
-    /** Reset semua alokasi; biaya emas kecil, gratis bila belum ada alokasi. */
+    /** Reset alokasi: Perak 300 emas, Profil Emas gratis (v2.7.0). */
     public boolean resetElemPoints() {
         if (elemPointsSpent() <= 0) return true;
-        if (gold < ELEM_RESET_COST) return false;
-        gold -= ELEM_RESET_COST;
+        int cost = Premium.resetElemCost(premiumGold);
+        if (gold < cost) return false;
+        gold -= cost;
         for (int i = 0; i < 5; i++) elemPoints[i] = 0;
         return true;
     }
@@ -531,7 +573,7 @@ public final class Profile {
     }
     public boolean recruitCompanion(int id) {
         if (id < 0 || id >= Team.COMPANIONS.length || companionOwned(id)) return false;
-        int price = Team.COMPANIONS[id].price;
+        int price = Premium.companionPrice(this, id);
         if (gold < price) return false;
         gold -= price;
         teamOwned |= (1 << id);
@@ -558,5 +600,71 @@ public final class Profile {
         for (int i = 0; i < 2; i++)
             if (!companionOwned(teamIds[i])) teamIds[i] = -1;
         if (teamIds[0] >= 0 && teamIds[0] == teamIds[1]) teamIds[1] = -1;
+    }
+
+    // ---------- Profil Perak / Emas Desa (v2.7.0) ----------
+    public String profileTierName() {
+        return premiumGold ? Premium.GOLD_NAME : Premium.SILVER_NAME;
+    }
+
+    /** Elemen yang boleh dipelajari: elemen sendiri + tambahan pilihan. */
+    public boolean elementAllowed(int el) {
+        if (el < 0 || el > 4) return false;
+        if (el == element) return true;
+        int allowed = Premium.maxElements(premiumGold) - 1;
+        for (int i = 0; i < allowed && i < extraElements.length; i++)
+            if (extraElements[i] == el) return true;
+        return false;
+    }
+
+    public int extraElementCount() {
+        int n = 0;
+        for (int el : extraElements) if (el >= 0 && el != element) n++;
+        return n;
+    }
+
+    /**
+     * Pilih elemen tambahan. Perak 1 tambahan (total 2 elemen),
+     * Emas 2 tambahan (total 3). Pilihan tersimpan per karakter.
+     */
+    public boolean chooseExtraElement(int el) {
+        if (el < 0 || el > 4 || el == element) return el == element;
+        if (elementAllowed(el)) return true;
+        int allowed = Premium.maxElements(premiumGold) - 1;
+        for (int i = 0; i < allowed && i < extraElements.length; i++) {
+            if (extraElements[i] < 0) { extraElements[i] = el; return true; }
+        }
+        return false;
+    }
+
+    public void sanitizeExtraElements() {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < extraElements.length; i++) {
+            int el = extraElements[i];
+            if (el < 0 || el > 4 || el == element || !seen.add(el))
+                extraElements[i] = -1;
+        }
+    }
+
+    /** Ganti nama: Perak 500 emas, Emas gratis. */
+    public boolean rename(String newName) {
+        String clean = sanitizeName(newName);
+        if (clean.equals(name)) return true;
+        int cost = Premium.renameCost(premiumGold);
+        if (gold < cost) return false;
+        gold -= cost;
+        name = clean;
+        return true;
+    }
+
+    /** Ganti gaya rambut/pakaian/ikat kepala: Perak 300 emas, Emas gratis. */
+    public boolean restyle(int hair, int outfit, int headband) {
+        if (hair == hairColor && outfit == outfitColor
+                && headband == headbandColor) return true;
+        int cost = Premium.styleCost(premiumGold);
+        if (gold < cost) return false;
+        gold -= cost;
+        hairColor = hair; outfitColor = outfit; headbandColor = headband;
+        return true;
     }
 }

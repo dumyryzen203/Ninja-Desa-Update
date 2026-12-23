@@ -71,7 +71,9 @@ public class TestMain {
         check("Beli senjata", p.buyItem(13));
         check("Pakai senjata menaikkan serang", p.equipItem(13) && p.attack() > 40);
         check("Belajar jurus elemen", p.learnOrUpgrade(1) && p.skillLevel(1) == 1);
-        check("Tolak jurus elemen lain", !p.learnOrUpgrade(4));
+        check("Perak boleh elemen kedua, tolak elemen ketiga",
+                p.learnOrUpgrade(4) && p.elementAllowed(1)
+                        && !p.learnOrUpgrade(8));
         check("Tingkatkan jurus", p.learnOrUpgrade(1) && p.skillLevel(1) == 2);
         p.petId = 3; p.petsOwned = 1 << 3;
         int petLv = p.petLevel;
@@ -521,8 +523,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.6.0/code 15", UpdaterCore.CURRENT_VERSION_CODE == 15
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.6.0"));
+        check("Versi updater 2.7.0/code 16", UpdaterCore.CURRENT_VERSION_CODE == 16
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.7.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -1880,6 +1882,166 @@ public class TestMain {
                         && v26_rtBack.lastDailyClaim == 20261223
                         && v26_rtBack.skillLevel(57) == 4
                         && v26_rtBack.loadoutContains(57));
+
+        System.out.println("== v2.7.0 Perbaikan Pengaturan + Profil Perak/Emas ==");
+        // Regresi crash Pengaturan: perfInfoLines 3 baris, panel lama
+        // membaca perf[3]. Helper baru aman untuk 3/null/kurang baris.
+        String[][] v27_perf = Perf.perfRows(new String[]{
+                "Grafik Low render 960x540", "Gambar rata-rata 1,0 ms",
+                "Gambar ulang 0/detik"});
+        check("Regresi crash Pengaturan: baris Info Performa aman",
+                v27_perf.length == 3 && v27_perf[0][1].contains("960x540")
+                        && v27_perf[1][0].contains("rata-rata")
+                        && v27_perf[1][1].contains("0/detik")
+                        && Perf.perfRows(null).length == 3
+                        && Perf.perfRows(new String[]{"satu"}).length == 3
+                        && Perf.perfRows(new String[0])[2][0].contains("Screenshot"));
+        // Save mirip pengguna: Lv.100 Kage Api, hewan pendamping.
+        Profile v27_user = Profile.newCharacter("Ninja", 0, 1, 2, 3, 0);
+        v27_user.level = 100; v27_user.rankTier = 4;
+        v27_user.gold = 651981; v27_user.token = 130725;
+        v27_user.petId = 5; v27_user.petsOwned = 1 << 5; v27_user.petLevel = 100;
+        v27_user.hp = v27_user.maxHp(); v27_user.cp = v27_user.maxCp();
+        Profile v27_userBack = SaveCodec.decode(SaveCodec.encode(v27_user));
+        check("Save pengguna Lv.100 Kage Api + hewan terbaca, mulai Perak",
+                v27_userBack.level == 100 && v27_userBack.rankTier == 4
+                        && v27_userBack.element == 0 && v27_userBack.petId == 5
+                        && !v27_userBack.premiumGold
+                        && v27_userBack.profileTierName().equals("Profil Perak"));
+        check("Slot Perak 3, slot 4-6 terkunci; Emas 6 terbuka",
+                Premium.slotCount(false) == 3 && Premium.slotCount(true) == 6
+                && Premium.slotUnlocked(2, false) && !Premium.slotUnlocked(3, false)
+                && !Premium.slotUnlocked(5, false) && Premium.slotUnlocked(5, true));
+        int v27_tokenBefore = v27_user.token;
+        check("Beli Profil Emas 5.000 token sekali, permanen",
+                Premium.buyGold(v27_user) && v27_user.premiumGold
+                && v27_user.token == v27_tokenBefore - Premium.PRICE_TOKEN
+                && !Premium.buyGold(v27_user)
+                && v27_user.token == v27_tokenBefore - Premium.PRICE_TOKEN);
+        Profile v27_poor = Profile.newCharacter("Miskin", 0, 1, 2, 3, 1);
+        v27_poor.token = Premium.PRICE_TOKEN - 1;
+        check("Token kurang tidak bisa beli Emas, tetap Perak",
+                !Premium.buyGold(v27_poor) && !v27_poor.premiumGold);
+        // Kapasitas ramuan 40 -> 80 ditegakkan beli + hadiah.
+        Profile v27_cap = Profile.newCharacter("Tas", 0, 1, 2, 3, 0);
+        v27_cap.gold = 1000000;
+        v27_cap.inventory.put(0, 40);
+        check("Perak ramuan penuh 40: beli ditolak, hadiah tidak menambah",
+                v27_cap.consumableFull(0) && !v27_cap.buyItem(0));
+        v27_cap.addItem(0, 10);
+        check("Perak hadiah ramuan berhenti di 40", v27_cap.itemCount(0) == 40);
+        v27_cap.premiumGold = true;
+        check("Emas kapasitas 80: bisa beli lagi",
+                !v27_cap.consumableFull(0) && v27_cap.buyItem(0)
+                && v27_cap.itemCount(0) == 41);
+        v27_cap.addItem(0, 100);
+        check("Emas hadiah ramuan berhenti di 80", v27_cap.itemCount(0) == 80);
+        // Reset poin: Perak 300, Emas gratis.
+        Profile v27_reset = Profile.newCharacter("Reset", 0, 1, 2, 3, 0);
+        v27_reset.level = 50; v27_reset.gold = 1000; v27_reset.elemPoints[0] = 10;
+        check("Reset poin Perak bayar 300 emas",
+                v27_reset.resetElemPoints() && v27_reset.gold == 700
+                && v27_reset.elemPointsSpent() == 0);
+        v27_reset.elemPoints[0] = 10; v27_reset.premiumGold = true;
+        check("Reset poin Emas gratis",
+                v27_reset.resetElemPoints() && v27_reset.gold == 700
+                && v27_reset.elemPointsSpent() == 0);
+        // Ganti nama/gaya.
+        Profile v27_style = Profile.newCharacter("Lama", 0, 1, 2, 3, 0);
+        v27_style.gold = 1000;
+        check("Ganti nama Perak 500, gaya Perak 300",
+                v27_style.rename("Baru") && v27_style.gold == 500
+                && v27_style.restyle(9, 8, 7) && v27_style.gold == 200
+                && v27_style.name.equals("Baru") && v27_style.hairColor == 9);
+        v27_style.premiumGold = true;
+        check("Ganti nama/gaya Emas gratis",
+                v27_style.rename("Emas") && v27_style.restyle(3, 2, 1)
+                && v27_style.gold == 200 && v27_style.name.equals("Emas"));
+        // Bonus harian + misi Emas sekali per tanggal.
+        int v27_tok = v27_user.token;
+        check("Bonus harian Emas +10 token sekali per hari",
+                Premium.claimDailyToken(v27_user, 20261223)
+                && v27_user.token == v27_tok + 10
+                && !Premium.claimDailyToken(v27_user, 20261223)
+                && Premium.claimDailyToken(v27_user, 20261224));
+        check("Perak tidak dapat bonus harian Emas",
+                !Premium.claimDailyToken(v27_poor, 20261223));
+        check("Misi Emas Harian hadiah khusus + penanda klaim",
+                Premium.goldMissionToken() == 15
+                && Premium.goldMissionGold(100) > Team.dailyGold(100)
+                && !Premium.goldMissionClaimed(v27_user, 20261223));
+        v27_user.lastGoldMissionClaim = 20261223;
+        check("Misi Emas Harian terklaim sekali per tanggal",
+                Premium.goldMissionClaimed(v27_user, 20261223)
+                && !Premium.goldMissionClaimed(v27_user, 20261224));
+        // Diskon Emas rekrut + token toko/hewan.
+        Profile v27_disc = Profile.newCharacter("Diskon", 0, 1, 2, 3, 0);
+        v27_disc.gold = 100000; v27_disc.token = 100000;
+        int v27_recruitSilver = Premium.companionPrice(v27_disc, 7);
+        v27_disc.premiumGold = true;
+        check("Diskon Emas 20% rekrut rekan nyata saat membayar",
+                v27_recruitSilver == 12000
+                && Premium.companionPrice(v27_disc, 7) == 9600
+                && v27_disc.recruitCompanion(7) && v27_disc.gold == 100000 - 9600);
+        GameData.Item v27_tokenItem = null;
+        for (GameData.Item it : GameData.ITEMS)
+            if (!it.exclusive && it.tokenPrice >= 10) { v27_tokenItem = it; break; }
+        check("Diskon Emas harga token toko",
+                v27_tokenItem != null
+                && v27_disc.shopTokenPrice(v27_tokenItem)
+                        == Premium.discounted(v27_tokenItem.tokenPrice, true)
+                && v27_disc.shopTokenPrice(v27_tokenItem) < v27_tokenItem.tokenPrice);
+        // Elemen: Perak 2, Emas 3, pilihan tersimpan.
+        Profile v27_el = Profile.newCharacter("Elemen", 0, 1, 2, 3, 0);
+        v27_el.level = 50; v27_el.gold = 1000000;
+        check("Perak belajar elemen kedua, ketiga ditolak",
+                v27_el.learnOrUpgrade(4) && v27_el.elementAllowed(1)
+                && !v27_el.learnOrUpgrade(8) && v27_el.extraElementCount() == 1);
+        v27_el.premiumGold = true;
+        check("Emas belajar elemen ketiga",
+                v27_el.learnOrUpgrade(8) && v27_el.elementAllowed(2)
+                && v27_el.extraElementCount() == 2
+                && !v27_el.learnOrUpgrade(12));
+        check("Jurus elemen lama tetap bisa di-upgrade sesudah Emas mati",
+                !DevCheat.togglePremiumGold(v27_el)
+                && v27_el.learnOrUpgrade(8) && v27_el.skillLevel(8) == 2);
+        DevCheat.togglePremiumGold(v27_el);
+        // Cheat toggle + tabel perbandingan.
+        Profile v27_cheat = Profile.newCharacter("CheatEmas", 0, 1, 2, 3, 0);
+        String v27_cheatMsg = DevCheat.apply(v27_cheat, DevCheat.PREMIUM_GOLD);
+        check("Cheat developer aktifkan Emas, ketuk lagi matikan",
+                v27_cheat.premiumGold && v27_cheatMsg.contains("AKTIF")
+                && DevCheat.apply(v27_cheat, DevCheat.PREMIUM_GOLD).contains("dimatikan")
+                && !v27_cheat.premiumGold);
+        String[][] v27_cmp = Premium.comparisonRows();
+        boolean v27_cmpOk = v27_cmp.length >= 10;
+        for (String[] row : v27_cmp) v27_cmpOk &= row.length == 3
+                && !row[0].isEmpty() && !row[1].isEmpty() && !row[2].isEmpty();
+        check("Tabel perbandingan Perak vs Emas lengkap", v27_cmpOk
+                && v27_cmp[1][1].contains("3") && v27_cmp[1][2].contains("6"));
+        // Round-trip Emas + elemen + klaim; backup 6 slot.
+        Profile v27_rtBack = SaveCodec.decode(SaveCodec.encode(v27_el));
+        check("Save round-trip Emas/elemen tambahan/klaim harian",
+                v27_rtBack.premiumGold && v27_rtBack.extraElements[0] == 1
+                && v27_rtBack.extraElements[1] == 2
+                && v27_rtBack.skillLevel(4) == 1 && v27_rtBack.skillLevel(8) == 2);
+        Profile[] v27_slots = new Profile[Premium.GOLD_SLOTS];
+        v27_slots[0] = v27_user;
+        v27_slots[5] = Profile.newCharacter("SlotEnam", 1, 1, 2, 3, 4);
+        v27_slots[5].premiumGold = true;
+        String[] v27_settings = new String[1];
+        Profile[] v27_backup = SaveCodec.decodeBackup(
+                SaveCodec.encodeBackup(v27_slots, "graphics=0,premium=1"),
+                v27_settings);
+        check("Cadangan 6 slot: slot 6 terbaca, pengaturan Emas ikut",
+                v27_backup.length == 6 && v27_backup[5] != null
+                && v27_backup[5].name.equals("SlotEnam")
+                && v27_backup[0].premiumGold
+                && v27_settings[0].contains("premium=1"));
+        check("Perak tidak kehilangan apa pun (save lama utuh)",
+                v27_poor.level == 1 && v27_poor.token == Premium.PRICE_TOKEN - 1
+                && v27_poor.skillLevel(4) == 1);
+
         check("Render Low tetap 960x540 & nol redraw diam (optimasi dipertahankan)",
                 GraphicsQuality.renderWidth(GraphicsQuality.LOW, 2400, 1080) == 960
                         && GraphicsQuality.renderHeight(GraphicsQuality.LOW, 2400, 1080) == 540

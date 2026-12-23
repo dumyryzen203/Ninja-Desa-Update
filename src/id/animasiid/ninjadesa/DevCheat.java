@@ -36,6 +36,7 @@ public final class DevCheat {
     public static final int BEST_GEAR = 16, ARENA_1000 = 17;
     public static final int PASS_EXAM = 18, RANK_KAGE = 19;
     public static final int EVENT_OPEN = 20;
+    public static final int PREMIUM_GOLD = 21;
 
     /** Format angka Indonesia: 100000 -> "100.000". */
     public static String fmt(long v) {
@@ -120,12 +121,15 @@ public final class DevCheat {
         p.cp = p.maxCp();
     }
 
-    /** +10 untuk tiap ramuan habis pakai, dibatasi cap tas. */
+    /** +10 tiap ramuan, dibatasi kapasitas profil Perak/Emas (v2.7.0). */
     public static void addPotions(Profile p, int each) {
-        for (int id : new int[]{0, 1, 2, 3, 95, 96}) {
-            int v = cappedAdd(p.itemCount(id), each, ITEM_MAX);
-            if (v <= 0) p.inventory.remove(id); else p.inventory.put(id, v);
-        }
+        for (int id : new int[]{0, 1, 2, 3, 95, 96}) p.addItem(id, each);
+    }
+
+    /** Cheat tes: nyala/matikan Profil Emas Desa tanpa token. */
+    public static boolean togglePremiumGold(Profile p) {
+        p.premiumGold = !p.premiumGold;
+        return p.premiumGold;
     }
 
     /**
@@ -306,6 +310,15 @@ public final class DevCheat {
                         ? "Acara Terbatas dipaksa BUKA untuk tes (tersimpan). "
                                 + "Beli jurus event memakai token di menu Acara Terbatas."
                         : "Paksa buka Acara Terbatas dimatikan. Jadwal normal berlaku lagi.";
+                break;
+            }
+            case PREMIUM_GOLD: {
+                boolean gold = togglePremiumGold(p);
+                msg = gold
+                        ? "Profil Emas Desa AKTIF (cheat tes): 6 slot, ramuan 80, "
+                                + "reset/ganti nama/gaya gratis, bonus harian, 3 elemen."
+                        : "Profil Emas Desa dimatikan (cheat tes), kembali Profil Perak. "
+                                + "Karakter slot 4-6 tidak dihapus.";
                 break;
             }
             case ARENA_1000:
