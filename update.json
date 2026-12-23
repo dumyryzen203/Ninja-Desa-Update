@@ -1,20 +1,17 @@
 {
-  "versionCode": 12,
-  "versionName": "2.5.0",
-  "notes": "Grafik Low/Medium/High (Medium bawaan, lebih ringan), hewan bisa dibeli di Toko tab Hewan dan dibawa bertarung, emas/token jadi pil ikon, Atur Jurus samping dihapus (tombol Jurus bawah), perlengkapan & jurus sampai Lv.100 (jurus Lv.10, pandai besi +30).",
-  "apkSha256": "e66553be1c1727e0d9e5348b71698f983d1de67c6010fc26ebc4dd9380386077",
-  "apkSize": 22535589,
+  "versionCode": 13,
+  "versionName": "2.5.1",
+  "notes": "Optimasi performa: Low jauh lebih ringan (layar diam tidak digambar ulang, gambar seukuran tampil, lapisan statis), Medium/High tetap. Pilihan grafik tetap.",
+  "apkSha256": "efb0d7edd9bc3d15802551a40ff34067e379a6b4ba750e2c5da53627d08422f2",
+  "apkSize": 22543781,
   "patches": [
     {
-      "fromVersionCode": 11,
+      "fromVersionCode": 12,
       "files": [
-        "patch-11-ke-12.gz.b64.000",
-        "patch-11-ke-12.gz.b64.001",
-        "patch-11-ke-12.gz.b64.002",
-        "patch-11-ke-12.gz.b64.003"
+        "patch-12-ke-13.gz.b64"
       ],
-      "sha256": "f6ab070d0fc6aecf87798567cdf62c0e1808ff9c36fa6085cdb70e7cafc70184",
-      "downloadBytes": 2339152
+      "sha256": "62903bc22b18bb3a9253daa0ba260c7f420f379c1bbcc248efc3d289253a8b8b",
+      "downloadBytes": 205672
     }
   ],
   "full": {
@@ -62,7 +59,7 @@
       "NinjaDesa.apk.gz.b64.040",
       "NinjaDesa.apk.gz.b64.041"
     ],
-    "sha256": "6fcf3cf684c302c092c474a860b430e3467e9a1e907f93b0856002535cca28d3",
-    "downloadBytes": 29233328
+    "sha256": "31ee9e1681686c4d50b9414cae3b1d9adaea8e9685a926b6f59e10c0dd74677d",
+    "downloadBytes": 29237672
   }
 }
