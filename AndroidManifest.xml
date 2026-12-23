@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="id.animasiid.ninjadesa"
-    android:versionCode="17"
-    android:versionName="2.8.0">
+    android:versionCode="18"
+    android:versionName="2.9.0">
 
     <!-- Izin jaringan untuk PvP WiFi lokal (socket ke HP teman di jaringan sama)
          dan memeriksa/mengunduh pembaruan dari repo GitHub publik
@@ -15,6 +15,20 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Memasang APK hasil pembaruan yang sudah diverifikasi hash+tanda tangan. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- PvP Bluetooth v2.9.0 (RFCOMM): Android 12+ izin CONNECT/SCAN,
+         diminta saat fitur dipakai; di bawahnya izin lama + lokasi
+         untuk pencarian perangkat. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
+    <uses-feature android:name="android.hardware.bluetooth"
+        android:required="false" />
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 

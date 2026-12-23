@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LightingColorFilter;
@@ -86,6 +87,15 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (view != null && view.handleBack()) return;
         super.onBackPressed();
+    }
+
+    static final int REQ_BT = 43;
+
+    @Override public void onRequestPermissionsResult(int req,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(req, permissions, grantResults);
+        if (req == REQ_BT && view != null)
+            view.onBluetoothPermissionResult(grantResults);
     }
 
     void exportBackup() {
@@ -232,6 +242,18 @@ public class MainActivity extends Activity {
         boolean loadoutReturnPvp = false;
         int trainingSkillId = -1;
         int pendingPvpActionType = -1, pendingPvpActionArg = -1;
+        // v2.9.0: target rekan PvP tim, overlay Ganti Gear, fusi,
+        // gaya, mode tim + Bluetooth.
+        int selTarget = -1; // -1 pemain utama lawan, 0.. rekan lawan
+        boolean gearOverlayOpen = false;
+        int gearOverlayScroll = 0;
+        int fusionSelA = -1, fusionSelB = -1;
+        int styleTab = 0; // 0 rambut 1 pakaian 2 ikat 3 aksesori
+        int pvpTeamMode = 1;
+        boolean btMode = false;
+        List<BtPvp.DeviceInfo> btDevices = new ArrayList<>();
+        String pendingBtAction = "";
+        String pendingBtAddress = "";
         float dragStartY = -1, dragScrollStart = 0;
         boolean dragged = false;
 
@@ -374,7 +396,7 @@ public class MainActivity extends Activity {
                 case S_VILLAGE: return "desa";
                 case S_PANEL: return "panel " + panel;
                 case S_BATTLE: return "pertarungan";
-                case S_PVP: return "PvP WiFi";
+                case S_PVP: return "PvP WiFi/Bluetooth";
                 default: return "layar " + screen;
             }
         }
@@ -878,7 +900,7 @@ public class MainActivity extends Activity {
                 } else if (profile.loadoutContains(skillId)) {
                     toast("Jurus itu sudah terpasang di Slot "
                             + (profile.loadoutSlotOf(skillId) + 1) + ".");
-                } else toast("6 slot jurus penuh. Atur di menu Atur Jurus.");
+                } else toast("8 slot jurus penuh. Atur di menu Atur Jurus.");
                 return;
             }
             if (id.equals("loadoutClear")) {
@@ -889,7 +911,7 @@ public class MainActivity extends Activity {
             if (id.equals("loadoutAuto")) {
                 profile.autoFillLoadout();
                 Sound.sfx(6);
-                loadoutChanged("6 slot diisi jurus terkuat yang kamu miliki.");
+                loadoutChanged("8 slot diisi jurus terkuat yang kamu miliki.");
                 return;
             }
             if (id.startsWith("building:")) { openPanel(id.substring(9)); return; }
@@ -1098,10 +1120,19 @@ public class MainActivity extends Activity {
             if (id.startsWith("recruit:")) {
                 int cid = Integer.parseInt(id.substring(8));
                 Team.Companion comp = Team.companion(cid);
-                if (comp != null && profile.recruitCompanion(cid)) {
+                int today = Team.todayKey();
+                if (comp != null && !profile.companionOwned(cid)
+                        && !V29.teamChangeAllowed(profile, today)) {
+                    toast("Batas harian Profil Perak: rekrut/ganti rekan "
+                            + "maks 1x per hari. Tim yang terpasang tetap "
+                            + "bisa bertarung; coba besok atau pakai "
+                            + "Profil Emas (bebas).");
+                } else if (comp != null
+                        && profile.recruitCompanion(cid, today)) {
                     int free = profile.teamIds[0] < 0 ? 0
                             : profile.teamIds[1] < 0 ? 1 : -1;
-                    if (free >= 0) profile.setTeamCompanion(free, cid);
+                    if (free >= 0)
+                        profile.setTeamCompanion(free, cid, today);
                     saveCurrent();
                     toast(comp.name + " bergabung dengan timmu!");
                 } else {
@@ -1112,10 +1143,15 @@ public class MainActivity extends Activity {
             }
             if (id.startsWith("teamSet:")) {
                 int cid = Integer.parseInt(id.substring(8));
-                if (profile.setTeamCompanion(teamSlotSel, cid)) {
+                int today = Team.todayKey();
+                if (profile.setTeamCompanion(teamSlotSel, cid, today)) {
                     saveCurrent();
                     toast(Team.companion(cid).name + " masuk slot tim "
                             + (teamSlotSel + 1) + ".");
+                } else {
+                    toast("Batas harian Profil Perak: ganti rekan maks "
+                            + "1x per hari. Tim terpasang tetap bisa "
+                            + "bertarung; coba besok atau Profil Emas.");
                 }
                 invalidate();
                 return;
@@ -1135,7 +1171,7 @@ public class MainActivity extends Activity {
             if (id.equals("missionTraining")) { startTrainingPoints(); return; }
             if (id.equals("autoToggle")) {
                 if (battleMode == 3) {
-                    toast("Otomatis tidak dipakai di PvP WiFi.");
+                    toast("Otomatis tidak dipakai di PvP.");
                 } else {
                     autoBattle = !autoBattle;
                     toast(autoBattle ? "Otomatis NYALA: jurus dipilih sendiri."
@@ -1452,14 +1488,26 @@ public class MainActivity extends Activity {
                 } else toast("Talenta Rahasia terkunci (Lv.50) atau sudah dipilih.");
                 rowsCache = null; invalidate(); return;
             }
+            if (id.startsWith("secret2Choose:")) {
+                int path = Integer.parseInt(id.substring(14));
+                if (Saga.chooseSecret2(profile, path)) {
+                    saveCurrent(); Sound.sfx(4);
+                    toast("Talenta Rahasia Kedua: " + Saga.SECRETS[path].name + "!");
+                } else toast("Rahasia kedua butuh Lv." + Saga.SECRET2_UNLOCK_LEVEL
+                        + ", rahasia pertama dipilih, dan jalur berbeda.");
+                rowsCache = null; invalidate(); return;
+            }
             if (id.startsWith("talentUp:")) {
                 String[] pp = id.split(":");
-                boolean secret = "1".equals(pp[1]);
+                int which = Integer.parseInt(pp[1]);
                 int node = Integer.parseInt(pp[2]);
-                if (Saga.upgradeTalentNode(profile, secret, node)) {
+                if (Saga.upgradeTalentNodeKind(profile, which, node)) {
                     saveCurrent(); Sound.sfx(6);
-                    Saga.Path path = secret ? Saga.SECRETS[profile.secretPath]
-                            : Saga.TALENTS[profile.talentPath];
+                    Saga.Path path = which == 0
+                            ? Saga.TALENTS[profile.talentPath]
+                            : Saga.SECRETS[which == 1
+                                    ? profile.secretPath
+                                    : profile.secret2Path];
                     toast(path.nodes[node].name + " naik tingkat!");
                 } else toast("Poin Talenta kurang atau syarat simpul belum terpenuhi.");
                 rowsCache = null; invalidate(); return;
@@ -1609,6 +1657,128 @@ public class MainActivity extends Activity {
                 selActionType = Battle.ACT_SAGE;
                 selActionArg = -1;
                 invalidate(); return;
+            }
+            // ---- v2.9.0: Toko Gaya ----
+            if (id.startsWith("styleTab:")) {
+                styleTab = Integer.parseInt(id.substring(9));
+                panelScroll = 0; invalidate(); return;
+            }
+            if (id.startsWith("styleBuy:")) {
+                int sid = Integer.parseInt(id.substring(9));
+                V29.StyleItem st = V29.style(sid);
+                if (st == null) return;
+                if (V29.styleOwned(profile, sid)) {
+                    if (V29.equipStyle(profile, sid)) {
+                        clearRenderCaches(); saveCurrent(); Sound.sfx(6);
+                        toast(st.name + " dipakai.");
+                    }
+                } else if (V29.buyStyle(profile, sid)) {
+                    clearRenderCaches(); saveCurrent(); Sound.sfx(4);
+                    toast(st.name + " dibeli dan langsung dipakai!");
+                } else {
+                    toast("Belum cukup: " + V29.stylePriceText(profile, st)
+                            + " (emas " + DevCheat.fmt(profile.gold)
+                            + ", token " + DevCheat.fmt(profile.token) + ")."
+                            + (premiumGold ? "" : " Profil Emas diskon 50%/"
+                                    + "gratis sebagian."));
+                }
+                invalidate(); return;
+            }
+            if (id.equals("styleAccOff")) {
+                V29.unequipAccessory(profile);
+                clearRenderCaches(); saveCurrent();
+                toast("Aksesori dilepas.");
+                invalidate(); return;
+            }
+            // ---- v2.9.0: Fusi hewan di Villa ----
+            if (id.startsWith("fusionPick:")) {
+                int petId = Integer.parseInt(id.substring(11));
+                if (fusionSelA == petId) fusionSelA = -1;
+                else if (fusionSelB == petId) fusionSelB = -1;
+                else if (fusionSelA < 0) fusionSelA = petId;
+                else if (fusionSelB < 0) fusionSelB = petId;
+                else fusionSelB = petId;
+                invalidate(); return;
+            }
+            if (id.equals("fusionGo")) { confirmFusion(); return; }
+            // ---- v2.9.0: Ganti Gear + target tim ----
+            if (id.equals("gearOverlay")) {
+                if (battle != null && battleMode == 3 && session != null
+                        && !session.peerSupportsV29()) {
+                    battleNote = "Ganti Gear terkunci melawan versi lama. "
+                            + "Minta lawan memperbarui ke v2.9.0.";
+                } else if (battle != null
+                        && battle.f[battleMode == 3 ? myPvpIndex : 0]
+                                .gearSwapUsed) {
+                    battleNote = "Ganti Gear sudah dipakai 1x di "
+                            + "pertarungan ini.";
+                } else {
+                    gearOverlayOpen = true; gearOverlayScroll = 0;
+                }
+                invalidate(); return;
+            }
+            if (id.equals("gearClose")) {
+                gearOverlayOpen = false; invalidate(); return;
+            }
+            if (id.equals("gearScrollUp")) {
+                gearOverlayScroll = Math.max(0, gearOverlayScroll - 300);
+                invalidate(); return;
+            }
+            if (id.equals("gearScrollDown")) {
+                gearOverlayScroll += 300; invalidate(); return;
+            }
+            if (id.startsWith("gearPick:")) {
+                selActionType = Battle.ACT_GEAR;
+                selActionArg = Integer.parseInt(id.substring(9));
+                gearOverlayOpen = false;
+                invalidate(); return;
+            }
+            if (id.startsWith("selTarget:")) {
+                selTarget = Integer.parseInt(id.substring(10));
+                Battle.Fighter foe = targetFighter();
+                battleNote = foe == null
+                        ? "Target: pemain utama lawan."
+                        : "Target: " + foe.name + " (rekan lawan).";
+                invalidate(); return;
+            }
+            // ---- v2.9.0: mode tim + Bluetooth PvP ----
+            if (id.startsWith("pvpMode:")) {
+                int mode = Integer.parseInt(id.substring(8));
+                if (session != null && !iAmHost) {
+                    pvpStatus = "Mode tim ditentukan pembuat ruangan (host). "
+                            + "Mode sekarang: "
+                            + V29.teamModeName(session.teamMode()) + ".";
+                } else {
+                    pvpTeamMode = V29.sanitizeTeamMode(mode);
+                    if (session != null && iAmHost)
+                        session.setTeamMode(pvpTeamMode);
+                    pvpStatus = "Mode " + V29.teamModeName(pvpTeamMode)
+                            + (pvpTeamMode > 1
+                                    ? ": kamu + " + (pvpTeamMode - 1)
+                                            + " rekan AI dari timmu. "
+                                            + "Lawan harus v2.9.0."
+                                    : ": duel biasa.");
+                }
+                invalidate(); return;
+            }
+            if (id.equals("btHost")) { startBluetoothHost(); return; }
+            if (id.equals("btSearch")) { searchBluetooth(); return; }
+            if (id.equals("btVisible")) {
+                try { act.startActivity(BtPvp.discoverableIntent()); }
+                catch (Exception e) {
+                    pvpStatus = "Tidak bisa meminta terlihat. Nyalakan "
+                            + "Bluetooth dan izinkan perangkat terdekat.";
+                }
+                invalidate(); return;
+            }
+            if (id.startsWith("btJoin:")) {
+                int idx = Integer.parseInt(id.substring(7));
+                if (idx >= 0 && idx < btDevices.size()) {
+                    BtPvp.DeviceInfo d = btDevices.get(idx);
+                    askText("Kode ruangan " + d.name, "",
+                            code -> joinBluetooth(d.address, code.trim()));
+                }
+                return;
             }
             // Pertarungan
             if (id.startsWith("selSkill:")) {
@@ -2087,6 +2257,12 @@ public class MainActivity extends Activity {
                     if (path.nodes[n].active && profile.secretLevels[n] > 0)
                         out.add(10 + n);
             }
+            if (profile.secret2Path >= 0) {
+                Saga.Path path = Saga.SECRETS[profile.secret2Path];
+                for (int n = 0; n < path.nodes.length; n++)
+                    if (path.nodes[n].active && profile.secret2Levels[n] > 0)
+                        out.add(20 + n);
+            }
             int[] arr = new int[out.size()];
             for (int i = 0; i < arr.length; i++) arr[i] = out.get(i);
             return arr;
@@ -2223,9 +2399,11 @@ public class MainActivity extends Activity {
                 Battle.Fighter f = battle.f[i];
                 for (int pose = 0; pose < 4; pose++)
                     compositeCharBitmap(f.gender, f.hairColor, f.outfitColor,
-                            f.headbandColor, f.element, pose, f.gear);
+                            f.headbandColor, f.element, pose, f.gear,
+                            f.styleAccessory);
                 if (f.petId >= 0)
-                    Assets.preload(act, AssetCatalog.pet(f.petId), 296);
+                    Assets.preload(act, AssetCatalog.petEvo(f.petId,
+                            V29.petStage(f.petLevel)), 296);
                 if (f.enemyKind >= 0 && f.enemyKind < 40) {
                     int area = f.enemyKind / 5;
                     Assets.preload(act, AssetCatalog.enemy(area,
@@ -2253,9 +2431,46 @@ public class MainActivity extends Activity {
             return battleMode == 3 ? battle.turn == myPvpIndex : battle.turn == 0;
         }
 
+        /** Rekan lawan yang sedang ditarget (mode tim), null = utama. */
+        Battle.Fighter targetFighter() {
+            if (battle == null || selTarget < 0) return null;
+            java.util.List<Battle.Fighter> foes = battleMode == 3
+                    ? (myPvpIndex == 0 ? battle.foesExtra : battle.allies)
+                    : battle.foesExtra;
+            if (selTarget >= foes.size()) return null;
+            Battle.Fighter f = foes.get(selTarget);
+            return f != null && f.alive() && f != battle.f[1] ? f : null;
+        }
+
+        /** Simpan perlengkapan hasil Ganti Gear ke profil. */
+        void persistGearSwap(Battle.Fighter me) {
+            if (profile == null || me == null || !me.gearSwapUsed) return;
+            boolean changed = false;
+            for (int slot = 0; slot < 6; slot++) {
+                if (me.gear[slot] >= 0
+                        && profile.equipped[slot] != me.gear[slot]
+                        && profile.itemCount(me.gear[slot]) > 0) {
+                    profile.equipped[slot] = me.gear[slot];
+                    changed = true;
+                }
+            }
+            if (me.backItem >= 0 && profile.backItem != me.backItem
+                    && profile.itemCount(me.backItem) > 0) {
+                profile.backItem = me.backItem;
+                changed = true;
+            }
+            if (changed) clearRenderCaches();
+        }
+
         void doBattleAction() {
             if (battle == null || battle.finished() || !myTurn()) return;
-            Battle.Action a = new Battle.Action(selActionType, selActionArg);
+            int actTarget = battle.teamMode && selTarget >= 0
+                    && (selActionType == Battle.ACT_ATTACK
+                            || selActionType == Battle.ACT_SKILL
+                            || selActionType == Battle.ACT_TALENT)
+                    ? selTarget : -1;
+            Battle.Action a = new Battle.Action(selActionType,
+                    selActionArg, actTarget);
             if (battleMode == 3) {
                 if (session == null) return;
                 if ((a.type == Battle.ACT_TALENT || a.type == Battle.ACT_SAGE
@@ -2263,6 +2478,17 @@ public class MainActivity extends Activity {
                         && !session.peerSupportsV28()) {
                     battleNote = "Talenta/Jurus Terlarang/Alam/Mode Alam terkunci "
                             + "melawan versi lama. Minta lawan memperbarui game.";
+                    invalidate();
+                    return;
+                }
+                if (!session.peerSupportsV29()
+                        && (a.type == Battle.ACT_GEAR
+                                || (a.type == Battle.ACT_TALENT
+                                        && a.arg >= 20)
+                                || a.target >= 0)) {
+                    battleNote = "Ganti Gear, Talenta Rahasia Kedua, dan "
+                            + "mode tim terkunci melawan versi lama. "
+                            + "Minta lawan memperbarui ke v2.9.0.";
                     invalidate();
                     return;
                 }
@@ -2281,7 +2507,8 @@ public class MainActivity extends Activity {
                 invalidate();
                 return;
             }
-            String err = battle.apply(0, a);
+            Battle.Fighter tgt = a.target >= 0 ? targetFighter() : null;
+            String err = battle.apply(0, a, tgt);
             if (err != null) { battleNote = err; invalidate(); return; }
             battleNote = "";
             playAnim(0);
@@ -2366,6 +2593,7 @@ public class MainActivity extends Activity {
                 int inProfile = profile.itemCount(id);
                 if (inBattle < inProfile) profile.addItem(id, inBattle - inProfile);
             }
+            persistGearSwap(me);
             saveCurrent();
         }
 
@@ -2607,6 +2835,7 @@ public class MainActivity extends Activity {
                 }
             } else if (battleMode == 3) {
                 Battle.Fighter mine = battle.f[myPvpIndex];
+                persistGearSwap(mine);
                 for (int id = 0; id < 4; id++) {
                     int diff = profile.itemCount(id) - mine.itemCount(id);
                     if (diff > 0) profile.addItem(id, -diff);
@@ -2614,11 +2843,11 @@ public class MainActivity extends Activity {
                 if (battle.winner == myPvpIndex) {
                     profile.pvpWins++;
                     profile.gold += 100;
-                    r.append("Menang duel WiFi! Emas +100.");
+                    r.append("Menang duel PvP! Emas +100.");
                     Sound.sfx(4);
                 } else {
                     profile.pvpLosses++;
-                    r.append("Kalah duel WiFi. Latih lagi jurusmu!");
+                    r.append("Kalah duel PvP. Latih lagi jurusmu!");
                     Sound.sfx(5);
                 }
                 profile.hp = profile.maxHp();
@@ -2673,8 +2902,12 @@ public class MainActivity extends Activity {
         void openPvpLobby() {
             closeSession();
             chatLog.clear(); chatOpen = false; chatUnread = 0;
-            pvpStatus = "Buat ruangan, atau cari ruangan teman di WiFi yang sama.\n" +
-                    "Bisa juga satu HP menyalakan hotspot, HP lain bergabung ke hotspot itu (tanpa internet).";
+            btMode = false;
+            btDevices = new ArrayList<>();
+            pvpStatus = "Pilih mode 1v1/2v2/3v3 (host menentukan), lalu buat "
+                    + "ruangan WiFi/Bluetooth atau cari ruangan teman.\n"
+                    + "WiFi: jaringan/hotspot yang sama. Bluetooth: HP berdekatan, "
+                    + "tanpa WiFi. Mode tim + fitur v2.9.0 perlu lawan v2.9.0.";
             foeName = "";
             hostReady = guestReady = false;
             rooms = new ArrayList<>();
@@ -2693,15 +2926,32 @@ public class MainActivity extends Activity {
                     });
                 }
                 @Override public void onBattleStart(int myIndex, Battle.Fighter me, Battle.Fighter foe) {
+                    onBattleStartTeam(myIndex, me, foe,
+                            new ArrayList<>(), new ArrayList<>(), 1);
+                }
+                @Override public void onBattleStartTeam(int myIndex,
+                        Battle.Fighter me, Battle.Fighter foe,
+                        List<Battle.Fighter> allies,
+                        List<Battle.Fighter> foes, int mode) {
                     handler.post(() -> {
                         myPvpIndex = myIndex;
                         battleMode = 3;
                         Battle.Fighter a = myIndex == 0 ? me : foe;
                         Battle.Fighter b = myIndex == 0 ? foe : me;
                         battle = new Battle(a, b, 1L, false);
+                        battle.allies.addAll(allies);
+                        battle.foesExtra.addAll(foes);
+                        battle.teamMode = mode > 1;
+                        battle.gearSwapAllowed = session != null
+                                && session.peerSupportsV29();
                         battle.eventSkillsAllowed = session != null
                                 && session.peerSupportsEvent();
-                        battle.lastLog = "Duel WiFi dimulai!";
+                        battle.lastLog = mode > 1
+                                ? "Duel tim " + V29.teamModeName(mode)
+                                        + " dimulai! Pemain utama tumbang = tim kalah."
+                                : "Duel PvP dimulai!";
+                        selTarget = -1;
+                        gearOverlayOpen = false;
                         beginBattleUi();
                         battleMode = 3;
                     });
@@ -2709,7 +2959,7 @@ public class MainActivity extends Activity {
                 @Override public void onState(Lan.State st) {
                     handler.post(() -> {
                         if (battle == null) return;
-                        Lan.applyStateTo(battle.f, st);
+                        Lan.applyStateTo(battle, st);
                         battle.turn = st.turn;
                         battle.winner = st.winner;
                         battle.round = st.round;
@@ -2779,7 +3029,9 @@ public class MainActivity extends Activity {
             hostReady = guestReady = false;
             foeName = "";
             pvpStatus = "Membuat ruangan…";
-            session = Lan.Session.host(pvpCallback(), profile, pvpCode, Lan.TCP_PORT);
+            btMode = false;
+            session = Lan.Session.host(pvpCallback(), profile, pvpCode,
+                    Lan.TCP_PORT, pvpTeamMode);
             invalidate();
         }
 
@@ -2814,6 +3066,7 @@ public class MainActivity extends Activity {
             }
             closeSession();
             acquireMulticast();
+            btMode = false;
             iAmHost = false;
             myPvpIndex = 1;
             hostReady = guestReady = false;
@@ -2827,7 +3080,170 @@ public class MainActivity extends Activity {
                 session.close();
                 session = null;
             }
+            BtPvp.stopDiscovery(act);
+            BtPvp.closeAll();
             releaseMulticast();
+        }
+
+        // ---------- PvP Bluetooth v2.9.0 ----------
+        boolean bluetoothPermissionOk() {
+            for (String perm : V29.bluetoothPermissions(
+                    android.os.Build.VERSION.SDK_INT)) {
+                if (act.checkSelfPermission(perm)
+                        != PackageManager.PERMISSION_GRANTED)
+                    return false;
+            }
+            return true;
+        }
+
+        /** Minta izin saat fitur dipakai; aksi dilanjutkan sesudahnya. */
+        boolean ensureBluetooth(String action, String address) {
+            String reason = BtPvp.unavailableReason(act);
+            if (reason != null) {
+                pvpStatus = reason;
+                if (!BtPvp.isEnabled(act)) {
+                    try { act.startActivity(BtPvp.enableIntent()); }
+                    catch (Exception ignored) {}
+                }
+                invalidate();
+                return false;
+            }
+            if (!bluetoothPermissionOk()) {
+                pendingBtAction = action;
+                pendingBtAddress = address == null ? "" : address;
+                pvpStatus = V29.bluetoothPermissionText(
+                        android.os.Build.VERSION.SDK_INT);
+                act.requestPermissions(V29.bluetoothPermissions(
+                        android.os.Build.VERSION.SDK_INT), REQ_BT);
+                invalidate();
+                return false;
+            }
+            return true;
+        }
+
+        void onBluetoothPermissionResult(int[] grantResults) {
+            handler.post(() -> {
+                boolean ok = grantResults.length > 0;
+                for (int r : grantResults)
+                    if (r != PackageManager.PERMISSION_GRANTED) ok = false;
+                String action = pendingBtAction;
+                String address = pendingBtAddress;
+                pendingBtAction = "";
+                pendingBtAddress = "";
+                if (!ok) {
+                    pvpStatus = "Izin Bluetooth ditolak, jadi PvP Bluetooth "
+                            + "tidak bisa jalan. Izinkan perangkat "
+                            + "terdekat/Bluetooth di Pengaturan HP, atau "
+                            + "pakai PvP WiFi.";
+                    toast("Izin Bluetooth ditolak.");
+                    invalidate();
+                    return;
+                }
+                if (action.equals("host")) startBluetoothHost();
+                else if (action.equals("search")) searchBluetooth();
+                else if (action.equals("join"))
+                    askText("Kode ruangan Bluetooth", "",
+                            code -> joinBluetooth(address, code.trim()));
+                invalidate();
+            });
+        }
+
+        BtPvp.Listener btListener() {
+            return new BtPvp.Listener() {
+                @Override public void onStatus(String msg) {
+                    handler.post(() -> { pvpStatus = msg; invalidate(); });
+                }
+                @Override public void onSession(Lan.Session s) {
+                    handler.post(() -> {
+                        session = s;
+                        pvpStatus = "Bluetooth tersambung! Tekan SIAP.";
+                        invalidate();
+                    });
+                }
+                @Override public void onDevices(List<BtPvp.DeviceInfo> devices) {
+                    handler.post(() -> { btDevices = devices; invalidate(); });
+                }
+                @Override public void onError(String msg) {
+                    handler.post(() -> {
+                        pvpStatus = msg; toast(msg); invalidate();
+                    });
+                }
+            };
+        }
+
+        void startBluetoothHost() {
+            if (!ensureBluetooth("host", "")) return;
+            closeSession();
+            btMode = true;
+            iAmHost = true;
+            myPvpIndex = 0;
+            pvpCode = String.format("%04d", 1000 + rng.nextInt(9000));
+            hostReady = guestReady = false;
+            foeName = "";
+            BtPvp.host(act, pvpCallback(), profile, pvpCode,
+                    pvpTeamMode, btListener());
+            invalidate();
+        }
+
+        void searchBluetooth() {
+            if (!ensureBluetooth("search", "")) return;
+            btMode = true;
+            btDevices = BtPvp.pairedDevices(act);
+            if (btDevices.isEmpty())
+                pvpStatus = "Belum ada perangkat berpasangan. Mencari "
+                        + "perangkat sekitar… lawan harus membuat ruang "
+                        + "Bluetooth dan HP-nya terlihat.";
+            BtPvp.discover(act, btListener());
+            invalidate();
+        }
+
+        void joinBluetooth(String address, String code) {
+            if (code == null || code.isEmpty()) {
+                toast("Kode ruangan harus diisi.");
+                return;
+            }
+            if (!ensureBluetooth("join", address)) return;
+            closeSession();
+            btMode = true;
+            iAmHost = false;
+            myPvpIndex = 1;
+            hostReady = guestReady = false;
+            pvpStatus = "Menyambungkan Bluetooth…";
+            BtPvp.join(act, address, pvpCallback(), profile, code,
+                    btListener());
+            invalidate();
+        }
+
+        /** Konfirmasi fusi hewan: bahan hilang, pendamping diblokir. */
+        void confirmFusion() {
+            String reason = V29.fusionBlockReason(profile, fusionSelA,
+                    fusionSelB);
+            if (reason != null) { toast(reason); invalidate(); return; }
+            String a = GameData.PETS[fusionSelA].name;
+            String b = GameData.PETS[fusionSelB].name;
+            int resultLevel = Math.min(100,
+                    (profile.petLevels[fusionSelA]
+                            + profile.petLevels[fusionSelB]) / 2 + 5);
+            new AlertDialog.Builder(act)
+                    .setTitle("Fusi Hewan di Villa?")
+                    .setMessage(a + " + " + b + " akan MENYATU menjadi "
+                            + GameData.PETS[V29.FUSION_PET_ID].name
+                            + " Lv." + resultLevel + ".\n\n"
+                            + a + " dan " + b + " akan HILANG dari "
+                            + "koleksimu (bisa dibeli/ditangkap lagi nanti). "
+                            + "Hewan pendamping utama tidak bisa difusi.")
+                    .setPositiveButton("Fusi!", (d, w) -> {
+                        String msg = V29.fusePets(profile, fusionSelA,
+                                fusionSelB);
+                        if (msg != null) {
+                            saveCurrent(); Sound.sfx(4);
+                            selPetId = V29.FUSION_PET_ID;
+                            fusionSelA = fusionSelB = -1;
+                            toast(msg);
+                        } else toast("Fusi gagal: hewan tidak memenuhi syarat.");
+                        invalidate();
+                    })
+                    .setNegativeButton("Batal", null).show();
         }
 
         // ---------- Gambar ----------
@@ -3197,12 +3613,20 @@ public class MainActivity extends Activity {
         Bitmap compositeCharBitmap(int gender, int hair, int outfit,
                                    int headband, int element, int pose,
                                    int[] gear) {
+            return compositeCharBitmap(gender, hair, outfit, headband,
+                    element, pose, gear, -1);
+        }
+
+        /** Komposit 1 bitmap termasuk aksesori Toko Gaya v2.9.0. */
+        Bitmap compositeCharBitmap(int gender, int hair, int outfit,
+                                   int headband, int element, int pose,
+                                   int[] gear, int accessory) {
             int el = element >= 0 && element < 5 ? element : 4;
             int pIdx = Math.max(0, Math.min(3, pose));
             if (!assetExists(AssetCatalog.charLayer("body", gender, pIdx, el)))
                 return null;
             long key = GraphicsQuality.charCacheKey(graphicsQuality, gender,
-                    el, pIdx, hair, outfit, headband, gear);
+                    el, pIdx, hair, outfit, headband, gear, accessory);
             Bitmap hit = charComposites.get(key);
             if (hit != null && !hit.isRecycled()) return hit;
             int px = GraphicsQuality.compositeSize(graphicsQuality);
@@ -3211,8 +3635,10 @@ public class MainActivity extends Activity {
             Canvas cc = new Canvas(bmp);
             cc.scale(px / 448f, px / 448f);
             cc.translate(190, 232);
+            drawAccessory(cc, 0, 0, 1f, accessory, true);
             drawCharLayers(cc, 0, 0, 1f, gender, hair, outfit, headband,
                     1, false, 0, el, pIdx, gear);
+            drawAccessory(cc, 0, 0, 1f, accessory, false);
             charComposites.put(key, bmp);
             int max = GraphicsQuality.compositeCacheMax(graphicsQuality);
             while (charComposites.size() > max) {
@@ -3229,9 +3655,16 @@ public class MainActivity extends Activity {
         boolean drawCharSprite(Canvas c, float x, float y, float s, int gender, int hair,
                                int outfit, int headband, int facing, boolean hurt, long t,
                                int element, int pose, int[] gear) {
+            return drawCharSprite(c, x, y, s, gender, hair, outfit, headband,
+                    facing, hurt, t, element, pose, gear, -1);
+        }
+
+        boolean drawCharSprite(Canvas c, float x, float y, float s, int gender, int hair,
+                               int outfit, int headband, int facing, boolean hurt, long t,
+                               int element, int pose, int[] gear, int accessory) {
             int pIdx = pose == 3 ? 3 : hurt || pose == 2 ? 2 : pose == 1 ? 1 : 0;
             Bitmap comp = compositeCharBitmap(gender, hair, outfit, headband,
-                    element, pIdx, gear);
+                    element, pIdx, gear, accessory);
             if (comp == null) return false;
             float bob = pIdx == 3 || graphicsQuality == GraphicsQuality.LOW
                     && pose == 0 && !hurt
@@ -3832,7 +4265,104 @@ public class MainActivity extends Activity {
          * burung berparuh+jambul, katak berbintik, rubah berekor besar,
          * kura bercangkang berpola, naga kecil bertanduk+bersayap.
          */
+        /**
+         * Aksesori visual Toko Gaya (orisinal, digambar prosedural di
+         * dalam komposit 1 bitmap): sayap/ekor di belakang badan,
+         * kacamata/syal/mahkota/aura di depan.
+         */
+        void drawAccessory(Canvas c, float x, float y, float s,
+                           int accessory, boolean behind) {
+            V29.StyleItem st = V29.style(accessory);
+            if (st == null || st.kind != 3) return;
+            int col = st.color;
+            switch (accessory) {
+                case 18: // Kacamata Bintang
+                    if (behind) return;
+                    circle(c, x - 30 * s, y - 72 * s, 24 * s, 0x66B3E5FC);
+                    circle(c, x + 30 * s, y - 72 * s, 24 * s, 0x66B3E5FC);
+                    strokeCircle(c, x - 30 * s, y - 72 * s, 24 * s, col, 6 * s);
+                    strokeCircle(c, x + 30 * s, y - 72 * s, 24 * s, col, 6 * s);
+                    line(c, x - 6 * s, y - 74 * s, x + 6 * s, y - 74 * s,
+                            col, 6 * s);
+                    textCenter(c, "★", x - 54 * s, y - 88 * s, 30 * s,
+                            0xFFFFD54F, true);
+                    textCenter(c, "★", x + 54 * s, y - 88 * s, 30 * s,
+                            0xFFFFD54F, true);
+                    break;
+                case 19: { // Syal Lentera
+                    if (behind) return;
+                    oval(c, x, y - 34 * s, 48 * s, 13 * s, col);
+                    oval(c, x, y - 22 * s, 44 * s, 12 * s, 0xFFFF8F00);
+                    roundRect(c, x + 28 * s, y - 18 * s, 24 * s, 58 * s, col);
+                    circle(c, x + 40 * s, y + 52 * s, 13 * s, 0xFFFFD54F);
+                    circle(c, x + 40 * s, y + 52 * s, 7 * s, 0xFFFF8F00);
+                    break;
+                }
+                case 20: // Topi Daun Lebar
+                    if (behind) return;
+                    oval(c, x, y - 118 * s, 96 * s, 22 * s, col);
+                    oval(c, x, y - 132 * s, 52 * s, 30 * s, 0xFF2E7D32);
+                    line(c, x - 88 * s, y - 118 * s, x + 88 * s, y - 118 * s,
+                            0xFF1B5E20, 4 * s);
+                    circle(c, x + 62 * s, y - 128 * s, 10 * s, 0xFFF48FB1);
+                    circle(c, x - 58 * s, y - 124 * s, 8 * s, 0xFFFFD54F);
+                    break;
+                case 21: // Anting Kristal Arus
+                    if (behind) return;
+                    poly(c, col, x - 58 * s, y - 62 * s, x - 44 * s,
+                            y - 34 * s, x - 58 * s, y - 8 * s, x - 72 * s,
+                            y - 34 * s);
+                    poly(c, col, x + 58 * s, y - 62 * s, x + 72 * s,
+                            y - 34 * s, x + 58 * s, y - 8 * s, x + 44 * s,
+                            y - 34 * s);
+                    circle(c, x - 58 * s, y - 66 * s, 6 * s, 0xFFFFFFFF);
+                    circle(c, x + 58 * s, y - 66 * s, 6 * s, 0xFFFFFFFF);
+                    break;
+                case 22: // Topeng Setengah Bulan
+                    if (behind) return;
+                    oval(c, x + 26 * s, y - 72 * s, 42 * s, 52 * s, col);
+                    oval(c, x + 30 * s, y - 80 * s, 10 * s, 7 * s,
+                            0xFF263238);
+                    textCenter(c, "☾", x + 34 * s, y - 40 * s, 34 * s,
+                            0xFF6A1B9A, true);
+                    break;
+                case 23: // Mahkota Mini Emas
+                    if (behind) return;
+                    poly(c, 0xFFFFC107,
+                            x - 52 * s, y - 118 * s, x - 52 * s, y - 158 * s,
+                            x - 26 * s, y - 132 * s, x, y - 168 * s,
+                            x + 26 * s, y - 132 * s, x + 52 * s, y - 158 * s,
+                            x + 52 * s, y - 118 * s);
+                    circle(c, x, y - 132 * s, 10 * s, 0xFFE53935);
+                    circle(c, x - 34 * s, y - 130 * s, 7 * s, 0xFF1E88E5);
+                    circle(c, x + 34 * s, y - 130 * s, 7 * s, 0xFF43A047);
+                    break;
+                default:
+                    break;
+            }
+        }
+
         void drawPet(Canvas c, float x, float y, float s, int petId, long t) {
+            drawPetStage(c, x, y, s, petId, 0, t);
+        }
+
+        /** Hewan dengan tahap evolusi (gambar + ukuran naik per tahap). */
+        void drawPetStage(Canvas c, float x, float y, float s, int petId,
+                          int stage, long t) {
+            if (petId < 0 || petId >= GameData.PETS.length) return;
+            String asset = AssetCatalog.petEvo(petId, stage);
+            if (assetExists(asset)) {
+                float bobP = (float) Math.sin(t / 220.0) * 5f * s;
+                float size = 148f * s * (stage == 2 ? 1.22f
+                        : stage == 1 ? 1.11f : 1f);
+                drawBmp(c, asset, x - size / 2f,
+                        y + bobP + 50f * s - size, size, size);
+                return;
+            }
+            drawPetProcedural(c, x, y, s, petId, t);
+        }
+
+        void drawPetProcedural(Canvas c, float x, float y, float s, int petId, long t) {
             if (petId < 0 || petId >= GameData.PETS.length) return;
             if (assetExists(AssetCatalog.pet(petId))) {
                 float bobP = (float) Math.sin(t / 220.0) * 5f * s;
@@ -5711,8 +6241,16 @@ public class MainActivity extends Activity {
         void drawChibiGear(Canvas c, float x, float y, float s, int gender, int hair,
                            int outfit, int headband, int facing, boolean hurt, long t,
                            int element, int pose, int[] gear) {
+            drawChibiGear(c, x, y, s, gender, hair, outfit, headband, facing,
+                    hurt, t, element, pose, gear, -1);
+        }
+
+        void drawChibiGear(Canvas c, float x, float y, float s, int gender, int hair,
+                           int outfit, int headband, int facing, boolean hurt, long t,
+                           int element, int pose, int[] gear, int accessory) {
             if (drawCharSprite(c, x, y, s, gender, hair, outfit, headband, facing, hurt, t,
-                    element, pose, gear)) return;
+                    element, pose, gear, accessory)) return;
+            drawAccessory(c, x, y, s, accessory, true);
             int outfitCol = outfit, bandCol = headband;
             if (gear != null && gear.length > 1 && GameData.item(gear[1]) != null)
                 outfitCol = CatalogArt.primary(GameData.item(gear[1]));
@@ -5783,12 +6321,14 @@ public class MainActivity extends Activity {
                         CatalogArt.primary(w), CatalogArt.secondary(w));
                 c.restore();
             }
+            drawAccessory(c, x, y, s, accessory, false);
         }
 
         void drawProfileChibi(Canvas c, float x, float y, float s, Profile p,
                               int facing, int pose, long t) {
             drawChibiGear(c, x, y, s, p.gender, p.hairColor, p.outfitColor,
-                    p.headbandColor, facing, false, t, p.element, pose, p.equipped);
+                    p.headbandColor, facing, false, t, p.element, pose,
+                    p.equipped, p.styleEquipped[3]);
         }
 
         /**
@@ -5979,7 +6519,7 @@ public class MainActivity extends Activity {
             Profile shown = slots[selSlot];
             if (shown != null) {
                 drawProfileChibi(c, 190, 452, 1.4f, shown, 1, 0, System.currentTimeMillis());
-                if (shown.petId >= 0) drawPet(c, 300, 566, 0.9f, shown.petId, System.currentTimeMillis());
+                if (shown.petId >= 0) drawPetStage(c, 300, 566, 0.9f, shown.petId, V29.petStage(shown.petLevel), System.currentTimeMillis());
             } else {
                 drawChibi(c, 190, 452, 1.4f, 0, 0xFF263238, 0xFF9E9E9E, 0xFF616161, 1, false,
                         System.currentTimeMillis());
@@ -6183,7 +6723,9 @@ public class MainActivity extends Activity {
             // Karakter pemain di desa
             drawProfileChibi(c, 640, 618, 0.8f, profile, 1, 0, System.currentTimeMillis());
             if (profile.petId >= 0)
-                drawPet(c, 730, 652, 0.7f, profile.petId, System.currentTimeMillis());
+                drawPetStage(c, 730, 652, 0.7f, profile.petId,
+                        V29.petStage(profile.petLevel),
+                        System.currentTimeMillis());
 
             drawTopBar(c);
             // Pil Acara Terbatas PENDEK di pojok kiri atas, di bawah
@@ -6233,7 +6775,7 @@ public class MainActivity extends Activity {
                 else if (bottom[i][0].equals("toko") || bottom[i][0].equals("tas"))
                     drawItemArt(c, bx + 24, 664, 0.3f, profile.equipped[0] >= 0 ? profile.equipped[0] : 10);
                 else if (bottom[i][0].equals("hewan") && profile.petId >= 0)
-                    drawPet(c, bx + 24, 670, 0.34f, profile.petId, System.currentTimeMillis());
+                    drawPetStage(c, bx + 24, 670, 0.34f, profile.petId, V29.petStage(profile.petLevel), System.currentTimeMillis());
                 else drawElementIcon(c, bx + 24, 664, 16, profile.element);
                 textFit(c, bottom[i][1], bx + 46, 674, VillageLayout.BOTTOM_W - 54, 22,
                         0xFFFFD54F, true);
@@ -6564,8 +7106,9 @@ public class MainActivity extends Activity {
                 case "aturjurus": return "Atur Jurus Pertarungan";
                 case "toko": return "Toko Desa";
                 case "tas": return "Tas & Perlengkapan";
-                case "arena": return "Arena & PvP WiFi";
-                case "hewan": return "Hewan Pendamping";
+                case "arena": return "Arena & PvP WiFi/Bluetooth";
+                case "hewan": return "Hewan, Evolusi & Villa";
+                case "gaya": return "Toko Gaya";
                 case "latihan": return "Tempat Latihan";
                 case "markas": return "Markas & Profil";
                 case "klan": return "Klan Desa (Offline)";
@@ -6583,10 +7126,17 @@ public class MainActivity extends Activity {
         }
 
         Row talentNodeRow(boolean secret, int node) {
-            Saga.Path path = secret ? Saga.SECRETS[profile.secretPath]
-                    : Saga.TALENTS[profile.talentPath];
+            return talentNodeRowKind(secret ? 1 : 0, node);
+        }
+
+        Row talentNodeRowKind(int which, int node) {
+            Saga.Path path = which == 0 ? Saga.TALENTS[profile.talentPath]
+                    : Saga.SECRETS[which == 1 ? profile.secretPath
+                            : profile.secret2Path];
             Saga.Node nd = path.nodes[node];
-            int[] levels = secret ? profile.secretLevels : profile.talentLevels;
+            int[] levels = which == 0 ? profile.talentLevels
+                    : which == 1 ? profile.secretLevels
+                            : profile.secret2Levels;
             int lv = levels[node];
             boolean prereq = Saga.nodePrereqOk(levels, node);
             int cost = Saga.nodeCost(lv);
@@ -6600,7 +7150,7 @@ public class MainActivity extends Activity {
                             : " Selalu aktif."),
                     right,
                     prereq && lv < 10
-                            ? "talentUp:" + (secret ? 1 : 0) + ":" + node : "");
+                            ? "talentUp:" + which + ":" + node : "");
             r.dim = !prereq;
             return r;
         }
@@ -6716,12 +7266,14 @@ public class MainActivity extends Activity {
                 case "arena":
                     rows.add(new Row("Peringkatmu: " + GameData.arenaRank(profile.arenaPoints) +
                             " (" + profile.arenaPoints + " poin)",
-                            "Menang PvP WiFi: " + profile.pvpWins + " • Kalah: " + profile.pvpLosses, "", ""));
+                            "Menang PvP: " + profile.pvpWins + " • Kalah: " + profile.pvpLosses, "", ""));
                     rows.add(new Row("Lawan Ninja AI", "Duel arena offline, hadiah emas + token.", "Bertarung ▶", "arenaAi"));
-                    rows.add(new Row("PvP WiFi Lokal", "Duel 1 lawan 1 dengan teman di WiFi/hotspot yang sama.", "Buka ▶", "pvpOpen"));
+                    rows.add(new Row("PvP WiFi & Bluetooth",
+                            "1v1, 2v2, 3v3 dengan rekan AI timmu. WiFi/hotspot sama atau Bluetooth berdekatan.",
+                            "Buka ▶", "pvpOpen"));
                     rows.add(new Row("Atur Jurus Pertarungan",
-                            "Pilih 6 jurus yang dibawa ke arena/PvP. Sekarang terpasang "
-                                    + profile.loadoutCount() + "/6.",
+                            "Pilih 8 jurus yang dibawa ke arena/PvP. Sekarang terpasang "
+                                    + profile.loadoutCount() + "/8.",
                             "Atur ▶", "openLoadout"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra sebelum bertarung.", "Sembuh", "healFree"));
                     Saga.refreshLeague(profile, Team.todayKey());
@@ -6732,9 +7284,9 @@ public class MainActivity extends Activity {
                                     + "mulai 50 poin: token, emas, Poin Talenta.",
                             profile.leagueClaimedWeek == profile.leagueWeek
                                     ? "Sudah diklaim" : "Klaim ▶", "leagueClaim"));
-                    rows.add(new Row("Aturan PvP WiFi",
-                            "Maksimal 5 ramuan per pertarungan. Talenta, Jurus Terlarang/Alam, "
-                                    + "dan Mode Alam terkunci melawan versi lama.",
+                    rows.add(new Row("Aturan PvP",
+                            "Maksimal 5 ramuan. Ganti Gear 1x, slot jurus 7-8, "
+                                    + "Rahasia Kedua, dan mode tim terkunci vs versi lama.",
                             "", ""));
                     break;
                 case "hewan":
@@ -6770,8 +7322,8 @@ public class MainActivity extends Activity {
                     rows.add(new Row("Latihan Bebas", "Uji jurus pada target latihan tanpa risiko.", "Mulai ▶", "training"));
                     rows.add(new Row("Pratinjau Jurus", "Buka Akademi, pilih jurus, tekan Lihat Efek.", "Akademi", "building:akademi"));
                     rows.add(new Row("Atur Jurus Pertarungan",
-                            "Pilih 6 jurus yang dibawa bertarung. Sekarang terpasang "
-                                    + profile.loadoutCount() + "/6.",
+                            "Pilih 8 jurus yang dibawa bertarung. Sekarang terpasang "
+                                    + profile.loadoutCount() + "/8.",
                             "Atur ▶", "openLoadout"));
                     rows.add(new Row("Sembuh Gratis", "Pulihkan HP & chakra.", "Sembuh", "healFree"));
                     break;
@@ -6791,7 +7343,7 @@ public class MainActivity extends Activity {
                             "Buka ▶", "building:klan"));
                     rows.add(new Row("Atur Jurus Pertarungan",
                             "Pilih 6 jurus yang dibawa ke misi/ujian/arena/PvP. Terpasang "
-                                    + profile.loadoutCount() + "/6.",
+                                    + profile.loadoutCount() + "/8.",
                             "Atur ▶", "openLoadout"));
                     rows.add(new Row("Rumah Sakit Desa", "Sembuh HP & chakra, selalu gratis.", "Sembuh", "healFree"));
                     rows.add(new Row("Pengaturan & Cadangan", "Musik, suara, getaran, ekspor/impor save.", "Buka", "building:pengaturan"));
@@ -7057,10 +7609,37 @@ public class MainActivity extends Activity {
                         for (int n = 0; n < path.nodes.length; n++)
                             rows.add(talentNodeRow(true, n));
                     }
-                    if (profile.talentPath >= 0 || profile.secretPath >= 0)
+                    if (profile.secretPath >= 0 && profile.secret2Path < 0) {
+                        boolean can2 = profile.level
+                                >= Saga.SECRET2_UNLOCK_LEVEL;
+                        rows.add(new Row(can2
+                                        ? "Pilih Talenta Rahasia Kedua (jalur berbeda)"
+                                        : "Talenta Rahasia Kedua terkunci: butuh Lv."
+                                                + Saga.SECRET2_UNLOCK_LEVEL,
+                                "Jalur rahasia tambahan 3 simpul sampai Lv.10. "
+                                        + "Di PvP terkunci melawan versi lama.",
+                                "", ""));
+                        for (int i = 0; i < Saga.SECRETS.length; i++) {
+                            if (i == profile.secretPath) continue;
+                            Saga.Path path = Saga.SECRETS[i];
+                            Row r = new Row(path.name + " (Kedua)", path.desc,
+                                    can2 ? "Pilih ▶" : "Terkunci",
+                                    can2 ? "secret2Choose:" + i : "");
+                            r.dim = !can2;
+                            rows.add(r);
+                        }
+                    } else if (profile.secret2Path >= 0) {
+                        Saga.Path path = Saga.SECRETS[profile.secret2Path];
+                        rows.add(new Row("Talenta Rahasia Kedua: " + path.name,
+                                path.desc, "", ""));
+                        for (int n = 0; n < path.nodes.length; n++)
+                            rows.add(talentNodeRowKind(2, n));
+                    }
+                    if (profile.talentPath >= 0 || profile.secretPath >= 0
+                            || profile.secret2Path >= 0)
                         rows.add(new Row("Reset Talenta ("
                                         + Saga.talentResetCost(profile) + " token)",
-                                "Jalur dipilih ulang, 70% Poin Talenta kembali.",
+                                "Semua jalur (utama + 2 rahasia) dipilih ulang, 70% Poin Talenta kembali.",
                                 "Reset ▶", "talentReset"));
                     rows.add(new Row("Mode Alam (Lv.80+)",
                             "Energi Alam penuh 100 -> tombol Mode Alam di pertarungan: "
@@ -7211,8 +7790,14 @@ public class MainActivity extends Activity {
                             "Sekarang " + profile.scratchCards + " kartu.",
                             "Cheat ▶", "cheat:" + DevCheat.SCRATCH_CARDS));
                     rows.add(new Row("Reset Batas Harian",
-                            "Lencana berburu, latihan TP, tugas harian, stamina klan.",
+                            "Lencana berburu, latihan TP, tugas harian, stamina klan, rekrut rekan.",
                             "Cheat ▶", "cheat:" + DevCheat.DAILY_RESET));
+                    rows.add(new Row("Reset Batas Rekrut Rekan",
+                            V29.teamLimitText(profile, Team.todayKey()),
+                            "Cheat ▶", "cheat:" + DevCheat.RECRUIT_RESET));
+                    rows.add(new Row("Buka Semua Gaya Toko Gaya",
+                            "24 gaya rambut/pakaian/ikat/aksesori untuk tes.",
+                            "Cheat ▶", "cheat:" + DevCheat.STYLES_ALL));
                     break;
                 }
                 case "pengaturan": {
@@ -7853,11 +8438,11 @@ public class MainActivity extends Activity {
          */
         void drawLoadoutPanel(Canvas c) {
             profile.sanitizeLoadout();
-            text(c, "Ketuk slot, lalu ketuk jurus untuk memasangnya. Hanya 6 jurus ini "
-                            + "yang tampil saat bertarung.",
+            text(c, "Ketuk slot, lalu ketuk jurus untuk memasangnya. 8 jurus ini "
+                            + "tampil saat bertarung (vs versi lama slot 7-8 terkunci).",
                     84, 134, 23, 0xFF5D4037, false);
-            // Enam slot jurus pertarungan
-            float slotW = 176, slotH = 128, gap = 10;
+            // Delapan slot jurus pertarungan v2.9.0
+            float slotW = 128, slotH = 128, gap = 10;
             for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
                 float x = 84 + i * (slotW + gap);
                 float y = 146;
@@ -7869,17 +8454,18 @@ public class MainActivity extends Activity {
                 textCenter(c, "SLOT " + (i + 1), x + slotW / 2, y + 26, 20,
                         sel ? 0xFFC62828 : 0xFF6D4C41, true);
                 if (s != null) {
-                    drawSkillArt(c, x + slotW / 2, y + 62, 0.62f, skillId);
-                    textCenter(c, trimTo(s.name, 18, slotW - 14), x + slotW / 2, y + 104,
-                            18, 0xFF3E2723, true);
-                    textCenter(c, "Lv." + profile.skillLevel(skillId) + " • " + s.cpCost
-                                    + " CP" + (s.natureCost > 0 ? " • Alam " + s.natureCost : "")
-                                    + " • Tunggu " + s.cooldown,
-                            x + slotW / 2, y + 124, 16, 0xFF1565C0, true);
+                    drawSkillArt(c, x + slotW / 2, y + 58, 0.55f, skillId);
+                    textFitCenter(c, s.name, x + slotW / 2, y + 100,
+                            slotW - 10, 17, 0xFF3E2723, true);
+                    textFitCenter(c, "Lv." + profile.skillLevel(skillId)
+                                    + " • " + s.cpCost + " CP • Tunggu "
+                                    + s.cooldown,
+                            x + slotW / 2, y + 122, slotW - 8, 15,
+                            0xFF1565C0, true);
                 } else {
-                    textCenter(c, "— kosong —", x + slotW / 2, y + 72, 24, 0xFFBCAAA4, true);
-                    textCenter(c, "ketuk jurus di bawah", x + slotW / 2, y + 102, 17,
-                            0xFF8D6E63, false);
+                    textCenter(c, "— kosong —", x + slotW / 2, y + 72, 22, 0xFFBCAAA4, true);
+                    textFitCenter(c, "ketuk jurus di bawah", x + slotW / 2,
+                            y + 102, slotW - 10, 16, 0xFF8D6E63, false);
                 }
                 addBtn(x, y, slotW, slotH, "loadoutSlot:" + i);
             }
@@ -7901,7 +8487,7 @@ public class MainActivity extends Activity {
             int maxScroll = Math.max(0, rowsN * (int) (cardH + gap) - 304);
             panelScroll = Math.max(0, Math.min(panelScroll, maxScroll));
             text(c, "Jurus yang kamu miliki (" + owned.size() + ") — terpasang "
-                            + profile.loadoutCount() + "/6",
+                            + profile.loadoutCount() + "/8",
                     84, top - 8, 23, 0xFF4E2A12, true);
             c.save();
             c.clipRect(80, top, 792, top + 304);
@@ -7993,19 +8579,23 @@ public class MainActivity extends Activity {
             return s;
         }
 
-        /** Toko tab Hewan (v2.5.0): beli + jadikan pendamping langsung. */
+        /** Toko tab Hewan: 6 hewan dijual; Naga Kristal hanya dari fusi. */
         void drawPetShop(Canvas c) {
             float top = 200, cardW = 222, cardH = 196, gap = 12;
-            for (int i = 0; i < GameData.PETS.length; i++) {
+            for (int i = 0; i < 6; i++) {
                 GameData.Pet pet = GameData.PETS[i];
                 float x = 84 + (i % 3) * (cardW + gap);
                 float y = top + (i / 3) * (cardH + gap);
                 boolean owned = profile.petOwned(pet.id);
                 boolean active = profile.petId == pet.id;
+                int stage = owned ? V29.petStage(profile.petLevels[pet.id]) : 0;
                 catalogFrame(c, x, y, cardW, cardH, pet.id >= 4 ? 3 : pet.id >= 2 ? 2 : 1,
                         pet.id == selPetId);
-                drawPet(c, x + cardW / 2, y + 74, 1.0f, pet.id, System.currentTimeMillis());
-                textCenter(c, pet.name, x + cardW / 2, y + 142, 24, 0xFF3E2723, true);
+                drawPetStage(c, x + cardW / 2, y + 74, 1.0f, pet.id, stage,
+                        System.currentTimeMillis());
+                textFitCenter(c, V29.petName(pet.id, owned ? profile.petLevels[pet.id] : 1),
+                        x + cardW / 2, y + 142, cardW - 14, 23,
+                        0xFF3E2723, true);
                 textFitCenter(c, active ? "Pendamping Lv." + profile.petLevel + " ✓"
                                 : owned ? "Dimiliki ✓"
                                 : petPriceText(pet),
@@ -8019,13 +8609,19 @@ public class MainActivity extends Activity {
             GameData.Pet shown = GameData.PETS[Math.max(0, Math.min(5, selPetId))];
             boolean owned = profile.petOwned(shown.id);
             boolean active = profile.petId == shown.id;
+            int stage = owned ? V29.petStage(profile.petLevels[shown.id]) : 0;
             catalogFrame(c, x + 14, y + 14, w - 28, 210, shown.id >= 4 ? 3 : 2, false);
-            drawPet(c, x + w / 2, y + 112, 1.5f, shown.id, System.currentTimeMillis());
-            textCenter(c, shown.name, x + w / 2, y + 262, 32, 0xFF3E2723, true);
-            wrapText(c, shown.desc, x + 28, y + 296, w - 56, 23, 0xFF5D4037, 3);
+            drawPetStage(c, x + w / 2, y + 112, 1.5f, shown.id, stage,
+                    System.currentTimeMillis());
+            textFitCenter(c, V29.petName(shown.id, owned ? profile.petLevels[shown.id] : 1), x + w / 2,
+                    y + 262, w - 30, 31, 0xFF3E2723, true);
+            wrapText(c, shown.desc, x + 28, y + 292, w - 56, 22, 0xFF5D4037, 2);
+            textFitCenter(c, V29.petEvoText(shown.id,
+                            owned ? profile.petLevels[shown.id] : 1),
+                    x + w / 2, y + 356, w - 30, 19, 0xFF6A1B9A, true);
             textCenter(c, "Serang +" + shown.atkBonus + " • HP +" + shown.hpBonus
                             + " • Kekuatan " + shown.power,
-                    x + w / 2, y + 386, 24, 0xFF4E2A12, true);
+                    x + w / 2, y + 388, 24, 0xFF4E2A12, true);
             textFitCenter(c, active ? "Pendamping aktif Lv." + profile.petLevel + "/100 ✓"
                             : owned ? "Dimiliki — siap dibawa bertarung"
                             : "Harga: " + petPriceText(shown),
@@ -8041,39 +8637,80 @@ public class MainActivity extends Activity {
                         "petShopHint", 0xFF8D6E63);
         }
 
-        /** Hewan: grid kartu bergambar + detail; beli di Toko / tangkap di misi. */
+        /**
+         * Hewan + Villa v2.9.0: 7 hewan (termasuk Naga Kristal hasil
+         * fusi), evolusi Lv.30/60 terlihat, fusi dua hewan cadangan.
+         */
         void drawPetCatalog(Canvas c) {
-            float top = 140, cardW = 222, cardH = 196, gap = 12;
+            float top = 140, cardW = 164, cardH = 168, gap = 10;
             for (int i = 0; i < GameData.PETS.length; i++) {
                 GameData.Pet pet = GameData.PETS[i];
-                float x = 84 + (i % 3) * (cardW + gap);
-                float y = top + (i / 3) * (cardH + gap);
+                float x = 84 + (i % 4) * (cardW + gap);
+                float y = top + (i / 4) * (cardH + gap);
                 boolean owned = profile.petOwned(pet.id);
                 boolean active = profile.petId == pet.id;
+                int stage = owned ? V29.petStage(profile.petLevels[pet.id]) : 0;
+                boolean fusionSel = fusionSelA == pet.id || fusionSelB == pet.id;
                 catalogFrame(c, x, y, cardW, cardH, pet.id >= 4 ? 3 : pet.id >= 2 ? 2 : 1,
                         pet.id == selPetId);
-                drawPet(c, x + cardW / 2, y + 78, 1.05f, pet.id, System.currentTimeMillis());
-                textCenter(c, pet.name, x + cardW / 2, y + 152, 24, 0xFF3E2723, true);
+                if (fusionSel) strokeRound(c, x, y, cardW, cardH,
+                        0xFF00ACC1, 5);
+                drawPetStage(c, x + cardW / 2, y + 66, 0.92f, pet.id, stage,
+                        System.currentTimeMillis());
+                textFitCenter(c, V29.petName(pet.id, owned ? profile.petLevels[pet.id] : 1),
+                        x + cardW / 2, y + 126, cardW - 10, 19,
+                        0xFF3E2723, true);
                 textFitCenter(c, active ? "Pendamping Lv." + profile.petLevel + " ✓"
-                                : owned ? "Dimiliki — ketuk untuk pendamping"
-                                : petPriceText(pet) + " di Toko",
-                        x + cardW / 2, y + 180, cardW - 16, 19,
+                                : owned ? "Lv." + profile.petLevels[pet.id]
+                                        + (stage > 0 ? " • Evolusi " + stage : "")
+                                : pet.id == V29.FUSION_PET_ID
+                                        ? "Hasil fusi Villa"
+                                        : petPriceText(pet) + " di Toko",
+                        x + cardW / 2, y + 152, cardW - 10, 17,
                         owned ? 0xFF2E7D32 : 0xFF6D4C41, active);
                 addBtn(x, y, cardW, cardH, "cardPet:" + pet.id);
             }
+            // Bar fusi Villa di bawah grid.
+            float fy = top + 2 * (cardH + gap) + 6;
+            roundRect(c, 84, fy, 686, 128, 0xFFE0F2F1);
+            strokeRound(c, 84, fy, 686, 128, 0xFF00838F, 3);
+            textFit(c, "Fusi Villa: pilih 2 hewan cadangan → "
+                            + GameData.PETS[V29.FUSION_PET_ID].name,
+                    104, fy + 32, 646, 22, 0xFF004D40, true);
+            textFit(c, "Bahan fusi hilang (bisa dibeli/ditangkap lagi). "
+                            + "Pendamping utama tidak bisa difusi.",
+                    104, fy + 60, 646, 18, 0xFF00695C, false);
+            String selText = "Terpilih: "
+                    + (fusionSelA >= 0 ? GameData.PETS[fusionSelA].name : "—")
+                    + " + "
+                    + (fusionSelB >= 0 ? GameData.PETS[fusionSelB].name : "—");
+            textFit(c, selText, 104, fy + 92, 400, 20, 0xFF004D40, true);
+            button(c, 520, fy + 66, 230, 50, "Fusi Sekarang",
+                    "fusionGo", 0xFF00838F);
+            // Detail hewan terpilih.
             float x = 804, y = 140, w = 386, h = 504;
             roundRect(c, x, y, w, h, 0xFFFFFBEB);
             strokeRound(c, x, y, w, h, 0xFFC89B5A, 3);
-            GameData.Pet shown = GameData.PETS[Math.max(0, Math.min(5, selPetId))];
+            GameData.Pet shown = GameData.PETS[Math.max(0,
+                    Math.min(GameData.PETS.length - 1, selPetId))];
             boolean owned = profile.petOwned(shown.id);
             boolean active = profile.petId == shown.id;
-            catalogFrame(c, x + 14, y + 14, w - 28, 220, shown.id >= 4 ? 3 : 2, false);
-            drawPet(c, x + w / 2, y + 118, 1.55f, shown.id, System.currentTimeMillis());
-            textCenter(c, shown.name, x + w / 2, y + 278, 32, 0xFF3E2723, true);
-            wrapText(c, shown.desc, x + 28, y + 314, w - 56, 23, 0xFF5D4037, 3);
-            textCenter(c, "Serang +" + shown.atkBonus + " • HP +" + shown.hpBonus
-                            + " • Kekuatan " + shown.power,
-                    x + w / 2, y + 404, 24, 0xFF4E2A12, true);
+            int stage = owned ? V29.petStage(profile.petLevels[shown.id]) : 0;
+            catalogFrame(c, x + 14, y + 14, w - 28, 196, shown.id >= 4 ? 3 : 2, false);
+            drawPetStage(c, x + w / 2, y + 104, 1.45f, shown.id, stage,
+                    System.currentTimeMillis());
+            textFitCenter(c, V29.petName(shown.id, owned ? profile.petLevels[shown.id] : 1), x + w / 2,
+                    y + 248, w - 28, 30, 0xFF3E2723, true);
+            wrapText(c, shown.desc, x + 28, y + 278, w - 56, 21, 0xFF5D4037, 2);
+            textFitCenter(c, V29.petEvoText(shown.id,
+                            owned ? profile.petLevels[shown.id] : 1),
+                    x + w / 2, y + 338, w - 28, 19, 0xFF6A1B9A, true);
+            int pct = V29.petStagePercent(stage);
+            textFitCenter(c, "Serang +" + shown.atkBonus * pct / 100
+                            + " • HP +" + shown.hpBonus * pct / 100
+                            + " • Kekuatan " + shown.power * pct / 100
+                            + (stage > 0 ? " (evolusi " + pct + "%)" : ""),
+                    x + w / 2, y + 368, w - 28, 22, 0xFF4E2A12, true);
             textFitCenter(c, owned
                             ? "Lv." + profile.petLevels[shown.id] + "/100 • XP "
                                     + profile.petXps[shown.id]
@@ -8082,28 +8719,119 @@ public class MainActivity extends Activity {
                                                     + Saga.PET_BRANCHES[profile.petBranches[shown.id]]
                                             : " • Cabang di Lv.20")
                                     + (active ? " • Pendamping ✓" : "")
-                            : "Beli di Toko tab Hewan: " + petPriceText(shown)
-                                    + " (atau tangkap di misi)",
-                    x + w / 2, y + 432, w - 32, 20, 0xFF2E7D32, true);
+                            : shown.id == V29.FUSION_PET_ID
+                                    ? "Hanya dari fusi 2 hewan cadangan di Villa"
+                                    : "Beli di Toko tab Hewan: " + petPriceText(shown)
+                                            + " (atau tangkap di misi)",
+                    x + w / 2, y + 398, w - 28, 19, 0xFF2E7D32, true);
             if (owned && !active)
-                button(c, x + 18, y + h - 124, 168, 48,
+                button(c, x + 18, y + h - 176, 168, 48,
                         "Villa Latih " + Saga.villaCost(profile, shown.id) + " emas",
                         "petVilla:" + shown.id, 0xFFEF6C00);
             if (owned)
-                button(c, x + w - 186, y + h - 124, 168, 48,
+                button(c, x + w - 186, y + h - 176, 168, 48,
                         profile.petBranches[shown.id] >= 0
                                 ? "Cabang: " + Saga.PET_BRANCHES[profile.petBranches[shown.id]]
                                 : "Pilih Cabang (Lv.20)",
                         "petBranch:" + shown.id, 0xFF6A1B9A);
             if (owned && !active)
-                button(c, x + 58, y + h - 64, w - 116, 52, "Jadikan Pendamping",
-                        "petSet:" + shown.id, 0xFF1565C0);
-            else if (!owned)
+                button(c, x + 18, y + h - 118, 168, 48,
+                        fusionSelA == shown.id || fusionSelB == shown.id
+                                ? "Batal Pilih Fusi" : "Pilih untuk Fusi",
+                        "fusionPick:" + shown.id, 0xFF00838F);
+            if (owned && !active)
+                button(c, x + w - 186, y + h - 118, 168, 48,
+                        "Jadikan Pendamping", "petSet:" + shown.id,
+                        0xFF1565C0);
+            else if (!owned && shown.id != V29.FUSION_PET_ID)
                 button(c, x + 58, y + h - 64, w - 116, 52, "Beli di Toko (Tab Hewan)",
                         "petShopGo", 0xFF2E7D32);
-            else
+            else if (active)
                 button(c, x + 58, y + h - 64, w - 116, 52, "Pendamping ✓",
                         "petShopHint", 0xFF8D6E63);
+            else
+                button(c, x + 58, y + h - 64, w - 116, 52,
+                        "Fusi 2 hewan cadangan untuk mendapatkannya",
+                        "fusionGo", 0xFF00838F);
+        }
+
+        /** Toko Gaya v2.9.0: rambut/pakaian/ikat/aksesori per karakter. */
+        void drawStylePanel(Canvas c) {
+            String[] tabs = {"Rambut", "Pakaian", "Ikat Kepala", "Aksesori"};
+            for (int i = 0; i < 4; i++)
+                button(c, 84 + i * 176, 140, 166, 52, tabs[i],
+                        "styleTab:" + i,
+                        styleTab == i ? 0xFFC62828 : 0xFF6A1B9A);
+            textFit(c, premiumGold
+                            ? "Profil Emas: 4 gaya gratis, sisanya diskon 50%."
+                            : "Beli sekali, permanen per karakter. "
+                                    + "Profil Emas diskon 50%/gratis sebagian.",
+                    84, 222, 686, 20, 0xFF5D4037, true);
+            float top = 240, cardW = 164, cardH = 176, gap = 10;
+            int idx = 0;
+            for (V29.StyleItem st : V29.STYLES) {
+                if (st.kind != styleTab) continue;
+                float x = 84 + (idx % 4) * (cardW + gap);
+                float y = top + (idx / 4) * (cardH + gap);
+                boolean owned = V29.styleOwned(profile, st.id);
+                boolean equipped = profile.styleEquipped[st.kind] == st.id;
+                catalogFrame(c, x, y, cardW, cardH, 2, equipped);
+                if (st.kind == 3) {
+                    drawProfileChibi(c, x + cardW / 2, y + 108, 0.62f,
+                            profile, 1, 0, System.currentTimeMillis());
+                    drawAccessory(c, x + cardW / 2, y + 108, 0.62f,
+                            st.id, true);
+                    drawAccessory(c, x + cardW / 2, y + 108, 0.62f,
+                            st.id, false);
+                } else {
+                    circle(c, x + cardW / 2, y + 58, 34, st.color);
+                    strokeCircle(c, x + cardW / 2, y + 58, 34,
+                            0xFF8D6E63, 3);
+                    textCenter(c, st.kind == 0 ? "Rambut"
+                                    : st.kind == 1 ? "Pakaian" : "Ikat",
+                            x + cardW / 2, y + 66, 18, 0xFFFFFFFF, true);
+                }
+                textFitCenter(c, st.name, x + cardW / 2, y + 128,
+                        cardW - 10, 19, 0xFF3E2723, true);
+                textFitCenter(c, equipped ? "Terpakai ✓"
+                                : owned ? "Dimiliki — ketuk pakai"
+                                : V29.stylePriceText(profile, st),
+                        x + cardW / 2, y + 156, cardW - 10, 18,
+                        equipped || owned ? 0xFF2E7D32 : 0xFFB7791F, true);
+                addBtn(x, y, cardW, cardH, "styleBuy:" + st.id);
+                idx++;
+            }
+            // Pratinjau karakter besar kanan.
+            float x = 804, y = 140, w = 386, h = 504;
+            roundRect(c, x, y, w, h, 0xFFFFFBEB);
+            strokeRound(c, x, y, w, h, 0xFFC89B5A, 3);
+            drawSkyMini(c, x + 14, y + 14, w - 28, 300);
+            drawProfileChibi(c, x + w / 2, y + 268, 1.25f, profile, 1, 0,
+                    System.currentTimeMillis());
+            textFitCenter(c, profile.name + " • " + profile.profileTierName(),
+                    x + w / 2, y + 352, w - 28, 26, 0xFF3E2723, true);
+            StringBuilder worn = new StringBuilder();
+            for (int kind = 0; kind < 4; kind++) {
+                V29.StyleItem st = V29.style(profile.styleEquipped[kind]);
+                if (st != null) {
+                    if (worn.length() > 0) worn.append(" • ");
+                    worn.append(st.name);
+                }
+            }
+            textFitCenter(c, worn.length() == 0
+                            ? "Belum memakai gaya Toko Gaya"
+                            : worn.toString(),
+                    x + w / 2, y + 386, w - 28, 19, 0xFF6A1B9A, true);
+            textFitCenter(c, "Emas " + DevCheat.fmt(profile.gold)
+                            + " • Token " + DevCheat.fmt(profile.token),
+                    x + w / 2, y + 420, w - 28, 22, 0xFF8D6E00, true);
+            if (profile.styleEquipped[3] >= 0)
+                button(c, x + 58, y + h - 64, w - 116, 52, "Lepas Aksesori",
+                        "styleAccOff", 0xFF8E2424);
+            else
+                button(c, x + 58, y + h - 64, w - 116, 52,
+                        "Gaya terlihat di desa, profil & pertarungan",
+                        "styleTab:3", 0xFF6A1B9A);
         }
 
         /** Markas = profil detail: karakter besar berperlengkapan + statistik. */
@@ -8267,7 +8995,8 @@ public class MainActivity extends Activity {
             drawProfileChibi(c, gx + gw / 2, 368, 1.28f, profile, 1, 0,
                     System.currentTimeMillis());
             if (profile.petId >= 0)
-                drawPet(c, gx + gw - 58, 386, 0.8f, profile.petId,
+                drawPetStage(c, gx + gw - 58, 386, 0.8f, profile.petId,
+                        V29.petStage(profile.petLevel),
                         System.currentTimeMillis());
             drawRankBadge(c, gx + gw - 52, 196, 0.72f, profile.rankTier);
             drawPremiumBadge(c, gx + 18, 162, premiumGold);
@@ -8298,9 +9027,8 @@ public class MainActivity extends Activity {
             button(c, gx + 14, 600, 160, 38,
                     premiumGold ? "Ganti Nama (gratis)" : "Ganti Nama 500",
                     "renameProfile", 0xFF1565C0);
-            button(c, gx + 182, 600, 150, 38,
-                    premiumGold ? "Ganti Gaya (gratis)" : "Ganti Gaya 300",
-                    "restyleProfile", 0xFF6A1B9A);
+            button(c, gx + 182, 600, 150, 38, "★ Toko Gaya",
+                    "building:gaya", 0xFF6A1B9A);
             // Menu v2.8.0 di bawah panel profil.
             Saga.refreshScratch(profile, Team.todayKey());
             Saga.refreshDailyTask(profile, Team.todayKey());
@@ -8327,8 +9055,12 @@ public class MainActivity extends Activity {
         void drawTeamPanel(Canvas c) {
             profile.sanitizeTeam();
             // Kiri: dua slot tim
-            textFit(c, "Rekan ikut bertarung di misi: HP sendiri, menyerang otomatis.",
-                    84, 132, 700, 18, 0xFF5D4037, false);
+            textFit(c, "Rekan ikut bertarung di misi & PvP tim: HP sendiri, "
+                            + "menyerang otomatis.",
+                    84, 130, 700, 18, 0xFF5D4037, false);
+            textFit(c, V29.teamLimitText(profile, Team.todayKey()),
+                    84, 662, 700, 19,
+                    premiumGold ? 0xFF8D6E00 : 0xFFC62828, true);
             for (int slot = 0; slot < 2; slot++) {
                 float x = 84 + slot * 252, y = 144;
                 int cid = profile.teamIds[slot];
@@ -8678,6 +9410,7 @@ public class MainActivity extends Activity {
             if (panel.equals("aturjurus")) { drawLoadoutPanel(c); return; }
             if (panel.equals("event")) { drawEventPanel(c); return; }
             if (panel.equals("hewan")) { drawPetCatalog(c); return; }
+            if (panel.equals("gaya")) { drawStylePanel(c); return; }
             if (panel.equals("markas")) { drawProfilePanel(c); return; }
             if (panel.equals("klan")) { drawClanPanel(c); return; }
             if (panel.equals("mode")) { drawModeChoice(c); return; }
@@ -8825,42 +9558,99 @@ public class MainActivity extends Activity {
         void drawPvp(Canvas c) {
             drawStaticLayer(c, "pvp", lc -> {
                 drawSkyFestival(lc, true);
-                parchment(lc, 150, 60, 980, 600);
+                parchment(lc, 110, 36, 1060, 648);
             });
-            textCenter(c, "PvP WiFi Lokal 1 Lawan 1", 640, 132, 44, 0xFF4E2A12, true);
-            wrapText(c, pvpStatus, 220, 196, 840, 27, 0xFF5D4037, 4);
+            textCenter(c, "PvP WiFi & Bluetooth", 640, 96, 42,
+                    0xFF4E2A12, true);
+            // Pemilih mode tim: host menentukan, tamu mengikuti host.
+            int shownMode = session != null && !iAmHost
+                    ? session.teamMode() : pvpTeamMode;
+            for (int i = 0; i < 3; i++) {
+                int mode = i + 1;
+                button(c, 400 + i * 170, 112, 160, 50,
+                        V29.teamModeName(mode)
+                                + (mode > 1 ? " tim" : " duel"),
+                        "pvpMode:" + mode,
+                        shownMode == mode ? 0xFFC62828 : 0xFF6D4C41);
+            }
+            textFitCenter(c, shownMode > 1
+                            ? "Tiap pemain + " + (shownMode - 1)
+                                    + " rekan AI timnya. Pemain utama tumbang = tim kalah. "
+                                    + "Ketuk pelat rekan lawan untuk target."
+                            : "Duel 1 lawan 1. Mode tim perlu lawan v2.9.0.",
+                    640, 188, 980, 21, 0xFF5D4037, true);
+            wrapText(c, pvpStatus, 170, 216, 940, 24, 0xFF5D4037, 3);
             if (session == null) {
-                button(c, 250, 330, 360, 84, "Buat Ruangan", "pvpHost", 0xFF2E7D32);
-                button(c, 670, 330, 360, 84, searching ? "Mencari…" : "Cari Ruangan", "pvpSearch", 0xFF1565C0);
-                button(c, 460, 440, 360, 76, "Gabung via IP Manual", "pvpManual", 0xFF6A1B9A);
-                float y = 536;
-                for (int i = 0; i < Math.min(2, rooms.size()); i++) {
-                    Lan.Room r = rooms.get(i);
-                    button(c, 300, y, 680, 58, "Ruangan " + r.hostName + " (" + r.ip + ")",
-                            "joinRoom:" + i, 0xFFEF6C00);
-                    y += 68;
+                button(c, 170, 292, 300, 66, "Buat Ruang WiFi",
+                        "pvpHost", 0xFF2E7D32);
+                button(c, 490, 292, 300, 66,
+                        searching ? "Mencari…" : "Cari Ruang WiFi",
+                        "pvpSearch", 0xFF1565C0);
+                button(c, 810, 292, 300, 66, "Gabung IP Manual",
+                        "pvpManual", 0xFF6A1B9A);
+                button(c, 170, 372, 300, 66, "Buat Ruang Bluetooth",
+                        "btHost", 0xFF00838F);
+                button(c, 490, 372, 300, 66, "Cari Perangkat BT",
+                        "btSearch", 0xFF00838F);
+                button(c, 810, 372, 300, 66, "HP Terlihat (BT)",
+                        "btVisible", 0xFF00695C);
+                float y = 456;
+                if (btMode) {
+                    if (btDevices.isEmpty())
+                        textFitCenter(c, "Belum ada perangkat Bluetooth. "
+                                        + "Nyalakan Bluetooth, izinkan perangkat "
+                                        + "terdekat, lalu cari lagi.",
+                                640, y + 34, 940, 22, 0xFFB71C1C, true);
+                    for (int i = 0; i < Math.min(2, btDevices.size()); i++) {
+                        BtPvp.DeviceInfo d = btDevices.get(i);
+                        button(c, 290, y, 700, 54,
+                                (d.paired ? "Berpasangan: " : "Ditemukan: ")
+                                        + d.name + " (" + d.address + ")",
+                                "btJoin:" + i, 0xFF00838F);
+                        y += 62;
+                    }
+                } else {
+                    for (int i = 0; i < Math.min(2, rooms.size()); i++) {
+                        Lan.Room r = rooms.get(i);
+                        button(c, 290, y, 700, 54,
+                                "Ruangan " + r.hostName + " (" + r.ip + ")",
+                                "joinRoom:" + i, 0xFFEF6C00);
+                        y += 62;
+                    }
                 }
             } else {
                 if (iAmHost && !pvpCode.isEmpty())
-                    textCenter(c, "Kode ruangan: " + pvpCode, 640, 330, 52, 0xFFC62828, true);
-                textCenter(c, foeName.isEmpty() ? "Menunggu lawan masuk…" : "Lawan: " + foeName,
-                        640, 392, 34, 0xFF3E2723, true);
+                    textCenter(c, "Kode ruangan: " + pvpCode, 640, 330, 50,
+                            0xFFC62828, true);
+                textFitCenter(c, foeName.isEmpty()
+                                ? (btMode ? "Menunggu lawan Bluetooth masuk…"
+                                        : "Menunggu lawan masuk…")
+                                : "Lawan: " + foeName
+                                        + (session.peerSupportsV29()
+                                                ? " (v2.9.0)"
+                                                : " (versi lama: fitur v2.9.0 terkunci)"),
+                        640, 386, 980, 30, 0xFF3E2723, true);
                 boolean myReady = iAmHost ? hostReady : guestReady;
                 boolean foeReady = iAmHost ? guestReady : hostReady;
-                textCenter(c, "Kamu: " + (myReady ? "SIAP ✓" : "belum siap") +
-                        "   •   Lawan: " + (foeReady ? "SIAP ✓" : "belum siap"),
-                        640, 444, 30, 0xFF6D4C41, true);
-                button(c, 460, 486, 360, 84, myReady ? "Menunggu lawan…" : "SIAP!", "pvpReady",
+                textCenter(c, "Kamu: " + (myReady ? "SIAP ✓" : "belum siap")
+                                + "   •   Lawan: "
+                                + (foeReady ? "SIAP ✓" : "belum siap"),
+                        640, 432, 30, 0xFF6D4C41, true);
+                button(c, 460, 460, 360, 76,
+                        myReady ? "Menunggu lawan…" : "SIAP!", "pvpReady",
                         myReady ? 0xFF8D6E63 : 0xFF2E7D32);
             }
-            button(c, 190, 580, 200, 62, "Batal", "pvpCancel", 0xFF8E2424);
-            button(c, 404, 580, 250, 62,
-                    "⚔ Atur Jurus (" + profile.loadoutCount() + "/6)", "openLoadout", 0xFF6A1B9A);
+            button(c, 170, 580, 200, 62, "Batal", "pvpCancel", 0xFF8E2424);
+            button(c, 390, 580, 280, 62,
+                    "⚔ Atur Jurus (" + profile.loadoutCount() + "/8)",
+                    "openLoadout", 0xFF6A1B9A);
             if (session != null)
-                button(c, 668, 580, 200, 62,
-                        "Chat" + (chatUnread > 0 ? " (" + chatUnread + ")" : ""), "chatToggle", 0xFF1565C0);
+                button(c, 690, 580, 200, 62,
+                        "Chat" + (chatUnread > 0 ? " (" + chatUnread + ")" : ""),
+                        "chatToggle", 0xFF1565C0);
             drawChatOverlay(c);
-            text(c, "Tanpa internet: cukup WiFi/hotspot yang sama.", 884, 620, 22, 0xFF6D4C41, false);
+            textFit(c, "Tanpa internet.", 950, 620, 170, 21,
+                    0xFF6D4C41, false);
         }
 
 
@@ -9065,7 +9855,7 @@ public class MainActivity extends Activity {
             drawChibiGear(c, leftX, 470, 1.35f, left.gender, left.hairColor, left.outfitColor,
                     left.headbandColor, 1, leftHurt, now, left.element,
                     left.hp <= 0 ? 3 : animActor == 0 && animFrac < 1f ? 1 : leftHurt ? 2 : 0,
-                    left.gear);
+                    left.gear, left.styleAccessory);
             float rightScale = (battleMode == 0 && curMission != null && curMission.boss)
                     || battleMode == 4 ? 1.55f : 1.35f;
             if (battleMode == 4 && curExam >= 0) {
@@ -9074,7 +9864,7 @@ public class MainActivity extends Activity {
                         right.gender, right.hairColor, right.outfitColor, right.headbandColor,
                         -1, rightHurt, now + 400, right.element,
                         right.hp <= 0 ? 3 : animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0,
-                        right.gear);
+                        right.gear, right.styleAccessory);
                 drawRankBadge(c, rightX + 150, 400, 0.8f, curExam + 1);
             } else if (right.enemyKind >= 0 && right.enemyKind < 40) {
                 drawEnemy(c, rightX, 470, rightScale, right.enemyKind, right.element,
@@ -9084,11 +9874,14 @@ public class MainActivity extends Activity {
                         right.gender, right.hairColor, right.outfitColor, right.headbandColor,
                         -1, rightHurt, now + 400, right.element,
                         right.hp <= 0 ? 3 : animActor == 1 && animFrac < 1f ? 1 : rightHurt ? 2 : 0,
-                        right.gear);
+                        right.gear, right.styleAccessory);
             }
             if (left.petId >= 0 && battle.allies.isEmpty())
-                drawPet(c, leftX - 150, 585, 0.95f, left.petId, now);
-            if (right.petId >= 0) drawPet(c, rightX + 150, 585, 0.95f, right.petId, now);
+                drawPetStage(c, leftX - 150, 585, 0.95f, left.petId,
+                        V29.petStage(left.petLevel), now);
+            if (right.petId >= 0)
+                drawPetStage(c, rightX + 150, 585, 0.95f, right.petId,
+                        V29.petStage(right.petLevel), now);
             // Rekan tim (kiri) dan musuh tambahan (kanan) v2.6.0:
             // karakter 1 bitmap terakit, nama+level+bar HP+buff sendiri.
             for (int i = 0; i < battle.allies.size(); i++) {
@@ -9113,6 +9906,30 @@ public class MainActivity extends Activity {
                 drawMiniPlate(c, ex, 318, e);
                 drawStatusIcons(c, ex, 282, e, now);
                 if (e.shield > 0) drawShieldBubble(c, ex, 486, now);
+                if (battle.teamMode && e.alive()) {
+                    boolean targeted = selTarget == i
+                            && (battleMode != 3 || myPvpIndex == 0);
+                    if (targeted) {
+                        strokeCircle(c, ex, 452, 92, 0xFFFF5252, 6);
+                        textCenter(c, "TARGET", ex, 352, 22,
+                                0xFFFF5252, true);
+                    }
+                    addBtn(ex - 78, 296, 156, 250, "selTarget:" + i);
+                }
+            }
+            // Target rekan sisi kiri bila pemain adalah tamu PvP tim.
+            if (battle.teamMode && battleMode == 3 && myPvpIndex == 1) {
+                for (int i = 0; i < battle.allies.size(); i++) {
+                    Battle.Fighter a = battle.allies.get(i);
+                    if (!a.alive()) continue;
+                    float ax = i == 0 ? 120 : 492;
+                    if (selTarget == i) {
+                        strokeCircle(c, ax, 452, 92, 0xFFFF5252, 6);
+                        textCenter(c, "TARGET", ax, 352, 22,
+                                0xFFFF5252, true);
+                    }
+                    addBtn(ax - 78, 296, 156, 250, "selTarget:" + i);
+                }
             }
             drawNamePlate(c, leftX, 286, "Lv." + left.level + " " + left.name, left.element);
             drawNamePlate(c, rightX, 286, "Lv." + right.level + " " + right.name, right.element);
@@ -9250,7 +10067,7 @@ public class MainActivity extends Activity {
 
             // Menu jurus radial di tengah
             Battle.Fighter me = battle.f[battleMode == 3 ? myPvpIndex : 0];
-            // Hanya 6 jurus terpasang di Atur Jurus yang tampil.
+            // Hanya 8 jurus terpasang di Atur Jurus yang tampil.
             int[] skillIds = profile != null ? profile.battleSkills() : new int[0];
             if (battleMode == 2 && trainingSkillId >= 0) {
                 boolean shown = false;
@@ -9280,18 +10097,18 @@ public class MainActivity extends Activity {
                                 : Battle.ACT_RUN)},
             };
             for (int i = 0; i < actions.length; i++) {
-                float bx = 36 + i * 108;
+                float bx = 24 + i * 92;
                 int type = Integer.parseInt(actions[i][2]);
                 boolean selected = selActionType == type;
-                roundRect(c, bx, 540, 100, 86,
+                roundRect(c, bx, 540, 86, 86,
                         selected ? 0xFFC62828 : 0xE64E2A12);
-                strokeRound(c, bx, 540, 100, 86, 0xFFFFD54F, selected ? 4 : 2);
-                textCenter(c, actions[i][0], bx + 50, 584, 38, 0xFFFFF8E1, true);
-                textFitCenter(c, actions[i][1], bx + 50, 616, 92, 18, 0xFFFFECB3, true);
-                addBtn(bx, 540, 100, 86, "selAction:" + type);
+                strokeRound(c, bx, 540, 86, 86, 0xFFFFD54F, selected ? 4 : 2);
+                textCenter(c, actions[i][0], bx + 43, 584, 36, 0xFFFFF8E1, true);
+                textFitCenter(c, actions[i][1], bx + 43, 616, 80, 17, 0xFFFFECB3, true);
+                addBtn(bx, 540, 86, 86, "selAction:" + type);
             }
-            for (int i = 0; i < 6; i++) {
-                float bx = 476 + i * 88;
+            for (int i = 0; i < 8; i++) {
+                float bx = 400 + i * 70;
                 boolean has = i < skillIds.length;
                 GameData.Skill sk = has ? GameData.skill(skillIds[i]) : null;
                 boolean selected = has && selActionType == Battle.ACT_SKILL
@@ -9300,30 +10117,39 @@ public class MainActivity extends Activity {
                         battleMode == 3 ? myPvpIndex : 0,
                         new Battle.Action(Battle.ACT_SKILL, skillIds[i])) == null;
                 boolean versionLocked = has && battleMode == 3
-                        && skillIds[i] >= 32
-                        && (session == null || !session.peerSupportsEvent());
-                roundRect(c, bx, 540, 80, 86, selected ? 0xFFFFE082
+                        && ((skillIds[i] >= 32
+                                && (session == null
+                                        || !session.peerSupportsEvent()))
+                                || (profile != null
+                                        && profile.loadoutSlotOf(skillIds[i]) >= 6
+                                        && (session == null
+                                                || !session.peerSupportsV29())));
+                roundRect(c, bx, 540, 64, 86, selected ? 0xFFFFE082
                         : usable ? 0xF2FFF3D6 : 0xB3B0A696);
-                strokeRound(c, bx, 540, 80, 86,
+                strokeRound(c, bx, 540, 64, 86,
                         selected ? 0xFFC62828
                                 : sk != null && sk.event ? 0xFFAB47BC : 0xFFC89B5A,
                         selected ? 4 : 2);
                 if (sk != null) {
-                    drawSkillIcon(c, bx + 40, 572, 23, sk);
+                    drawSkillIcon(c, bx + 32, 570, 21, sk);
                     if (sk.event)
-                        textCenter(c, "★", bx + 68, 560, 22, 0xFFFFD54F, true);
+                        textCenter(c, "★", bx + 54, 558, 20, 0xFFFFD54F, true);
+                    textFitCenter(c, sk.name, bx + 32, 600, 60, 13,
+                            0xFF3E2723, true);
                     int cd = me.cooldown(skillIds[i]);
                     if (versionLocked)
-                        textCenter(c, "🔒", bx + 40, 612, 24, 0xFF4A148C, true);
+                        textCenter(c, "🔒", bx + 32, 620, 20, 0xFF4A148C, true);
                     else if (cd > 0)
-                        textCenter(c, "Tunggu " + cd, bx + 40, 614, 17,
-                                0xFFB71C1C, true);
+                        textFitCenter(c, "Tunggu " + cd, bx + 32, 620, 60,
+                                15, 0xFFB71C1C, true);
                     else
-                        textCenter(c, sk.cpCost + " CP", bx + 40, 614, 17,
+                        textCenter(c, sk.cpCost + " CP", bx + 32, 620, 15,
                                 0xFF1565C0, true);
-                    addBtn(bx, 540, 80, 86, "selSkill:" + skillIds[i]);
+                    addBtn(bx, 540, 64, 86, "selSkill:" + skillIds[i]);
                 } else {
-                    textCenter(c, "—", bx + 40, 592, 30, 0xFF8D6E63, true);
+                    textCenter(c, "—", bx + 32, 592, 30, 0xFF8D6E63, true);
+                    textFitCenter(c, "Slot " + (i + 1), bx + 32, 618, 60,
+                            14, 0xFF8D6E63, false);
                 }
             }
             // Item cepat di atas bar kiri
@@ -9331,7 +10157,7 @@ public class MainActivity extends Activity {
             for (int itemId = 0; itemId < 4; itemId++) {
                 int n = me.itemCount(itemId);
                 if (n <= 0) continue;
-                float bx = 36 + itemSlot * 112;
+                float bx = 24 + itemSlot * 112;
                 boolean selected = selActionType == Battle.ACT_ITEM
                         && selActionArg == itemId;
                 button(c, bx, 486, 104, 46,
@@ -9351,33 +10177,55 @@ public class MainActivity extends Activity {
             int[] talentOpts = talentActionOptions();
             String talentLabel = "✦ Talenta";
             if (selActionType == Battle.ACT_TALENT) {
-                boolean sec = selActionArg >= 10;
-                int node = sec ? selActionArg - 10 : selActionArg;
-                Saga.Path tp = sec ? Saga.SECRETS[profile.secretPath]
-                        : Saga.TALENTS[profile.talentPath];
+                int which = selActionArg >= 20 ? 2
+                        : selActionArg >= 10 ? 1 : 0;
+                int node = selActionArg - which * 10;
+                Saga.Path tp = which == 0
+                        ? (profile.talentPath >= 0
+                                ? Saga.TALENTS[profile.talentPath] : null)
+                        : which == 1
+                                ? (profile.secretPath >= 0
+                                        ? Saga.SECRETS[profile.secretPath] : null)
+                                : (profile.secret2Path >= 0
+                                        ? Saga.SECRETS[profile.secret2Path] : null);
                 if (tp != null && node >= 0 && node < tp.nodes.length)
                     talentLabel = "✦ " + tp.nodes[node].name;
             } else if (talentOpts.length > 0) {
                 talentLabel = "✦ Talenta (" + talentOpts.length + ")";
             }
-            button(c, 476, 486, 252, 46, talentLabel, "selTalent",
+            button(c, 400, 486, 180, 46, talentLabel, "selTalent",
                     selActionType == Battle.ACT_TALENT ? 0xFFC62828 : 0xFF6A1B9A);
-            button(c, 738, 486, 252, 46,
+            button(c, 588, 486, 180, 46,
                     me.sageTurns > 0 ? "🌿 Mode Alam " + me.sageTurns + " giliran"
                             : "🌿 Mode Alam " + me.nature + "/100",
                     "selSage",
                     selActionType == Battle.ACT_SAGE ? 0xFFC62828
                             : me.nature >= 100 && me.level >= 80
                                     ? 0xFF2E7D32 : 0xFF6D4C41);
+            boolean gearLocked = battleMode == 3 && session != null
+                    && !session.peerSupportsV29();
+            button(c, 776, 486, 180, 46,
+                    gearLocked ? "🔒 Ganti Gear"
+                            : me.gearSwapUsed ? "Ganti Gear ✓"
+                            : selActionType == Battle.ACT_GEAR
+                                    && GameData.item(selActionArg) != null
+                                    ? "Gear: " + GameData.item(selActionArg).name
+                                    : "⚙ Ganti Gear (1x)",
+                    "gearOverlay",
+                    selActionType == Battle.ACT_GEAR ? 0xFFC62828
+                            : gearLocked || me.gearSwapUsed
+                                    ? 0xFF8D6E63 : 0xFF00838F);
             // Tombol hewan pendamping (v2.5.0): terlihat aktif / petunjuk beli.
             float petBy = 468;
             roundRect(c, 1050, petBy, 190, 62,
                     me.petId >= 0 ? 0xE62E7D32 : 0xE66D4C41);
             strokeRound(c, 1050, petBy, 190, 62, 0xFFFFD54F, 3);
             if (me.petId >= 0) {
-                drawPet(c, 1086, petBy + 38, 0.52f, me.petId, System.currentTimeMillis());
-                textFit(c, GameData.PETS[me.petId].name, 1116, petBy + 28, 116, 19,
-                        0xFFFFFFFF, true);
+                drawPetStage(c, 1086, petBy + 38, 0.52f, me.petId,
+                        V29.petStage(me.petLevel),
+                        System.currentTimeMillis());
+                textFit(c, V29.petName(me.petId, me.petLevel),
+                        1116, petBy + 28, 116, 19, 0xFFFFFFFF, true);
                 textFit(c, "Lv." + me.petLevel + " ikut serang", 1116, petBy + 50, 116, 17,
                         0xFFFFECB3, false);
             } else {
@@ -9387,7 +10235,8 @@ public class MainActivity extends Activity {
                         0xFFFFECB3, false);
             }
             addBtn(1050, petBy, 190, 62, "petBattleInfo");
-            button(c, 1014, 540, 230, 86, "AKSI!", "doAction", 0xFF2E7D32);
+            button(c, 968, 540, 288, 86, "AKSI!", "doAction", 0xFF2E7D32);
+            if (gearOverlayOpen) drawGearOverlay(c, me);
             drawChatOverlay(c);
         }
 
@@ -9509,7 +10358,80 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** Tombol + panel chat PvP. Hanya tampil saat sesi WiFi aktif. */
+        /** Overlay Ganti Gear: perlengkapan tas yang dimiliki. */
+        void drawGearOverlay(Canvas c, Battle.Fighter me) {
+            parchment(c, 190, 70, 900, 580);
+            textCenter(c, "Ganti Gear (memakai giliran, maks 1x)",
+                    640, 122, 34, 0xFF4E2A12, true);
+            textFitCenter(c, "Sekarang: Serang " + me.atk + " • Tahan "
+                            + me.def + " • HP " + Math.max(0, me.hp)
+                            + "/" + me.maxHp
+                            + " — statistik berubah langsung sesudah ganti.",
+                    640, 158, 860, 22, 0xFF5D4037, true);
+            button(c, 990, 86, 86, 44, "Tutup", "gearClose", 0xFF8E2424);
+            java.util.List<GameData.Item> items = new ArrayList<>();
+            for (GameData.Item it : GameData.ITEMS) {
+                if (it.consumable()) continue;
+                boolean owned = battleMode == 3
+                        ? me.ownedGear.contains(it.id)
+                        : profile.itemCount(it.id) > 0;
+                if (!owned) continue;
+                int cur = it.slot == 6 ? me.backItem : me.gear[it.slot];
+                if (cur == it.id) continue;
+                items.add(it);
+            }
+            float top = 182, cardW = 204, cardH = 128, gap = 12;
+            int cols = 4;
+            int rowsN = (items.size() + cols - 1) / cols;
+            int maxScroll = Math.max(0, rowsN * (int) (cardH + gap) - 400);
+            gearOverlayScroll = Math.max(0,
+                    Math.min(gearOverlayScroll, maxScroll));
+            if (items.isEmpty())
+                textFitCenter(c, "Tidak ada perlengkapan cadangan di tas. "
+                                + "Beli senjata/pelindung/punggung lain di Toko.",
+                        640, 320, 820, 24, 0xFFB71C1C, true);
+            c.save();
+            c.clipRect(214, top, 1066, top + 404);
+            for (int i = 0; i < items.size(); i++) {
+                GameData.Item it = items.get(i);
+                float x = 226 + (i % cols) * (cardW + gap);
+                float y = top + (i / cols) * (cardH + gap)
+                        - gearOverlayScroll;
+                if (y + cardH < top || y > top + 404) continue;
+                boolean reqOk = me.level >= it.reqLevel;
+                catalogFrame(c, x, y, cardW, cardH, CatalogArt.rarity(it),
+                        selActionType == Battle.ACT_GEAR
+                                && selActionArg == it.id);
+                drawItemArt(c, x + 44, y + 52, 0.62f, it.id);
+                textFit(c, it.name, x + 84, y + 38, cardW - 92, 19,
+                        0xFF3E2723, true);
+                textFit(c, GameData.SLOTS[it.slot], x + 84, y + 64,
+                        cardW - 92, 17, 0xFF6D4C41, false);
+                textFit(c, reqOk ? "Syarat Lv." + it.reqLevel + " ✓"
+                                : "Butuh Lv." + it.reqLevel,
+                        x + 84, y + 90, cardW - 92, 17,
+                        reqOk ? 0xFF2E7D32 : 0xFFB71C1C, true);
+                textFitCenter(c, "Serang +" + it.atk + " • Tahan +" + it.def
+                                + " • HP +" + it.hp,
+                        x + cardW / 2, y + 118, cardW - 14, 17,
+                        0xFF4E2A12, true);
+                addBtn(x, Math.max(top, y), cardW,
+                        Math.min(cardH, top + 404 - Math.max(top, y)),
+                        "gearPick:" + it.id);
+            }
+            c.restore();
+            if (maxScroll > 0) {
+                button(c, 1026, 200, 44, 80, "▲", "gearScrollUp",
+                        0xFF6D4C41);
+                button(c, 1026, 490, 44, 80, "▼", "gearScrollDown",
+                        0xFF6D4C41);
+            }
+            textFitCenter(c, "Ketuk perlengkapan, lalu tekan AKSI! "
+                            + "Pilihan tersimpan sesudah pertarungan.",
+                    640, 624, 860, 21, 0xFF5D4037, true);
+        }
+
+        /** Tombol + panel chat PvP. Hanya tampil saat sesi PvP aktif. */
         void drawChatOverlay(Canvas c) {
             if (session == null || (battleMode != 3 && screen != S_PVP)) return;
             if (!chatOpen) {
@@ -9552,14 +10474,29 @@ public class MainActivity extends Activity {
                     GameData.Item it = GameData.item(selActionArg);
                     return it == null ? "" : it.name + ": " + it.desc;
                 }
+                case Battle.ACT_GEAR: {
+                    GameData.Item it = GameData.item(selActionArg);
+                    if (it == null) return "Pilih perlengkapan dari tas.";
+                    String err = battle.validate(
+                            battleMode == 3 ? myPvpIndex : 0,
+                            new Battle.Action(Battle.ACT_GEAR, selActionArg));
+                    return "Ganti Gear: " + it.name + " ("
+                            + GameData.SLOTS[it.slot] + ", Serang +"
+                            + it.atk + " Tahan +" + it.def + " HP +"
+                            + it.hp + ") memakai giliran, maks 1x. "
+                            + (err != null ? err : "Tekan AKSI!");
+                }
                 case Battle.ACT_TALENT: {
-                    boolean sec = selActionArg >= 10;
-                    int node = sec ? selActionArg - 10 : selActionArg;
+                    int which = selActionArg >= 20 ? 2
+                            : selActionArg >= 10 ? 1 : 0;
+                    int node = selActionArg - which * 10;
                     Saga.Path tp = profile == null ? null
-                            : sec ? (profile.secretPath >= 0
+                            : which == 0 ? (profile.talentPath >= 0
+                                    ? Saga.TALENTS[profile.talentPath] : null)
+                            : which == 1 ? (profile.secretPath >= 0
                                     ? Saga.SECRETS[profile.secretPath] : null)
-                            : (profile.talentPath >= 0
-                                    ? Saga.TALENTS[profile.talentPath] : null);
+                            : (profile.secret2Path >= 0
+                                    ? Saga.SECRETS[profile.secret2Path] : null);
                     if (tp == null || node < 0 || node >= tp.nodes.length)
                         return "Talenta belum dipilih.";
                     Saga.Node nd = tp.nodes[node];

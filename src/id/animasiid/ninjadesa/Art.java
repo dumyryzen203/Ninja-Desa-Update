@@ -76,10 +76,10 @@ public final class Art {
 
     /** Warna pendamping hewan (perut/telinga/sayap) per jenis hewan. */
     public static final int[] PET_BELLY = {
-        0xFFFFF3E0, 0xFFE1F5FE, 0xFFF1F8E9, 0xFFFFF8E1, 0xFFEFEBE9, 0xFFF3E5F5
+        0xFFFFF3E0, 0xFFE1F5FE, 0xFFF1F8E9, 0xFFFFF8E1, 0xFFEFEBE9, 0xFFF3E5F5, 0xFFE0F7FA
     };
     public static final int[] PET_ACCENT = {
-        0xFFD84315, 0xFF0277BD, 0xFF33691E, 0xFFBF360C, 0xFF4E342E, 0xFF6A1B9A
+        0xFFD84315, 0xFF0277BD, 0xFF33691E, 0xFFBF360C, 0xFF4E342E, 0xFF6A1B9A, 0xFF00838F
     };
 
     public static int petBelly(int petId) {

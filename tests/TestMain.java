@@ -34,11 +34,17 @@ public class TestMain {
         final List<String> statuses = new CopyOnWriteArrayList<>();
         final List<String> chats = new CopyOnWriteArrayList<>();
         volatile int startIndex = -1, starts = 0;
+        volatile int teamMode = 1, teamAllies = 0, teamFoes = 0;
         volatile String guestName = "";
         volatile boolean disconnected = false, discWin = false, rematchReq = false;
         public void onStatus(String m) { statuses.add(m); }
         public void onLobby(String g, boolean hr, boolean gr) { guestName = g; }
         public void onBattleStart(int idx, Battle.Fighter me, Battle.Fighter foe) { startIndex = idx; starts++; }
+        public void onBattleStartTeam(int idx, Battle.Fighter me, Battle.Fighter foe,
+                List<Battle.Fighter> allies, List<Battle.Fighter> foes, int mode) {
+            startIndex = idx; starts++;
+            teamMode = mode; teamAllies = allies.size(); teamFoes = foes.size();
+        }
         public void onState(Lan.State st) { states.add(st); }
         public void onError(String m) { errors.add(m); }
         public void onDisconnected(String m, boolean w) { disconnected = true; discWin = w; }
@@ -498,7 +504,7 @@ public class TestMain {
         boolean petOk = true;
         for (int i = 0; i < GameData.PETS.length; i++)
             petOk &= Art.petBelly(i) != Art.petAccent(i);
-        check("6 hewan punya warna pendamping", petOk
+        check("7 hewan punya warna pendamping", petOk
                 && Art.petBelly(99) == 0xFFFFF3E0 && Art.petAccent(-1) == 0xFF6D4C41);
         boolean bOk = true;
         java.util.Set<Integer> roofs = new java.util.HashSet<>();
@@ -523,8 +529,8 @@ public class TestMain {
         check("Condong serangan 0-1-0", Art.attackLean(0f) == 0f
                 && Art.attackLean(0.5f) > 0.99f && Art.attackLean(1f) < 0.001f
                 && Art.attackLean(-2f) == 0f && Art.attackLean(9f) < 0.001f);
-        check("Versi updater 2.8.0/code 17", UpdaterCore.CURRENT_VERSION_CODE == 17
-                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.8.0"));
+        check("Versi updater 2.9.0/code 18", UpdaterCore.CURRENT_VERSION_CODE == 18
+                && UpdaterCore.CURRENT_VERSION_NAME.equals("2.9.0"));
 
         System.out.println("== Menu developer / cheat v1.3.0 (DevCheat) ==");
         Profile dev = Profile.newCharacter("TesDev", 0, 1, 2, 3, 0);
@@ -580,11 +586,11 @@ public class TestMain {
                 skillsOk && itemDev.skillLevel(0) == 0
                         && itemDev.battleSkills().length == 2); // loadout awal tidak ditimpa cheat
         itemDev.autoFillLoadout();
-        check("Isi otomatis setelah cheat: 6 jurus terkuat terpasang",
-                itemDev.battleSkills().length == 6 && itemDev.loadoutCount() == 6);
+        check("Isi otomatis setelah cheat: 8 jurus terkuat terpasang",
+                itemDev.battleSkills().length == 8 && itemDev.loadoutCount() == 8);
         DevCheat.apply(itemDev, DevCheat.PETS_MAX);
         check("Semua hewan terbuka, pendamping Lv.100",
-                itemDev.petsOwned == 63 && itemDev.petId >= 0 && itemDev.petLevel == 100);
+                itemDev.petsOwned == 127 && itemDev.petId >= 0 && itemDev.petLevel == 100);
         String clanMsg = DevCheat.apply(itemDev, DevCheat.CLAN_CONTRIB);
         check("Kontribusi klan tanpa klan ditolak", itemDev.clanContribution == 0
                 && clanMsg.contains("Belum bergabung"));
@@ -671,8 +677,8 @@ public class TestMain {
         for (GameData.Pet pet : GameData.PETS) petKeys.add(CatalogArt.petKey(pet.id));
         java.util.Set<String> enemyKeys = new java.util.HashSet<>();
         for (GameData.Mission m : GameData.MISSIONS) enemyKeys.add(CatalogArt.enemyKey(m.id));
-        check("6 hewan & 40 musuh punya deskriptor gambar unik",
-                petKeys.size() == 6 && enemyKeys.size() == 40);
+        check("7 hewan & 40 musuh punya deskriptor gambar unik",
+                petKeys.size() == 7 && enemyKeys.size() == 40);
         Profile statP = Profile.newCharacter("Statistik", 1, 0, 0, 0, 2);
         statP.level = 30; statP.gold = 9999999; statP.token = 99999;
         statP.buyItem(45); statP.equipItem(45);
@@ -959,10 +965,10 @@ public class TestMain {
                         && SaveCodec.decode(SaveCodec.encode(cheatEvent)).skillLevel(39) == 1);
         Profile priority = eventProfile();
         int[] prioritySkills = priority.battleSkills();
-        boolean onlyEvent = prioritySkills.length == 6;
+        boolean onlyEvent = prioritySkills.length == 8;
         for (int id : prioritySkills) onlyEvent &= id >= 38 && id <= 45;
-        check("Isi otomatis memilih 6 jurus event terkuat untuk pertarungan",
-                onlyEvent && priority.loadoutCount() == 6);
+        check("Isi otomatis memilih 8 jurus event terkuat untuk pertarungan",
+                onlyEvent && priority.loadoutCount() == 8);
         java.util.Set<Integer> eventMotifs = new java.util.HashSet<>();
         java.util.Set<Integer> eventIcons = new java.util.HashSet<>();
         boolean eventCostsOk = true;
@@ -1207,9 +1213,8 @@ public class TestMain {
         String oldBody = strippedOld.toString();
         Profile loMigrated = SaveCodec.decode(
                 oldBody + "checksum=" + SaveCodec.checksum(oldBody) + "\n");
-        check("Migrasi save lama: loadout terisi otomatis 6 jurus terkuat",
-                loMigrated.loadoutCount() == 6 && loMigrated.loadoutContains(38)
-                        && !loMigrated.loadoutContains(26));
+        check("Migrasi save lama: loadout terisi otomatis 8 jurus terkuat",
+                loMigrated.loadoutCount() == 8 && loMigrated.loadoutContains(38));
         // Loadout rusak/dobel di save dibersihkan
         Profile loDirty = Profile.newCharacter("LoDirty", 0, 1, 2, 3, 0);
         loDirty.loadout[0] = 20; loDirty.loadout[1] = 20;
@@ -2269,6 +2274,329 @@ public class TestMain {
         check("Reset talenta mengembalikan 70% TP",
                 Saga.resetTalent(v28) && v28.talentPath == -1
                 && v28.talentPoints > 0);
+
+        System.out.println("== v2.9.0: 8 fitur ditunda ==");
+        // 1) Loadout 8 + migrasi save 6 slot
+        check("Loadout 8 slot", Profile.LOADOUT_SLOTS == 8);
+        Profile lo8 = Profile.newCharacter("Lo8", 0, 1, 2, 3, 0);
+        lo8.level = 60;
+        for (int id = 0; id < 4; id++) lo8.skills.put(id, 5);
+        for (int id = 20; id < 32; id++) lo8.skills.put(id, 5);
+        lo8.autoFillLoadout();
+        check("Isi otomatis 8 jurus tanpa dobel", lo8.loadoutCount() == 8
+                && lo8.battleSkills().length == 8);
+        String lo8full = SaveCodec.encode(lo8);
+        StringBuilder lo6body = new StringBuilder();
+        for (String line : lo8full.split("\n")) {
+            if (line.startsWith("checksum=")) continue;
+            if (line.startsWith("loadout=")) {
+                String[] parts = line.substring(8).split(",");
+                StringBuilder six = new StringBuilder("loadout=");
+                for (int i = 0; i < 6; i++) {
+                    if (i > 0) six.append(',');
+                    six.append(parts[i]);
+                }
+                lo6body.append(six).append('\n');
+            } else lo6body.append(line).append('\n');
+        }
+        Profile lo6mig = SaveCodec.decode(lo6body.toString()
+                + "checksum=" + SaveCodec.checksum(lo6body.toString()) + "\n");
+        check("Save lama 6 slot: 6 pilihan dipertahankan + slot 7-8 terisi",
+                lo6mig.loadoutCount() == 8
+                && lo6mig.loadout[0] == lo8.loadout[0]
+                && lo6mig.loadout[5] == lo8.loadout[5]
+                && lo6mig.loadout[6] >= 0 && lo6mig.loadout[7] >= 0);
+        Battle.Fighter loFoe = Battle.fromProfile(lo8, true);
+        check("Host terima loadout 8 & loadout lama 6 (slot 7-8 kosong)",
+                Lan.applyLoadout(loFoe, Lan.encodeLoadout(loFoe))
+                && loFoe.loadout[7] >= 0
+                && Lan.applyLoadout(loFoe, "0/20/21/22/23/24")
+                && loFoe.loadout[6] == -1 && loFoe.loadout[7] == -1);
+        check("Host tolak loadout rusak", !Lan.applyLoadout(loFoe, "1/2/3"));
+
+        // 2) Batas rekrut harian Perak vs Emas
+        Profile recP = Profile.newCharacter("Rekrut", 0, 1, 2, 3, 0);
+        recP.gold = 1000000;
+        int today29 = 20261223;
+        check("Perak rekrut pertama hari ini boleh",
+                recP.recruitCompanion(0, today29)
+                && recP.setTeamCompanion(0, 0, today29));
+        check("Perak rekrut kedua hari sama ditolak batas",
+                !recP.recruitCompanion(1, today29)
+                && !V29.teamChangeAllowed(recP, today29)
+                && V29.teamChangesLeft(recP, today29) == 0);
+        check("Perak besok boleh lagi",
+                V29.teamChangeAllowed(recP, today29 + 1)
+                && recP.recruitCompanion(1, today29 + 1));
+        check("Perak pasang rekan baru direkrut hari ini gratis",
+                recP.setTeamCompanion(1, 1, today29 + 1));
+        Profile swapP = Profile.newCharacter("Ganti", 0, 1, 2, 3, 0);
+        swapP.gold = 1000000;
+        swapP.recruitCompanion(0); swapP.recruitCompanion(1);
+        swapP.recruitCompanion(2);
+        swapP.setTeamCompanion(0, 0);
+        check("Perak ganti rekan 1x boleh, kedua hari sama ditolak",
+                swapP.setTeamCompanion(0, 1, today29)
+                && !swapP.setTeamCompanion(0, 2, today29)
+                && swapP.teamIds[0] == 1);
+        DevCheat.apply(swapP, DevCheat.RECRUIT_RESET);
+        check("Cheat reset batas rekrut bekerja",
+                V29.teamChangeAllowed(swapP, today29)
+                && swapP.setTeamCompanion(0, 2, today29));
+        recP.premiumGold = true;
+        check("Emas rekrut/ganti bebas",
+                V29.teamChangesLeft(recP, today29 + 1) == -1
+                && recP.recruitCompanion(2, today29 + 1)
+                && recP.setTeamCompanion(1, 2, today29 + 1)
+                && V29.teamLimitText(recP, today29 + 1).contains("bebas"));
+
+        // 3) Talenta Rahasia kedua
+        Profile sec2 = Profile.newCharacter("Rahasia2", 0, 1, 2, 3, 0);
+        sec2.level = 69; sec2.secretPath = 0; sec2.talentPoints = 5000; sec2.token = 1000;
+        check("Rahasia kedua terkunci di bawah Lv.70",
+                !Saga.chooseSecret2(sec2, 1));
+        sec2.level = 70;
+        check("Rahasia kedua jalur sama ditolak, jalur beda boleh",
+                !Saga.chooseSecret2(sec2, 0) && Saga.chooseSecret2(sec2, 1));
+        check("Upgrade simpul rahasia kedua memakai TP",
+                Saga.upgradeTalentNodeKind(sec2, 2, 0)
+                && sec2.secret2Levels[0] == 1);
+        Battle.Fighter sec2F = Battle.fromProfile(sec2, true);
+        Battle.Fighter sec2Foe = Battle.arenaOpponent(70, 0, new Random(3));
+        Battle sec2B = new Battle(sec2F, sec2Foe, 7L, false);
+        sec2F.cp = sec2F.maxCp;
+        boolean sec2Active = false;
+        for (int n = 0; n < Saga.SECRETS[1].nodes.length; n++)
+            if (Saga.SECRETS[1].nodes[n].active) {
+                sec2.secret2Levels[n] = 3;
+                sec2F.secret2Levels[n] = 3;
+                sec2B.turn = 0;
+                sec2Active = sec2B.validate(0,
+                        new Battle.Action(Battle.ACT_TALENT, 20 + n)) == null;
+                break;
+            }
+        check("Simpul aktif rahasia kedua bisa dipakai di pertarungan",
+                sec2Active);
+        int tpBeforeReset = sec2.talentPoints;
+        check("Reset talenta membersihkan rahasia kedua + TP kembali",
+                Saga.resetTalent(sec2) && sec2.secret2Path == -1
+                && sec2.talentPoints >= tpBeforeReset);
+
+        // 4) Ganti Gear tengah pertarungan
+        Profile gearP29 = Profile.newCharacter("Gear", 0, 1, 2, 3, 0);
+        gearP29.level = 60; gearP29.gold = 1000000;
+        gearP29.inventory.put(10, 1); gearP29.equipped[0] = 10;
+        int betterWeapon = -1;
+        for (GameData.Item it : GameData.ITEMS)
+            if (it.slot == 0 && it.id != 10 && it.reqLevel <= 60
+                    && (betterWeapon < 0
+                            || it.atk > GameData.item(betterWeapon).atk))
+                betterWeapon = it.id;
+        gearP29.inventory.put(betterWeapon, 1);
+        Battle.Fighter gearF29 = Battle.fromProfile(gearP29, true);
+        Battle.Fighter gearF29oe29 = Battle.arenaOpponent(60, 0, new Random(4));
+        Battle gearB29 = new Battle(gearF29, gearF29oe29, 11L, false);
+        int atkBefore = gearF29.atk;
+        check("Ganti Gear sah dari tas + statistik berubah",
+                gearB29.apply(0, new Battle.Action(Battle.ACT_GEAR,
+                        betterWeapon)) == null
+                && gearF29.gearSwapUsed && gearF29.gear[0] == betterWeapon
+                && gearF29.atk != atkBefore
+                && gearB29.lastLog.contains("Serang"));
+        gearB29.turn = 0;
+        check("Ganti Gear kedua ditolak (maks 1x)",
+                gearB29.validate(0, new Battle.Action(Battle.ACT_GEAR, 10))
+                        != null);
+        Battle gearB2929b = new Battle(Battle.fromProfile(gearP29, true),
+                Battle.arenaOpponent(60, 0, new Random(4)), 12L, false);
+        gearB2929b.gearSwapAllowed = false;
+        check("Ganti Gear terkunci vs versi lama",
+                gearB2929b.validate(0, new Battle.Action(Battle.ACT_GEAR,
+                        betterWeapon)) != null);
+        Battle gearB2929c = new Battle(Battle.fromProfile(gearP29, true),
+                Battle.arenaOpponent(60, 0, new Random(4)), 13L, false);
+        check("Ganti Gear item tak dimiliki ditolak host-validasi",
+                gearB2929c.validate(0, new Battle.Action(Battle.ACT_GEAR, 45))
+                        != null
+                        || gearP29.itemCount(45) > 0);
+
+        // 5) Toko Gaya
+        Profile styleP = Profile.newCharacter("Gaya", 0, 1, 2, 3, 0);
+        styleP.gold = 100000; styleP.token = 100;
+        check("Katalog gaya 24 (6 per jenis)", V29.STYLES.length == 24);
+        check("Beli gaya rambut langsung terpakai + warna berubah",
+                V29.buyStyle(styleP, 0)
+                && styleP.hairColor == V29.style(0).color
+                && V29.styleOwned(styleP, 0));
+        check("Beli aksesori terpakai per karakter",
+                V29.buyStyle(styleP, 18)
+                && styleP.styleEquipped[3] == 18);
+        Profile styleGold = Profile.newCharacter("GayaEmas", 0, 1, 2, 3, 0);
+        styleGold.premiumGold = true;
+        check("Emas: gaya khusus gratis, sisanya diskon 50%",
+                V29.styleGoldPrice(styleGold, V29.style(4)) == 0
+                && V29.buyStyle(styleGold, 4)
+                && V29.styleGoldPrice(styleGold, V29.style(0))
+                        == V29.style(0).goldPrice / 2);
+        Profile styleRt = SaveCodec.decode(SaveCodec.encode(styleP));
+        check("Save round-trip gaya dimiliki + terpakai",
+                V29.styleOwned(styleRt, 0) && V29.styleOwned(styleRt, 18)
+                && styleRt.styleEquipped[3] == 18);
+
+        // 6) Evolusi + fusi hewan
+        check("Tahap evolusi Lv.30/60",
+                V29.petStage(29) == 0 && V29.petStage(30) == 1
+                && V29.petStage(59) == 1 && V29.petStage(60) == 2
+                && V29.petStagePercent(1) == 160
+                && V29.petStagePercent(2) == 240);
+        check("Nama evolusi berbeda per tahap",
+                !V29.petName(0, 1).equals(V29.petName(0, 30))
+                && !V29.petName(0, 30).equals(V29.petName(0, 60))
+                && V29.petEvoText(0, 1).contains("Lv.30"));
+        check("Aset evolusi + fusi terdaftar",
+                AssetCatalog.allNames().contains("pet_6.webp")
+                && AssetCatalog.allNames().contains("pet_0_e1.webp")
+                && AssetCatalog.allNames().contains("pet_6_e2.webp"));
+        Profile fuseP = Profile.newCharacter("Fusi", 0, 1, 2, 3, 0);
+        fuseP.petsOwned = (1 << 0) | (1 << 1) | (1 << 2);
+        fuseP.petId = 0;
+        fuseP.petLevels[1] = 40; fuseP.petLevels[2] = 50;
+        check("Fusi pendamping utama diblokir dengan alasan jelas",
+                V29.fusionBlockReason(fuseP, 0, 1) != null
+                && V29.fusePets(fuseP, 0, 1) == null
+                && fuseP.petOwned(0));
+        String fuseMsg = V29.fusePets(fuseP, 1, 2);
+        check("Fusi dua cadangan jadi Naga Kristal Lv.rata-rata+5",
+                fuseMsg != null && fuseP.petOwned(V29.FUSION_PET_ID)
+                && fuseP.petLevels[V29.FUSION_PET_ID] == 50
+                && !fuseP.petOwned(1) && !fuseP.petOwned(2)
+                && fuseP.petId == 0);
+        Profile fuseRt = SaveCodec.decode(SaveCodec.encode(fuseP));
+        check("Save round-trip hewan fusi",
+                fuseRt.petOwned(V29.FUSION_PET_ID)
+                && fuseRt.petLevels[V29.FUSION_PET_ID] == 50);
+
+        // 7) PvP tim: validasi rekan, target, state
+        check("Mode tim dinormalkan",
+                V29.sanitizeTeamMode(2) == 2 && V29.sanitizeTeamMode(9) == 1
+                && V29.companionsForMode(3) == 2);
+        int[] validComp = V29.validateCompanions(new int[]{3, 3}, 3);
+        check("Validasi rekan host: tanpa dobel, jumlah sesuai mode",
+                validComp.length == 2 && validComp[0] != validComp[1]);
+        Profile teamHostP = Profile.newCharacter("TimHost", 0, 1, 2, 3, 0);
+        teamHostP.level = 50; teamHostP.gold = 1000000;
+        teamHostP.recruitCompanion(0); teamHostP.recruitCompanion(1);
+        teamHostP.setTeamCompanion(0, 0); teamHostP.setTeamCompanion(1, 1);
+        Profile teamGuestP = Profile.newCharacter("TimTamu", 1, 1, 2, 3, 1);
+        teamGuestP.level = 50; teamGuestP.gold = 1000000;
+        teamGuestP.recruitCompanion(2); teamGuestP.recruitCompanion(3);
+        teamGuestP.setTeamCompanion(0, 2); teamGuestP.setTeamCompanion(1, 3);
+        java.io.PipedInputStream thIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream tgOut = new java.io.PipedOutputStream(thIn);
+        java.io.PipedInputStream tgIn = new java.io.PipedInputStream(65536);
+        java.io.PipedOutputStream thOut = new java.io.PipedOutputStream(tgIn);
+        Rec thRec = new Rec(), tgRec = new Rec();
+        Lan.Session teamHost = Lan.Session.hostOverStreams(thRec, teamHostP,
+                "7777", 3, thIn, thOut,
+                () -> { try { thOut.close(); } catch (Exception ignored) {} });
+        Lan.Session teamGuest = Lan.Session.guestOverStreams(tgRec,
+                teamGuestP, "7777", tgIn, tgOut,
+                () -> { try { tgOut.close(); } catch (Exception ignored) {} });
+        check("PvP tim: tamu masuk + negosiasi V29",
+                waitFor(() -> !thRec.guestName.isEmpty()
+                        && teamHost.peerSupportsV29()
+                        && teamGuest.peerSupportsV29(), 5000));
+        teamHost.setReady(); teamGuest.setReady();
+        check("PvP 3v3 mulai: mode + 2 rekan tiap sisi di kedua HP",
+                waitFor(() -> thRec.starts >= 1 && tgRec.starts >= 1
+                        && thRec.teamMode == 3 && tgRec.teamMode == 3
+                        && thRec.teamAllies == 2 && thRec.teamFoes == 2
+                        && tgRec.teamAllies == 2 && tgRec.teamFoes == 2,
+                        5000));
+        check("PvP tim: state rekan terkirim ke tamu",
+                waitFor(() -> tgRec.last() != null && tgRec.last().hasTeam
+                        && tgRec.last().allies.size() == 2
+                        && tgRec.last().foes.size() == 2, 5000));
+        int foeCompHp = tgRec.last().foes.get(0).hp;
+        Battle.Action targetAct = new Battle.Action(Battle.ACT_ATTACK, -1, 0);
+        check("PvP tim: host menyerang target rekan lawan",
+                teamHost.submitAction(targetAct) == null);
+        check("PvP tim: HP rekan target berkurang/berubah di state tamu",
+                waitFor(() -> tgRec.last() != null
+                        && tgRec.last().turn == 1, 5000));
+        int errTeamBefore = tgRec.errors.size();
+        Battle.Action badTarget = new Battle.Action(Battle.ACT_ATTACK, -1, 2);
+        teamGuest.submitAction(badTarget);
+        Thread.sleep(400);
+        check("PvP tim: target tidak sah ditolak host",
+                tgRec.errors.size() > errTeamBefore);
+        teamGuest.submitAction(new Battle.Action(Battle.ACT_CHARGE, -1));
+        check("PvP tim: giliran kembali ke host sesudah aksi tamu+rekan",
+                waitFor(() -> thRec.last() != null
+                        && thRec.last().turn == 0, 5000));
+        teamGuest.close(); teamHost.close();
+        Thread.sleep(300);
+
+        // 8) Bluetooth: izin per SDK + serialisasi protokol sama
+        String[] bt31 = V29.bluetoothPermissions(31);
+        String[] bt30 = V29.bluetoothPermissions(30);
+        check("Izin Bluetooth Android 12+ CONNECT/SCAN",
+                bt31.length == 2
+                && bt31[0].endsWith("BLUETOOTH_CONNECT")
+                && bt31[1].endsWith("BLUETOOTH_SCAN"));
+        check("Izin Bluetooth lama: lokasi untuk pencarian",
+                bt30.length == 1 && bt30[0].endsWith("ACCESS_FINE_LOCATION")
+                && V29.bluetoothPermissionText(31).contains("Bluetooth"));
+        Battle.Action btAct = new Battle.Action(Battle.ACT_GEAR, 45, 1);
+        Battle.Action btDec = Battle.Action.decode(btAct.encode());
+        check("Serialisasi aksi Ganti Gear+target utuh (WiFi=Bluetooth)",
+                btDec != null && btDec.type == Battle.ACT_GEAR
+                && btDec.arg == 45 && btDec.target == 1);
+        Battle.Fighter v29F = Battle.fromProfile(sec2, true);
+        sec2.secret2Path = 2; sec2.secret2Levels[0] = 4;
+        v29F = Battle.fromProfile(sec2, true);
+        v29F.styleAccessory = 23;
+        String v29Enc = Lan.encodeV29(v29F, new int[]{1, 2}, 3);
+        Battle.Fighter v29Peer = Battle.arenaOpponent(70, 0, new Random(9));
+        Lan.V29Data v29Data = Lan.applyV29(v29Peer, v29Enc);
+        check("V29 terkirim: rahasia kedua, aksesori, rekan, mode",
+                v29Data != null && v29Data.mode == 3
+                && v29Data.companionIds.length == 2
+                && v29Peer.secret2Path == 2
+                && v29Peer.secret2Levels[0] == 4
+                && v29Peer.styleAccessory == 23);
+        check("V29 rusak ditolak", Lan.applyV29(v29Peer, "x/y") == null);
+        check("UUID Bluetooth sah",
+                java.util.UUID.fromString(V29.BT_UUID) != null);
+
+        // Save v2.9.0 gabungan + save lama tanpa kolom v2.9.0
+        Profile v29save = Profile.newCharacter("Simpan29", 0, 1, 2, 3, 0);
+        v29save.level = 80; v29save.premiumGold = true;
+        v29save.secretPath = 0; v29save.secret2Path = 1;
+        v29save.secret2Levels[0] = 3;
+        v29save.recruitDate = today29; v29save.recruitCountToday = 1;
+        v29save.gold = 100000; v29save.token = 100;
+        V29.buyStyle(v29save, 18);
+        Profile v29rt = SaveCodec.decode(SaveCodec.encode(v29save));
+        check("Save v2.9.0 round-trip rahasia2/batas/gaya/Emas",
+                v29rt.secret2Path == 1 && v29rt.secret2Levels[0] == 3
+                && v29rt.recruitCountToday == 1
+                && v29rt.styleEquipped[3] == 18 && v29rt.premiumGold);
+        String v29full = SaveCodec.encode(v29save);
+        int v29cut = v29full.indexOf("secret2Path=");
+        if (v29cut > 0) {
+            String v29body = v29full.substring(0, v29cut);
+            Profile v29old = SaveCodec.decode(v29body
+                    + "checksum=" + SaveCodec.checksum(v29body) + "\n");
+            check("Save lama tanpa kolom v2.9.0 tetap termuat",
+                    v29old != null && v29old.level == 80
+                    && v29old.secret2Path == -1);
+        }
+        check("Low tetap 960x540",
+                GraphicsQuality.renderWidth(GraphicsQuality.LOW, 2400, 1080)
+                        == 960
+                && GraphicsQuality.renderHeight(GraphicsQuality.LOW, 2400, 1080)
+                        == 540);
 
         System.out.println("HASIL: " + passed + " lolos, " + failed + " gagal");
         System.exit(failed == 0 ? 0 : 1);

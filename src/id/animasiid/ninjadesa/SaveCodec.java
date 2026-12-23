@@ -41,7 +41,7 @@ public final class SaveCodec {
         put(b, "equipped", eq.toString());
         put(b, "skills", encodeMap(p.skills));
         put(b, "inventory", encodeMap(p.inventory));
-        // Atur Jurus Pertarungan v2.3.0: 6 slot, -1 kosong. Selalu ditulis
+        // Atur Jurus Pertarungan v2.9.0: 8 slot, -1 kosong. Selalu ditulis
         // (termasuk semua kosong) agar pilihan pengguna tidak ditimpa migrasi.
         StringBuilder lo = new StringBuilder();
         for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
@@ -92,6 +92,14 @@ public final class SaveCodec {
         put(b, "leagueWeek", p.leagueWeek); put(b, "leaguePoints", p.leaguePoints);
         put(b, "leagueClaimed", p.leagueClaimedWeek);
         put(b, "pendingSkill", p.pendingSkill); put(b, "pendingUntil", p.pendingUntil);
+        // v2.9.0 opsional: rahasia kedua, batas rekrut, toko gaya.
+        put(b, "secret2Path", p.secret2Path);
+        put(b, "secret2Levels", join(p.secret2Levels));
+        put(b, "recruitDate", p.recruitDate);
+        put(b, "recruitCount", p.recruitCountToday);
+        put(b, "lastRecruit", p.lastRecruitId);
+        put(b, "styleOwned", p.styleOwnedMask);
+        put(b, "styleEquipped", join(p.styleEquipped));
         String body = b.toString();
         return body + "checksum=" + checksum(body) + "\n";
     }
@@ -156,9 +164,9 @@ public final class SaveCodec {
         p.pvpWins = range(num(kv, "pvpW"), 0, 1_000_000);
         p.pvpLosses = range(num(kv, "pvpL"), 0, 1_000_000);
         p.missionsDone = numL(kv, "missions") & ((1L << 40) - 1);
-        p.petId = range(num(kv, "pet"), -1, 5);
+        p.petId = range(num(kv, "pet"), -1, GameData.PETS.length - 1);
         p.petLevel = range(num(kv, "petLevel"), 1, Profile.MAX_LEVEL);
-        p.petsOwned = kv.containsKey("petsOwned") ? range(num(kv, "petsOwned"), 0, 63) : (p.petId >= 0 ? (1 << p.petId) : 0);
+        p.petsOwned = kv.containsKey("petsOwned") ? range(num(kv, "petsOwned"), 0, (1 << GameData.PETS.length) - 1) : (p.petId >= 0 ? (1 << p.petId) : 0);
         p.petXp = kv.containsKey("petXp") ? range(num(kv, "petXp"), 0, 1000000) : 0;
         p.forgeWeapon = kv.containsKey("forgeW") ? range(num(kv, "forgeW"), 0, 30) : 0;
         p.forgeArmor = kv.containsKey("forgeA") ? range(num(kv, "forgeA"), 0, 30) : 0;
@@ -228,10 +236,11 @@ public final class SaveCodec {
         }
         p.rankRuleVersion = 2;
         if (p.skills.isEmpty()) p.skills.put(p.element * 4, 1);
-        // Loadout v2.3.0. Save lama tanpa kolom ini: isi otomatis 6 jurus
-        // dimiliki terkuat agar tidak ada yang kehilangan akses bertarung.
-        // Save baru dihormati apa adanya (termasuk slot kosong pilihan
-        // pengguna), hanya dibersihkan dari dobel/tak dimiliki/pasif.
+        // Loadout v2.3.0/v2.9.0 (8 slot). Save lama tanpa kolom ini:
+        // isi otomatis 8 jurus terkuat. Save 6 slot (v2.8.0 ke bawah):
+        // 6 pilihan pengguna dipertahankan, slot 7-8 diisi otomatis
+        // jurus terkuat berikutnya yang belum terpasang (aman, bisa
+        // diganti di Atur Jurus). Save 8 slot dihormati apa adanya.
         if (kv.containsKey("loadout")) {
             String[] parts = kv.get("loadout").split(",", -1);
             for (int i = 0; i < Profile.LOADOUT_SLOTS; i++) {
@@ -239,6 +248,19 @@ public final class SaveCodec {
                 p.loadout[i] = range(id, -1, 65);
             }
             p.sanitizeLoadout();
+            if (parts.length <= 6) {
+                java.util.List<Integer> owned = p.ownedBattleSkills();
+                owned.sort((x, y) -> {
+                    int d = p.skillStrength(y) - p.skillStrength(x);
+                    return d != 0 ? d : x - y;
+                });
+                for (int id : owned) {
+                    int slot = p.firstEmptyLoadoutSlot();
+                    if (slot < 0) break;
+                    if (slot >= 6 && !p.loadoutContains(id))
+                        p.loadout[slot] = id;
+                }
+            }
         } else {
             p.autoFillLoadout();
         }
@@ -340,6 +362,22 @@ public final class SaveCodec {
         if (p.pendingSkill >= 0 && GameData.skill(p.pendingSkill) == null) {
             p.pendingSkill = -1; p.pendingUntil = 0;
         }
+        // v2.9.0 opsional; save lama memakai nilai bawaan.
+        p.secret2Path = kv.containsKey("secret2Path")
+                ? range(num(kv, "secret2Path"), -1, Saga.SECRETS.length - 1) : -1;
+        readArray(kv, "secret2Levels", p.secret2Levels, 0, 10);
+        if (p.secret2Path < 0 || p.secret2Path == p.secretPath) {
+            p.secret2Path = -1;
+            java.util.Arrays.fill(p.secret2Levels, 0);
+        }
+        p.recruitDate = optRange(kv, "recruitDate", 0, 99999999);
+        p.recruitCountToday = optRange(kv, "recruitCount", 0, 99);
+        p.lastRecruitId = kv.containsKey("lastRecruit")
+                ? range(num(kv, "lastRecruit"), -1, Team.COMPANIONS.length - 1) : -1;
+        p.styleOwnedMask = optRange(kv, "styleOwned", 0,
+                (1 << V29.STYLES.length) - 1);
+        readArray(kv, "styleEquipped", p.styleEquipped, -1, V29.STYLES.length - 1);
+        V29.sanitizeStyles(p);
         p.clampVitals();
         if (p.hp <= 0) p.hp = 1;
         return p;

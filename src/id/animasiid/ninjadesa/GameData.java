@@ -477,7 +477,7 @@ public final class GameData {
         Pet(int id, String name, int atk, int hp, int power, int color, int kind, String desc) {
             this.id = id; this.name = name; this.atkBonus = atk; this.hpBonus = hp;
             this.power = power; this.color = color; this.kind = kind; this.desc = desc;
-            int[][] prices = {{2500, 0}, {3500, 0}, {3000, 0}, {9000, 40}, {12000, 60}, {0, 450}};
+            int[][] prices = {{2500, 0}, {3500, 0}, {3000, 0}, {9000, 40}, {12000, 60}, {0, 450}, {0, 0}};
             this.priceGold = prices[id][0];
             this.priceToken = prices[id][1];
         }
@@ -491,6 +491,10 @@ public final class GameData {
         new Pet(3, "Rubah Senja", 7, 30, 16, 0xFFFF7043, 3, "Rubah cepat dengan ekor berapi kecil."),
         new Pet(4, "Kura Gunung", 2, 90, 8, 0xFFA1887F, 4, "Kura kuat, cangkangnya seperti perisai."),
         new Pet(5, "Naga Kecil Awan", 10, 60, 22, 0xFFBA68C8, 5, "Naga kecil penjaga gerbang desa."),
+        // v2.9.0 hewan langka hasil fusi dua hewan cadangan di Villa;
+        // tidak dijual di toko dan tidak bisa ditangkap di misi.
+        new Pet(6, "Naga Kristal Desa", 16, 110, 34, 0xFF80DEEA, 5,
+                "Naga kristal langka hasil fusi dua hewan cadangan di Villa Hewan."),
     };
 
     public static final class Mission {

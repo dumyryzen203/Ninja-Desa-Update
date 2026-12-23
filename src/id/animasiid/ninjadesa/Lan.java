@@ -152,8 +152,11 @@ public final class Lan {
     public static boolean applyLoadout(Battle.Fighter f, String text) {
         if (f == null || text == null || text.isEmpty() || text.length() > 200) return false;
         String[] parts = text.split("/", -1);
-        if (parts.length != Profile.LOADOUT_SLOTS) return false;
+        // Lawan lama mengirim 6 slot: slot 7-8 kosong (terkunci vs lama).
+        if (parts.length != 6 && parts.length != Profile.LOADOUT_SLOTS)
+            return false;
         int[] values = new int[Profile.LOADOUT_SLOTS];
+        java.util.Arrays.fill(values, -1);
         try {
             for (int i = 0; i < parts.length; i++) values[i] = range(parse(parts[i]), -1, 65);
         } catch (Exception e) {
@@ -209,6 +212,78 @@ public final class Lan {
                 f.shield += 40 + f.talentLevels[2] * 25;
             return true;
         } catch (Exception e) { return false; }
+    }
+
+    /** Data ekstensi v2.9.0 hasil baca lawan. */
+    public static final class V29Data {
+        public int mode = 1;
+        public int[] companionIds = new int[0];
+    }
+    /**
+     * Ekstensi v2.9.0: talenta rahasia kedua, aksesori gaya, daftar
+     * perlengkapan tas (validasi Ganti Gear), rekan tim, mode tim host.
+     * Hanya dikirim ke lawan yang mengumumkan dukungan V29 lebih dulu
+     * (host mengumumkan; tamu membalas), jadi versi lama tidak pernah
+     * menerima pesan ini dan fitur v2.9.0 terkunci melawannya.
+     */
+    public static String encodeV29(Battle.Fighter f, int[] companionIds,
+                                   int mode) {
+        StringBuilder b = new StringBuilder();
+        b.append(f.secret2Path);
+        for (int v : f.secret2Levels) b.append('/').append(v);
+        b.append('/').append(f.styleAccessory).append('/');
+        boolean first = true;
+        for (int id : f.ownedGear) {
+            if (!first) b.append('-');
+            b.append(id); first = false;
+        }
+        if (first) b.append('-');
+        b.append('/');
+        if (companionIds == null || companionIds.length == 0) b.append('-');
+        else for (int i = 0; i < companionIds.length; i++) {
+            if (i > 0) b.append('-');
+            b.append(companionIds[i]);
+        }
+        b.append('/').append(V29.sanitizeTeamMode(mode));
+        return b.toString();
+    }
+    public static V29Data applyV29(Battle.Fighter f, String text) {
+        if (f == null || text == null || text.length() > 2000) return null;
+        try {
+            String[] p = text.split("/", -1);
+            if (p.length != 8) return null;
+            int secret2 = range(parse(p[0]), -1, Saga.SECRETS.length - 1);
+            int[] levels = new int[3];
+            for (int i = 0; i < 3; i++) levels[i] = range(parse(p[1 + i]), 0, 10);
+            int accessory = range(parse(p[4]), -1, V29.STYLES.length - 1);
+            java.util.Set<Integer> gear = new java.util.HashSet<>();
+            if (!"-".equals(p[5])) {
+                for (String part : p[5].split("-", -1)) {
+                    int id = range(parse(part), 0, 199);
+                    GameData.Item it = GameData.item(id);
+                    if (it != null && !it.consumable()) gear.add(id);
+                }
+            }
+            V29Data data = new V29Data();
+            if (!"-".equals(p[6])) {
+                String[] ids = p[6].split("-", -1);
+                if (ids.length > 2) return null;
+                data.companionIds = new int[ids.length];
+                for (int i = 0; i < ids.length; i++)
+                    data.companionIds[i] = range(parse(ids[i]), -1,
+                            Team.COMPANIONS.length - 1);
+            }
+            data.mode = V29.sanitizeTeamMode(parse(p[7]));
+            f.secret2Path = secret2;
+            System.arraycopy(levels, 0, f.secret2Levels, 0, 3);
+            V29.StyleItem acc = V29.style(accessory);
+            f.styleAccessory = acc != null && acc.kind == 3 ? accessory : -1;
+            f.ownedGear.clear();
+            f.ownedGear.addAll(gear);
+            for (int id : f.gear) if (id >= 0) f.ownedGear.add(id);
+            if (f.backItem >= 0) f.ownedGear.add(f.backItem);
+            return data;
+        } catch (Exception e) { return null; }
     }
 
     public static Battle.Fighter decodeFighter(String s) {
@@ -295,7 +370,23 @@ public final class Lan {
         public final int[] eventDotPower = new int[2];
         public final int[] chakraSealTurns = new int[2];
         public final int[] controlTurns = new int[2], controlImmuneTurns = new int[2];
+        // Ekstensi v2.9.0: rekan tim + perlengkapan pemain utama.
+        public boolean hasTeam = false;
+        public final List<FighterSnap> allies = new ArrayList<>();
+        public final List<FighterSnap> foes = new ArrayList<>();
+        public final int[][] mainGear = new int[2][6];
+        public final int[] mainBack = {-1, -1};
+        public final boolean[] gearSwapUsed = new boolean[2];
+        public final int[] mainAtk = new int[2], mainDef = new int[2];
+        public final int[] mainMaxHp = new int[2];
         State() { cooldowns.add(new HashMap<>()); cooldowns.add(new HashMap<>()); items.add(new HashMap<>()); items.add(new HashMap<>()); }
+    }
+    /** Cuplikan keadaan satu rekan tim untuk sinkronisasi tamu. */
+    public static final class FighterSnap {
+        public int hp, cp, shield, burn, poison, stun, nature;
+        public boolean dodging;
+        public final Map<Integer, Integer> cooldowns = new HashMap<>();
+        public final Map<Integer, Integer> items = new HashMap<>();
     }
 
     static String encodeState(Battle b, long remainMs) {
@@ -308,6 +399,10 @@ public final class Lan {
      * mendukung event1; versi lama tidak pernah menerima bagian itu.
      */
     static String encodeState(Battle b, long remainMs, boolean includeEvent) {
+        return encodeState(b, remainMs, includeEvent, false);
+    }
+    static String encodeState(Battle b, long remainMs, boolean includeEvent,
+                              boolean includeTeam) {
         StringBuilder s = new StringBuilder();
         s.append(b.turn).append(';').append(b.winner).append(';').append(b.round).append(';')
          .append(b.lastEventKind).append(';').append(b.lastDamage).append(';').append(b.lastActor)
@@ -345,13 +440,69 @@ public final class Lan {
                  .append(',').append(f.controlTurns).append(',').append(f.controlImmuneTurns);
             }
         }
+        if (includeTeam) {
+            // Bagian v2.9.0 hanya untuk lawan v2.9.0: keadaan rekan
+            // kedua tim + perlengkapan/statistik pemain utama sesudah
+            // Ganti Gear, agar layar tamu sama persis dengan host.
+            s.append("|t1;");
+            appendSnaps(s, b.allies);
+            s.append(';');
+            appendSnaps(s, b.foesExtra);
+            for (int i = 0; i < 2; i++) {
+                Battle.Fighter f = b.f[i];
+                s.append(';');
+                for (int g = 0; g < 6; g++) {
+                    if (g > 0) s.append(',');
+                    s.append(f.gear[g]);
+                }
+                s.append(',').append(f.backItem)
+                 .append(',').append(f.gearSwapUsed ? 1 : 0)
+                 .append(',').append(f.atk).append(',').append(f.def)
+                 .append(',').append(f.maxHp);
+            }
+        }
         return s.toString();
+    }
+    private static void appendSnaps(StringBuilder s,
+                                    List<Battle.Fighter> fighters) {
+        if (fighters.isEmpty()) { s.append('-'); return; }
+        for (int i = 0; i < fighters.size(); i++) {
+            if (i > 0) s.append('~');
+            Battle.Fighter f = fighters.get(i);
+            s.append(f.hp).append(',').append(f.cp).append(',')
+             .append(f.shield).append(',').append(f.burnTurns).append(',')
+             .append(f.poisonTurns).append(',').append(f.stunTurns)
+             .append(',').append(f.dodging ? 1 : 0).append(',')
+             .append(encodeMap(f.cooldowns).replace(',', '/')).append(',')
+             .append(encodeMap(f.items).replace(',', '/')).append(',')
+             .append(f.nature);
+        }
+    }
+    private static void decodeSnaps(String text, List<FighterSnap> out) {
+        if ("-".equals(text) || text.isEmpty()) return;
+        for (String part : text.split("~", -1)) {
+            String[] p = part.split(",", -1);
+            if (p.length != 10) throw new IllegalArgumentException("Rekan rusak");
+            FighterSnap snap = new FighterSnap();
+            snap.hp = range(parse(p[0]), 0, 20000);
+            snap.cp = range(parse(p[1]), 0, 10000);
+            snap.shield = range(parse(p[2]), 0, 20000);
+            snap.burn = range(parse(p[3]), 0, 20);
+            snap.poison = range(parse(p[4]), 0, 20);
+            snap.stun = range(parse(p[5]), 0, 20);
+            snap.dodging = parse(p[6]) != 0;
+            decodeMap(p[7].replace("/", ","), snap.cooldowns, 0, 1022, 0, 20);
+            decodeMap(p[8].replace('/', ','), snap.items, 0, 199, 0, 999);
+            snap.nature = range(parse(p[9]), 0, 100);
+            out.add(snap);
+        }
+        if (out.size() > 2) throw new IllegalArgumentException("Rekan berlebih");
     }
 
     public static State decodeState(String s) {
         if (s == null || s.length() > MAX_LINE) throw new IllegalArgumentException("State terlalu besar");
         String[] parts = s.split("\\|", -1);
-        if (parts.length != 3 && parts.length != 4)
+        if (parts.length < 3 || parts.length > 5)
             throw new IllegalArgumentException("State rusak");
         String[] h = parts[0].split(";", -1);
         if (h.length != 8) throw new IllegalArgumentException("State rusak");
@@ -375,18 +526,18 @@ public final class Lan {
             st.poison[i] = range(parse(p[4]), 0, 20);
             st.stun[i] = range(parse(p[5]), 0, 20);
             st.dodging[i] = parse(p[6]) != 0;
-            decodeMap(p[7].replace("/", ","), st.cooldowns.get(i), 0, 1012, 0, 20);
+            decodeMap(p[7].replace("/", ","), st.cooldowns.get(i), 0, 1022, 0, 20);
             decodeMap(p[8].replace('/', ','), st.items.get(i), 0, 199, 0, 999);
             st.nature[i] = range(parse(p[9]), 0, 100);
         }
-        if (parts.length == 4) {
+        if (parts.length >= 4 && parts[3].startsWith("x1")) {
             String[] ext = parts[3].split(";", -1);
             if (ext.length != 3) throw new IllegalArgumentException("Ekstensi state rusak");
             String[] hExt = ext[0].split(",", -1);
             if (hExt.length != 6 || !"x1".equals(hExt[0]))
                 throw new IllegalArgumentException("Ekstensi state rusak");
             st.hasEvent = true;
-            st.actionType = range(parse(hExt[1]), -1, 8);
+            st.actionType = range(parse(hExt[1]), -1, 9);
             st.actionArg = range(parse(hExt[2]), -1, 1000);
             st.crit = parse(hExt[3]) != 0;
             st.reflectDamage = range(parse(hExt[4]), 0, 100000);
@@ -411,7 +562,61 @@ public final class Lan {
                 st.controlImmuneTurns[i] = range(parse(p[14]), 0, 20);
             }
         }
+        for (int pi = 3; pi < parts.length; pi++) {
+            if (!parts[pi].startsWith("t1;")) continue;
+            String[] team = parts[pi].split(";", -1);
+            if (team.length != 5)
+                throw new IllegalArgumentException("State tim rusak");
+            st.hasTeam = true;
+            decodeSnaps(team[1], st.allies);
+            decodeSnaps(team[2], st.foes);
+            for (int i = 0; i < 2; i++) {
+                String[] g = team[3 + i].split(",", -1);
+                if (g.length != 11)
+                    throw new IllegalArgumentException("Gear state rusak");
+                for (int k = 0; k < 6; k++)
+                    st.mainGear[i][k] = range(parse(g[k]), -1, 199);
+                st.mainBack[i] = range(parse(g[6]), -1, 199);
+                st.gearSwapUsed[i] = parse(g[7]) != 0;
+                st.mainAtk[i] = range(parse(g[8]), 0, 3000);
+                st.mainDef[i] = range(parse(g[9]), 0, 3000);
+                st.mainMaxHp[i] = range(parse(g[10]), 1, 30000);
+            }
+        }
         return st;
+    }
+
+    /** Terapkan state lengkap termasuk rekan tim + gear (v2.9.0). */
+    public static void applyStateTo(Battle battle, State st) {
+        applyStateTo(battle.f, st);
+        if (!st.hasTeam) return;
+        applySnaps(battle.allies, st.allies);
+        applySnaps(battle.foesExtra, st.foes);
+        for (int i = 0; i < 2; i++) {
+            System.arraycopy(st.mainGear[i], 0, battle.f[i].gear, 0, 6);
+            battle.f[i].backItem = st.mainBack[i];
+            battle.f[i].gearSwapUsed = st.gearSwapUsed[i];
+            battle.f[i].atk = st.mainAtk[i];
+            battle.f[i].def = st.mainDef[i];
+            battle.f[i].maxHp = st.mainMaxHp[i];
+            if (battle.f[i].hp > battle.f[i].maxHp)
+                battle.f[i].hp = battle.f[i].maxHp;
+        }
+    }
+    private static void applySnaps(List<Battle.Fighter> fighters,
+                                   List<FighterSnap> snaps) {
+        for (int i = 0; i < fighters.size() && i < snaps.size(); i++) {
+            Battle.Fighter f = fighters.get(i);
+            FighterSnap snap = snaps.get(i);
+            f.hp = Math.min(f.maxHp, snap.hp);
+            f.cp = Math.min(f.maxCp, snap.cp);
+            f.shield = snap.shield;
+            f.burnTurns = snap.burn; f.poisonTurns = snap.poison;
+            f.stunTurns = snap.stun; f.dodging = snap.dodging;
+            f.nature = snap.nature;
+            f.cooldowns.clear(); f.cooldowns.putAll(snap.cooldowns);
+            f.items.clear(); f.items.putAll(snap.items);
+        }
     }
 
     public static void applyStateTo(Battle.Fighter[] fighters, State st) {
@@ -528,6 +733,13 @@ public final class Lan {
         void onStatus(String msg);
         void onLobby(String guestName, boolean hostReady, boolean guestReady);
         void onBattleStart(int myIndex, Battle.Fighter me, Battle.Fighter foe);
+        /** Mode tim v2.9.0: allies = rekan sisi 0, foes = rekan sisi 1. */
+        default void onBattleStartTeam(int myIndex, Battle.Fighter me,
+                                       Battle.Fighter foe,
+                                       List<Battle.Fighter> allies,
+                                       List<Battle.Fighter> foes, int mode) {
+            onBattleStart(myIndex, me, foe);
+        }
         void onState(State state);
         void onError(String msg);
         void onDisconnected(String msg, boolean iWinByDisconnect);
@@ -565,6 +777,12 @@ public final class Lan {
         private volatile String peerLoadoutText = "";
         private volatile boolean peerV28 = false; // lawan mendukung v2.8.0
         private volatile String peerV28Text = "";
+        private volatile boolean peerV29 = false; // lawan mendukung v2.9.0
+        private volatile String peerV29Text = "";
+        private volatile int[] peerCompanionIds = new int[0];
+        private volatile int teamMode = 1; // host memilih, tamu mengikuti
+        private volatile boolean noReconnect = false; // transport Bluetooth
+        private volatile long guestJoinedAt = 0;
         private volatile String peerExt = "";
         private volatile String localExt = "";
         private volatile long lastMyChatAt = 0, lastGuestChatAt = 0;
@@ -576,13 +794,18 @@ public final class Lan {
             this.cb = cb; this.host = host; this.myProfile = profile; this.code = code; this.port = port;
         }
 
-        public static Session host(Callback cb, Profile profile, String code, int port) {
+        public static Session host(Callback cb, Profile profile, String code,
+                                   int port, int mode) {
             Session s = new Session(cb, true, profile, code, port);
+            s.teamMode = V29.sanitizeTeamMode(mode);
             s.token = UUID.randomUUID().toString();
             Thread t = new Thread(s::hostLoop, "nd-host");
             t.setDaemon(true); t.start();
             s.startTimer();
             return s;
+        }
+        public static Session host(Callback cb, Profile profile, String code, int port) {
+            return host(cb, profile, code, port, 1);
         }
 
         public static Session guest(Callback cb, Profile profile, String ip, int port, String code) {
@@ -609,6 +832,19 @@ public final class Lan {
         private String localV28() {
             return encodeV28(Battle.fromProfile(myProfile, true));
         }
+        private String localV29() {
+            return encodeV29(Battle.fromProfile(myProfile, true),
+                    V29.myCompanionIds(myProfile, teamMode), teamMode);
+        }
+        /** Mode tim pilihan host (1/2/3); tamu mengikuti pengumuman host. */
+        public void setTeamMode(int mode) {
+            if (!host) return;
+            teamMode = V29.sanitizeTeamMode(mode);
+            synchronized (battleLock) {
+                if (battle == null && out != null) lobbyUpdate();
+            }
+        }
+        public int teamMode() { return teamMode; }
 
         private void status(String m) { try { cb.onStatus(m); } catch (Exception ignored) {} }
         private void error(String m) { try { cb.onError(m); } catch (Exception ignored) {} }
@@ -656,9 +892,13 @@ public final class Lan {
          * Dipakai uji desktop di lingkungan yang memblokir socket;
          * protokol dan logika otoritatifnya sama persis dengan jalur socket.
          */
-        static Session hostOverStreams(Callback cb, Profile profile, String code,
-                                       InputStream input, OutputStream output, Runnable closer) {
+        public static Session hostOverStreams(Callback cb, Profile profile,
+                                       String code, int mode,
+                                       InputStream input, OutputStream output,
+                                       Runnable closer) {
             Session s = new Session(cb, true, profile, code, TCP_PORT);
+            s.teamMode = V29.sanitizeTeamMode(mode);
+            s.noReconnect = true;
             s.token = UUID.randomUUID().toString();
             s.attachStreams(input, output, closer);
             s.startTimer();
@@ -675,6 +915,7 @@ public final class Lan {
                     s.peerChat = p.length > 3 && "chat1".equals(p[3]);
                     synchronized (s.battleLock) {
                         s.foeFighter = guestFighter;
+                        s.guestJoinedAt = System.currentTimeMillis();
                         s.foeName = guestFighter.name;
                         s.send("WELCOME|" + s.token + "|" + enc(profile.name) + "|chat1");
                         s.lobbyUpdate();
@@ -688,9 +929,16 @@ public final class Lan {
             return s;
         }
 
-        static Session guestOverStreams(Callback cb, Profile profile, String code,
-                                        InputStream input, OutputStream output, Runnable closer) {
+        static Session hostOverStreams(Callback cb, Profile profile, String code,
+                                       InputStream input, OutputStream output, Runnable closer) {
+            return hostOverStreams(cb, profile, code, 1, input, output, closer);
+        }
+        public static Session guestOverStreams(Callback cb, Profile profile,
+                                        String code,
+                                        InputStream input, OutputStream output,
+                                        Runnable closer) {
             Session s = new Session(cb, false, profile, code, TCP_PORT);
+            s.noReconnect = true;
             s.attachStreams(input, output, closer);
             Battle.Fighter me = Battle.fromProfile(profile, true);
             s.localExt = encodeFighterExt(me);
@@ -736,7 +984,8 @@ public final class Lan {
                             send("LOBBY|1|1|event1|" + localExtension());
                             send("LOADOUT|" + encodeLoadout(battle.f[0]));
                             send("V28|" + encodeV28(battle.f[0]));
-                            send("START|1|" + encodeFighter(battle.f[1]) + "|" + encodeFighter(battle.f[0]));
+                            if (peerV29) send("V29|" + localV29());
+                            send(startMessage());
                             broadcastState();
                             status(foeName + " tersambung kembali.");
                             readGuestLoop();
@@ -773,6 +1022,7 @@ public final class Lan {
                         return;
                     }
                     foeFighter = guestFighter;
+                    guestJoinedAt = System.currentTimeMillis();
                     foeName = guestFighter.name;
                     foeReady = false;
                     attach(s);
@@ -816,6 +1066,9 @@ public final class Lan {
             // Pengumuman dukungan Atur Jurus; tamu lama mengabaikan pesan ini.
             send("LOADOUT|" + localLoadout());
             send("V28|" + localV28());
+            // Pengumuman v2.9.0 + mode tim; tamu lama mengabaikannya,
+            // tamu v2.9.0 membalas V29-nya sendiri.
+            send("V29|" + localV29());
             try { cb.onLobby(foeName, myReady, foeReady); } catch (Exception ignored) {}
         }
 
@@ -858,10 +1111,11 @@ public final class Lan {
                             if (p.length > 2 && "event1".equals(p[1])) {
                                 peerEvent = true;
                                 peerExt = p[2];
-                            } else {
-                                peerEvent = false;
-                                peerExt = "";
                             }
+                            // READY polos sesudah negosiasi ekstensi
+                            // (mis. pemicu mulai dari V29) tidak boleh
+                            // menurunkan dukungan event yang sudah
+                            // terbukti pada sesi yang sama.
                             foeReady = true;
                             lobbyUpdate();
                             maybeStartBattle();
@@ -889,11 +1143,25 @@ public final class Lan {
                             if (battle != null) applyV28(battle.f[1], peerV28Text);
                         }
                         break;
+                    case "V29":
+                        synchronized (battleLock) {
+                            peerV29 = true;
+                            peerV29Text = p.length > 1 ? p[1] : "";
+                            Battle.Fighter target = battle != null
+                                    ? battle.f[1] : foeFighter;
+                            if (target != null) {
+                                V29Data data = applyV29(target, peerV29Text);
+                                if (data != null)
+                                    peerCompanionIds = data.companionIds;
+                            }
+                            maybeStartBattle();
+                        }
+                        break;
                     case "ACTION": {
                         Battle.Action a = p.length > 1 ? Battle.Action.decode(p[1]) : null;
                         synchronized (battleLock) {
                             if (battle == null) { send("ERROR|Pertarungan belum mulai."); break; }
-                            String err = battle.apply(1, a);
+                            String err = hostApply(1, a);
                             if (err != null) send("ERROR|" + enc(err));
                             else afterAction();
                         }
@@ -934,49 +1202,211 @@ public final class Lan {
             }
         }
 
+        /** Rekan tim tervalidasi host untuk satu sisi. */
+        private List<Battle.Fighter> buildCompanions(int[] ids, int mode,
+                                                     int ownerLevel) {
+            List<Battle.Fighter> out = new ArrayList<>();
+            for (int id : V29.validateCompanions(ids, mode)) {
+                Battle.Fighter ally = Team.fighterForLevel(id, ownerLevel);
+                if (ally != null) out.add(ally);
+            }
+            return out;
+        }
+        private int[] companionIdsOf(List<Battle.Fighter> fighters,
+                                     int[] fallbackIds, int mode) {
+            // Id rekan disimpan dari daftar tervalidasi saat mulai;
+            // untuk START ulang cukup kirim daftar yang sama.
+            return V29.validateCompanions(fallbackIds, mode);
+        }
+        private int[] hostCompanionIds = new int[0];
+        private int[] guestCompanionIds = new int[0];
+        private int battleTeamMode = 1;
+
+        /** Pesan START; mode tim hanya ditambah untuk lawan v2.9.0. */
+        private String startMessage() {
+            String base = "START|1|" + encodeFighter(battle.f[1])
+                    + "|" + encodeFighter(battle.f[0]);
+            if (!peerV29 || battleTeamMode <= 1) return base;
+            return base + "|" + battleTeamMode
+                    + "|" + joinIds(hostCompanionIds)
+                    + "|" + joinIds(guestCompanionIds);
+        }
+        private static String joinIds(int[] ids) {
+            if (ids == null || ids.length == 0) return "-";
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < ids.length; i++) {
+                if (i > 0) b.append('-');
+                b.append(ids[i]);
+            }
+            return b.toString();
+        }
+        static int[] parseIds(String text) {
+            if (text == null || "-".equals(text) || text.isEmpty())
+                return new int[0];
+            String[] parts = text.split("-", -1);
+            int[] out = new int[Math.min(2, parts.length)];
+            for (int i = 0; i < out.length; i++) {
+                try { out[i] = Integer.parseInt(parts[i]); }
+                catch (Exception e) { out[i] = -1; }
+            }
+            return out;
+        }
+        /**
+         * Kunci fitur v2.9.0 melawan versi lama di salinan petarung
+         * duel ini saja (save/loadout tersimpan tidak berubah):
+         * slot jurus 7-8 kosong, rahasia kedua nonaktif, Ganti Gear
+         * dan mode tim terkunci dengan penjelasan di UI.
+         */
+        private void lockV29Features(Battle.Fighter f) {
+            f.loadout[6] = -1;
+            f.loadout[7] = -1;
+            f.secret2Path = -1;
+            java.util.Arrays.fill(f.secret2Levels, 0);
+        }
+
         private void maybeStartBattle() {
             if (!host || battle != null || !myReady || !foeReady || foeFighter == null) return;
+            // Beri waktu negosiasi V29 selesai bila kedua pemain
+            // menekan Siap sangat cepat; timer mencoba lagi tiap
+            // 500 ms. Lawan lama: duel mulai sesudah jeda singkat ini.
+            if (!peerV29 && guestJoinedAt > 0
+                    && System.currentTimeMillis() - guestJoinedAt < 1200)
+                return;
             myFighter = Battle.fromProfile(myProfile, true);
             localExt = encodeFighterExt(myFighter);
             Battle.Fighter guest = foeFighter;
             if (peerEvent) applyFighterExt(guest, peerExt);
-            // Tamu versi baru: tegakkan loadout-nya. Tamu lama: tanpa
-            // batasan loadout, aturan lama (event terkunci) tetap berlaku.
             if (peerLoadout) applyLoadout(guest, peerLoadoutText);
             if (peerV28) applyV28(guest, peerV28Text);
+            if (peerV29) {
+                V29Data data = applyV29(guest, peerV29Text);
+                if (data != null) peerCompanionIds = data.companionIds;
+            }
             guest.hp = guest.maxHp; guest.cp = guest.maxCp;
             battle = new Battle(myFighter, guest, System.nanoTime(), false);
             battle.eventSkillsAllowed = peerEvent;
             battle.itemLimit = 5; // batas ramuan PvP v2.8.0
-            battle.lastLog = "Duel dimulai! " + myFighter.name + " melawan " + guest.name + ".";
+            battle.gearSwapAllowed = peerV29;
+            battleTeamMode = peerV29 ? V29.sanitizeTeamMode(teamMode) : 1;
+            if (!peerV29) {
+                lockV29Features(myFighter);
+                lockV29Features(guest);
+                if (teamMode > 1)
+                    status("Mode tim " + V29.teamModeName(teamMode)
+                            + " terkunci: lawan versi lama. Duel 1v1 dimulai; "
+                            + "minta lawan memperbarui ke v2.9.0.");
+            }
+            battle.teamMode = battleTeamMode > 1;
+            hostCompanionIds = V29.myCompanionIds(myProfile, battleTeamMode);
+            guestCompanionIds = V29.validateCompanions(peerCompanionIds,
+                    battleTeamMode);
+            if (battle.teamMode) {
+                battle.allies.addAll(buildCompanions(hostCompanionIds,
+                        battleTeamMode, myFighter.level));
+                battle.foesExtra.addAll(buildCompanions(guestCompanionIds,
+                        battleTeamMode, guest.level));
+            }
+            battle.lastLog = (battle.teamMode
+                    ? "Duel tim " + V29.teamModeName(battleTeamMode) + " dimulai! "
+                    : "Duel dimulai! ")
+                    + myFighter.name + " melawan " + guest.name + ".";
             resultReported = false;
             rematchMine = rematchFoe = false;
             turnDeadline = System.currentTimeMillis() + TURN_MS;
-            send("START|1|" + encodeFighter(guest) + "|" + encodeFighter(myFighter));
-            try { cb.onBattleStart(0, myFighter, guest); } catch (Exception ignored) {}
+            send(startMessage());
+            try {
+                cb.onBattleStartTeam(0, myFighter, guest,
+                        battle.allies, battle.foesExtra, battleTeamMode);
+            } catch (Exception ignored) {}
             broadcastState();
         }
 
         private void maybeRematch() {
             if (!host || battle == null || !battle.finished() || !rematchMine || !rematchFoe) return;
             Battle.Fighter a = battle.f[0], b = battle.f[1];
+            List<Battle.Fighter> allies = battle.allies;
+            List<Battle.Fighter> foes = battle.foesExtra;
             Battle.resetForRematch(a);
             Battle.resetForRematch(b);
+            for (Battle.Fighter f : allies) Battle.resetForRematch(f);
+            for (Battle.Fighter f : foes) Battle.resetForRematch(f);
             // Loadout terbaru dari lobi berlaku pada tanding ulang.
             applyLoadout(a, localLoadout());
             if (peerLoadout) applyLoadout(b, peerLoadoutText);
             if (peerV28) applyV28(b, peerV28Text);
+            if (peerV29) applyV29(b, peerV29Text);
+            // Perlengkapan hasil Ganti Gear duel lalu tidak dibawa:
+            // salinan host dibangun ulang dari profil tersimpan.
+            Battle.Fighter fresh = Battle.fromProfile(myProfile, true);
+            System.arraycopy(fresh.gear, 0, a.gear, 0, 6);
+            a.backItem = fresh.backItem;
+            a.atk = fresh.atk; a.def = fresh.def; a.maxHp = fresh.maxHp;
+            a.hp = a.maxHp; a.dodge = fresh.dodge;
+            a.critChance = fresh.critChance;
             battle = new Battle(a, b, System.nanoTime(), false);
+            battle.allies.addAll(allies);
+            battle.foesExtra.addAll(foes);
             battle.eventSkillsAllowed = peerEvent;
             battle.itemLimit = 5;
+            battle.gearSwapAllowed = peerV29;
+            battle.teamMode = battleTeamMode > 1;
+            if (!peerV29) { lockV29Features(a); lockV29Features(b); }
             battle.turn = 1; // tamu mulai duluan pada tanding ulang
             battle.lastLog = "Tanding ulang dimulai!";
             resultReported = false;
             rematchMine = rematchFoe = false;
             turnDeadline = System.currentTimeMillis() + TURN_MS;
-            send("START|1|" + encodeFighter(b) + "|" + encodeFighter(a));
-            try { cb.onBattleStart(0, a, b); } catch (Exception ignored) {}
+            send(startMessage());
+            try {
+                cb.onBattleStartTeam(0, a, b, battle.allies,
+                        battle.foesExtra, battleTeamMode);
+            } catch (Exception ignored) {}
             broadcastState();
+        }
+
+        /**
+         * Terapkan aksi di host (otoritatif) termasuk langkah rekan AI
+         * mode tim sesudah aksi pemain utama sisi itu. Target rekan
+         * lawan divalidasi host; target tidak sah ditolak.
+         */
+        private String hostApply(int idx, Battle.Action a) {
+            if (battle == null) return "Pertarungan belum mulai.";
+            if (a == null) return "Aksi tidak dikenal.";
+            Battle.Fighter target = null;
+            if (a.target >= 0) {
+                if (!battle.teamMode)
+                    return "Target rekan hanya untuk mode tim 2v2/3v3.";
+                List<Battle.Fighter> foes = idx == 0
+                        ? battle.foesExtra : battle.allies;
+                if (a.target >= foes.size() || !foes.get(a.target).alive())
+                    return "Target rekan itu sudah tumbang atau tidak sah.";
+                target = foes.get(a.target);
+            }
+            String err = battle.apply(idx, a, target);
+            if (err != null) return err;
+            if (battle.teamMode && !battle.finished()) {
+                StringBuilder log = new StringBuilder(battle.lastLog);
+                List<Battle.Fighter> mine = idx == 0
+                        ? battle.allies : battle.foesExtra;
+                List<Battle.Fighter> foes = new ArrayList<>();
+                foes.add(battle.f[1 - idx]);
+                foes.addAll(idx == 0 ? battle.foesExtra : battle.allies);
+                for (Battle.Fighter ally : mine) {
+                    if (battle.finished() || !ally.alive()) continue;
+                    Battle.Fighter foe = null;
+                    for (Battle.Fighter cand : foes)
+                        if (cand.alive() && (foe == null
+                                || cand.hp * foe.maxHp < foe.hp * cand.maxHp))
+                            foe = cand;
+                    if (foe == null) break;
+                    battle.applyTeamAction(ally, foe,
+                            battle.chooseTeamAction(ally, foe));
+                    log.append(" | ").append(battle.lastLog);
+                }
+                battle.lastLog = log.toString();
+                battle.lastActor = idx;
+            }
+            return null;
         }
 
         private void afterAction() {
@@ -987,12 +1417,11 @@ public final class Lan {
         private void broadcastState() {
             if (battle == null) return;
             long remain = Math.max(0, turnDeadline - System.currentTimeMillis());
-            String payload = encodeState(battle, remain, peerEvent);
+            String payload = encodeState(battle, remain, peerEvent, peerV29);
             send("STATE|" + payload);
-            // Layar host selalu menerima ekstensi lengkap agar status event
-            // dan cooldown jurus baru tidak terhapus dari objek otoritatif.
-            try { cb.onState(decodeState(encodeState(battle, remain, true))); }
-            catch (Exception ignored) {}
+            try {
+                cb.onState(decodeState(encodeState(battle, remain, true, true)));
+            } catch (Exception ignored) {}
         }
 
         private void startTimer() {
@@ -1000,14 +1429,15 @@ public final class Lan {
                 while (!closed) {
                     try { Thread.sleep(500); } catch (InterruptedException e) { return; }
                     synchronized (battleLock) {
-                        if (battle == null || battle.finished()) continue;
+                        if (battle == null) { maybeStartBattle(); continue; }
+                        if (battle.finished()) continue;
                         long now = System.currentTimeMillis();
                         if (guestGoneSince > 0 && now - guestGoneSince > RECONNECT_MS) {
                             battle.winner = 0;
                             battle.lastLog = foeName + " tidak tersambung kembali. " +
                                     myProfile.name + " menang.";
                             guestGoneSince = 0;
-                            try { cb.onState(decodeState(encodeState(battle, 0, true))); }
+                            try { cb.onState(decodeState(encodeState(battle, 0, true, true))); }
                             catch (Exception ignored) {}
                             try { cb.onDisconnected("Lawan tidak tersambung kembali.", true); }
                             catch (Exception ignored) {}
@@ -1015,7 +1445,7 @@ public final class Lan {
                         }
                         if (guestGoneSince == 0 && turnDeadline > 0 && now > turnDeadline) {
                             int idx = battle.turn;
-                            String err = battle.apply(idx, new Battle.Action(Battle.ACT_CHARGE, -1));
+                            String err = hostApply(idx, new Battle.Action(Battle.ACT_CHARGE, -1));
                             if (err == null) {
                                 battle.lastLog = "Waktu habis! " + battle.f[idx].name +
                                         " otomatis mengisi chakra.";
@@ -1093,7 +1523,31 @@ public final class Lan {
                                     send("READY|event1|" + localExtension());
                                 }
                                 break;
+                            case "V29": {
+                                // Host mengumumkan v2.9.0 + mode tim:
+                                // adopsi mode (host otoritatif), balas
+                                // V29 sendiri.
+                                boolean firstV29 = !peerV29;
+                                peerV29 = true;
+                                peerV29Text = p.length > 1 ? p[1] : "";
+                                Battle.Fighter probe = foeFighter != null
+                                        ? foeFighter : new Battle.Fighter();
+                                V29Data data = applyV29(probe, peerV29Text);
+                                if (data != null) {
+                                    teamMode = data.mode;
+                                    peerCompanionIds = data.companionIds;
+                                }
+                                send("V29|" + localV29());
+                                if (firstV29 && myReady)
+                                    send("READY|event1|" + localExtension());
+                                try { cb.onLobby(foeName, foeReady, myReady); }
+                                catch (Exception ignored) {}
+                                break;
+                            }
                             case "START": {
+                                // START tim v2.9.0 punya field tambahan
+                                // sesudah kedua petarung.
+                                p = line.split("\\|", 8);
                                 Battle.Fighter me = decodeFighter(p[2]);
                                 Battle.Fighter foe = decodeFighter(p[3]);
                                 applyFighterExt(me, localExtension());
@@ -1103,11 +1557,35 @@ public final class Lan {
                                 if (peerLoadout) applyLoadout(foe, peerLoadoutText);
                                 applyV28(me, localV28());
                                 if (peerV28) applyV28(foe, peerV28Text);
+                                applyV29(me, localV29());
+                                if (peerV29) applyV29(foe, peerV29Text);
                                 myFighter = me; foeFighter = foe;
                                 battleActive = true;
                                 resultReported = false;
                                 rematchMine = rematchFoe = false;
-                                try { cb.onBattleStart(1, me, foe); } catch (Exception ignored) {}
+                                int mode = p.length > 4
+                                        ? V29.sanitizeTeamMode(
+                                                Integer.parseInt(p[4])) : 1;
+                                List<Battle.Fighter> allies = new ArrayList<>();
+                                List<Battle.Fighter> foes = new ArrayList<>();
+                                if (mode > 1 && p.length > 6) {
+                                    for (int id : V29.validateCompanions(
+                                            parseIds(p[5]), mode)) {
+                                        Battle.Fighter f = Team
+                                                .fighterForLevel(id, foe.level);
+                                        if (f != null) allies.add(f);
+                                    }
+                                    for (int id : V29.validateCompanions(
+                                            parseIds(p[6]), mode)) {
+                                        Battle.Fighter f = Team
+                                                .fighterForLevel(id, me.level);
+                                        if (f != null) foes.add(f);
+                                    }
+                                }
+                                try {
+                                    cb.onBattleStartTeam(1, me, foe,
+                                            allies, foes, mode);
+                                } catch (Exception ignored) {}
                                 break;
                             }
                             case "STATE": {
@@ -1145,7 +1623,13 @@ public final class Lan {
             } catch (Exception ignored) {
             }
             if (closed) return;
-            if (battleActive && !token.isEmpty()) {
+            if (noReconnect) {
+                // Bluetooth: tidak ada sambung ulang otomatis.
+                try { cb.onDisconnected("Koneksi Bluetooth terputus. "
+                        + "Buat/gabung ruang Bluetooth lagi untuk duel baru.",
+                        false); }
+                catch (Exception ignored) {}
+            } else if (battleActive && !token.isEmpty()) {
                 reconnectLoop();
             } else {
                 try { cb.onDisconnected("Koneksi ke ruangan terputus.", false); }
@@ -1190,6 +1674,7 @@ public final class Lan {
                 // sebelum READY.
                 if (peerLoadout) send("LOADOUT|" + localLoadout());
                 if (peerV28) send("V28|" + localV28());
+                if (peerV29) send("V29|" + localV29());
                 // Host lama mengabaikan field tambahan ini; host baru
                 // memakainya untuk negosiasi jurus event.
                 send("READY|event1|" + localExtension());
@@ -1201,7 +1686,7 @@ public final class Lan {
             if (host) {
                 synchronized (battleLock) {
                     if (battle == null) return "Pertarungan belum mulai.";
-                    String err = battle.apply(0, a);
+                    String err = hostApply(0, a);
                     if (err != null) return err;
                     afterAction();
                     return null;
@@ -1224,6 +1709,8 @@ public final class Lan {
                 synchronized (battleLock) { lobbyUpdate(); }
             } else if (peerLoadout) {
                 send("LOADOUT|" + localLoadout());
+                if (peerV28) send("V28|" + localV28());
+                if (peerV29) send("V29|" + localV29());
             }
         }
 
@@ -1231,6 +1718,7 @@ public final class Lan {
         public boolean peerSupportsEvent() { return peerEvent; }
         public boolean peerSupportsLoadout() { return peerLoadout; }
         public boolean peerSupportsV28() { return peerV28; }
+        public boolean peerSupportsV29() { return peerV29; }
 
         /**
          * Kirim pesan chat ke lawan. Hanya antar dua HP sesi ini.
@@ -1286,5 +1774,5 @@ public final class Lan {
 
     public static final List<String> KNOWN_TYPES = new CopyOnWriteArrayList<>(
             java.util.Arrays.asList("HELLO", "REJOIN", "READY", "ACTION", "REMATCH", "BYE", "PING", "CHAT",
-                    "WELCOME", "LOBBY", "START", "STATE", "ERROR", "REMATCH_REQ", "PONG", "LOADOUT", "V28"));
+                    "WELCOME", "LOBBY", "START", "STATE", "ERROR", "REMATCH_REQ", "PONG", "LOADOUT", "V28", "V29"));
 }

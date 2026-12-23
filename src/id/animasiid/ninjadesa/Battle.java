@@ -8,20 +8,32 @@ import java.util.Random;
 public final class Battle {
     public static final int ACT_ATTACK = 0, ACT_SKILL = 1, ACT_CHARGE = 2, ACT_DODGE = 3,
             ACT_ITEM = 4, ACT_RUN = 5, ACT_SURRENDER = 6,
-            ACT_TALENT = 7, ACT_SAGE = 8; // v2.8.0 talenta + Mode Alam
+            ACT_TALENT = 7, ACT_SAGE = 8, // v2.8.0 talenta + Mode Alam
+            ACT_GEAR = 9; // v2.9.0 ganti perlengkapan tengah pertarungan
 
     public static final class Action {
         public final int type, arg;
-        public Action(int type, int arg) { this.type = type; this.arg = arg; }
-        public String encode() { return type + ":" + arg; }
+        /** Target rekan lawan mode tim PvP: -1 pemain utama, 0.. rekan. */
+        public final int target;
+        public Action(int type, int arg) { this(type, arg, -1); }
+        public Action(int type, int arg, int target) {
+            this.type = type; this.arg = arg; this.target = target;
+        }
+        /** Format lama "tipe:arg" tetap; target hanya ditambah bila dipilih. */
+        public String encode() {
+            return target >= 0 ? type + ":" + arg + ":" + target
+                    : type + ":" + arg;
+        }
         public static Action decode(String s) {
             if (s == null) return null;
             String[] p = s.split(":");
-            if (p.length != 2) return null;
+            if (p.length != 2 && p.length != 3) return null;
             try {
                 int t = Integer.parseInt(p[0]), a = Integer.parseInt(p[1]);
-                if (t < 0 || t > 8 || a < -1 || a > 1000) return null;
-                return new Action(t, a);
+                int tg = p.length == 3 ? Integer.parseInt(p[2]) : -1;
+                if (t < 0 || t > 9 || a < -1 || a > 1000 || tg < -1 || tg > 2)
+                    return null;
+                return new Action(t, a, tg);
             } catch (NumberFormatException e) { return null; }
         }
     }
@@ -62,12 +74,12 @@ public final class Battle {
         public final int[] gear = {-1, -1, -1, -1, -1, -1};
         public int enemyKind = -1; // id misi untuk gambar musuh, -1 = manusia
         /**
-         * Atur Jurus v2.3.0: 6 jurus yang dibawa. Hanya ditegakkan bila
+         * Atur Jurus v2.3.0/v2.9.0: 8 jurus yang dibawa. Hanya ditegakkan bila
          * loadoutRestricted (pemain dari profil / lawan PvP versi baru yang
          * mengirim loadout). Musuh AI dan lawan PvP versi lama tidak
          * dibatasi agar aturan lama mereka tetap jalan.
          */
-        public final int[] loadout = {-1, -1, -1, -1, -1, -1};
+        public final int[] loadout = {-1, -1, -1, -1, -1, -1, -1, -1};
         public boolean loadoutRestricted = false;
         // v2.8.0: talenta, item punggung, enchant, Mode Alam, prok atribut.
         public int talentPath = -1, secretPath = -1;
@@ -80,8 +92,21 @@ public final class Battle {
         public int sageTurns = 0, combustionTurns = 0;
         public int purifyChance = 0;
         public int itemsUsed = 0;
+        // v2.9.0: rahasia kedua, ganti gear, aksesori gaya.
+        public int secret2Path = -1;
+        public final int[] secret2Levels = new int[3];
+        public boolean gearSwapUsed = false;
+        /** Perlengkapan dimiliki di tas (validasi Ganti Gear host PvP). */
+        public final java.util.Set<Integer> ownedGear = new java.util.HashSet<>();
+        public int styleAccessory = -1;
         public int talentLevel(boolean secret, int node) {
             int[] lv = secret ? secretLevels : talentLevels;
+            return node >= 0 && node < lv.length ? lv[node] : 0;
+        }
+        /** which: 0 utama, 1 rahasia, 2 rahasia kedua. */
+        public int talentLevelKind(int which, int node) {
+            int[] lv = which == 2 ? secret2Levels
+                    : which == 1 ? secretLevels : talentLevels;
             return node >= 0 && node < lv.length ? lv[node] : 0;
         }
 
@@ -111,6 +136,16 @@ public final class Battle {
         f.talentPath = p.talentPath; f.secretPath = p.secretPath;
         System.arraycopy(p.talentLevels, 0, f.talentLevels, 0, 6);
         System.arraycopy(p.secretLevels, 0, f.secretLevels, 0, 3);
+        f.secret2Path = p.secret2Path;
+        System.arraycopy(p.secret2Levels, 0, f.secret2Levels, 0, 3);
+        f.styleAccessory = p.styleEquipped[3];
+        for (Map.Entry<Integer, Integer> e : p.inventory.entrySet()) {
+            GameData.Item it = GameData.item(e.getKey());
+            if (it != null && !it.consumable() && e.getValue() > 0)
+                f.ownedGear.add(e.getKey());
+        }
+        for (int id : p.equipped) if (id >= 0) f.ownedGear.add(id);
+        if (p.backItem >= 0) f.ownedGear.add(p.backItem);
         f.backItem = p.backItem;
         f.enchantWeaponElem = p.enchantWeaponElem; f.enchantWeaponLv = p.enchantWeaponLv;
         f.enchantArmorElem = p.enchantArmorElem; f.enchantArmorLv = p.enchantArmorLv;
@@ -264,6 +299,10 @@ public final class Battle {
     public boolean eventSkillsAllowed = true;
     /** Batas ramuan per pertarungan (PvP v2.8.0: 5); 0 = tanpa batas. */
     public int itemLimit = 0;
+    /** Mode tim PvP v2.9.0: pemain utama tumbang = tim kalah. */
+    public boolean teamMode = false;
+    /** Ganti Gear diizinkan (terkunci vs lawan versi lama di PvP). */
+    public boolean gearSwapAllowed = true;
     private final Random rng;
     public final boolean allowRun;
 
@@ -308,16 +347,20 @@ public final class Battle {
                 return null;
             }
             case ACT_TALENT: {
-                boolean secret = a.arg >= 10;
-                int node = secret ? a.arg - 10 : a.arg;
-                Saga.Path path = secret
+                int which = a.arg >= 20 ? 2 : a.arg >= 10 ? 1 : 0;
+                int node = a.arg - which * 10;
+                Saga.Path path = which == 2
+                        ? (me.secret2Path >= 0 ? Saga.SECRETS[me.secret2Path] : null)
+                        : which == 1
                         ? (me.secretPath >= 0 ? Saga.SECRETS[me.secretPath] : null)
                         : (me.talentPath >= 0 ? Saga.TALENTS[me.talentPath] : null);
-                if (path == null) return "Talenta belum dipilih di menu Talenta.";
+                if (path == null) return which == 2
+                        ? "Talenta Rahasia kedua belum dipilih (Lv.70)."
+                        : "Talenta belum dipilih di menu Talenta.";
                 if (node < 0 || node >= path.nodes.length) return "Simpul talenta tidak dikenal.";
                 Saga.Node nd = path.nodes[node];
                 if (!nd.active) return "Simpul itu pasif, selalu aktif.";
-                if (me.talentLevel(secret, node) <= 0)
+                if (me.talentLevelKind(which, node) <= 0)
                     return "Simpul talenta belum dipelajari (butuh Poin Talenta).";
                 if (me.cooldown(1000 + a.arg) > 0)
                     return "Talenta masih menunggu " + me.cooldown(1000 + a.arg) + " giliran.";
@@ -329,6 +372,23 @@ public final class Battle {
                 if (me.sageTurns > 0) return "Mode Alam sudah aktif.";
                 if (me.nature < 100)
                     return "Energi Alam harus penuh 100 (sekarang " + me.nature + ").";
+                return null;
+            }
+            case ACT_GEAR: {
+                if (!gearSwapAllowed)
+                    return "Ganti Gear terkunci melawan versi lama. "
+                            + "Minta lawan memperbarui game ke v2.9.0.";
+                if (me.gearSwapUsed)
+                    return "Ganti Gear hanya 1x per pertarungan, sudah dipakai.";
+                GameData.Item it = GameData.item(a.arg);
+                if (it == null || it.consumable())
+                    return "Perlengkapan itu tidak bisa diganti di pertarungan.";
+                if (!me.ownedGear.contains(a.arg))
+                    return "Perlengkapan itu tidak ada di tasmu.";
+                if (me.level < it.reqLevel)
+                    return it.name + " butuh Lv." + it.reqLevel + ".";
+                int cur = it.slot == 6 ? me.backItem : me.gear[it.slot];
+                if (cur == a.arg) return it.name + " sudah terpasang.";
                 return null;
             }
             case ACT_ITEM: {
@@ -407,6 +467,7 @@ public final class Battle {
                 regenCp += me.talentLevels[4] * 2;
             }
             if (me.secretPath == 3) regenHp += me.secretLevels[0] * 5;
+            if (me.secret2Path == 3) regenHp += me.secret2Levels[0] * 5;
             if (regenHp > 0) me.hp = Math.min(me.maxHp, me.hp + regenHp);
             if (regenCp > 0) me.cp = Math.min(me.maxCp, me.cp + regenCp);
         }
@@ -435,9 +496,19 @@ public final class Battle {
 
     /** Terapkan aksi; kembalikan null bila berhasil, pesan kesalahan bila ditolak. */
     public String apply(int idx, Action a) {
+        return apply(idx, a, null);
+    }
+
+    /**
+     * Aksi dengan target eksplisit (mode tim PvP: rekan lawan).
+     * target null / pemain utama = aturan lama. Host memvalidasi target.
+     */
+    public String apply(int idx, Action a, Fighter target) {
         String err = validate(idx, a);
         if (err != null) return err;
-        Fighter me = f[idx], foe = f[1 - idx];
+        Fighter me = f[idx];
+        Fighter foe = target != null && target.alive() && target != me
+                ? target : f[1 - idx];
         lastActor = idx;
         lastActionType = a.type;
         lastActionArg = a.arg;
@@ -530,6 +601,11 @@ public final class Battle {
                 lastLog = applyTalent(me, foe, a.arg);
                 break;
             }
+            case ACT_GEAR: {
+                lastLog = applyGearSwap(me, a.arg);
+                lastEventKind = -4;
+                break;
+            }
             case ACT_SAGE: {
                 me.sageTurns = 5;
                 lastEventKind = -3;
@@ -609,6 +685,9 @@ public final class Battle {
             int tier = me.petLevel >= 50 ? 5 : me.petLevel >= 25 ? 4 : me.petLevel >= 10 ? 3 : me.petLevel >= 5 ? 2 : 1;
             int dmg = Math.max(1, pet.power * tier / 1 + me.petLevel * 2 - foe.def / 3);
             if (tier >= 3) dmg = dmg * (2 + tier) / 4;
+            // Evolusi v2.9.0: Lv.30 damage x1,6, Lv.60 x2,4 + kemampuan.
+            int evoStage = V29.petStage(me.petLevel);
+            dmg = dmg * V29.petStagePercent(evoStage) / 100;
             if (me.petBranch == 0) dmg = dmg * 140 / 100; // Penyerang
             if (me.petBranch == 2 && me.hp < me.maxHp * 3 / 4) {
                 int healed = Math.min(me.maxHp - me.hp, 30 + me.petLevel * 3);
@@ -617,7 +696,26 @@ public final class Battle {
             } else {
                 dmg = absorbShield(foe, dmg);
                 foe.hp = Math.max(0, foe.hp - dmg);
-                lastLog += " " + pet.name + " membantu menyerang " + dmg + ".";
+                lastLog += " " + V29.petName(me.petId, me.petLevel)
+                        + " membantu menyerang " + dmg + ".";
+                if (evoStage >= 1 && foe.alive() && rng.nextInt(100) < 30) {
+                    // Kemampuan evolusi: status khas jenis hewan.
+                    switch (pet.kind) {
+                        case 0: case 3: foe.burnTurns = Math.max(foe.burnTurns, 2);
+                            lastLog += " Terbakar api evolusi!"; break;
+                        case 2: foe.poisonTurns = Math.max(foe.poisonTurns, 3);
+                            lastLog += " Teracun lendir evolusi!"; break;
+                        case 1: case 5: foe.blindTurns = Math.max(foe.blindTurns, 2);
+                            lastLog += " Penglihatan berkabut sayap evolusi!"; break;
+                        default: foe.defDownTurns = Math.max(foe.defDownTurns, 2);
+                            lastLog += " Pertahanan retak hantaman evolusi!"; break;
+                    }
+                }
+                if (evoStage >= 2 && me.alive()) {
+                    int sh = 30 + me.petLevel;
+                    me.shield += sh;
+                    lastLog += " Aura evolusi akhir memberi perisai +" + sh + ".";
+                }
             }
             if (me.petBranch == 1) { // Penjaga
                 int sh = 20 + me.petLevel * 2;
@@ -626,16 +724,20 @@ public final class Battle {
             }
         }
 
-        if (!foe.alive() && !me.alive()) {
+        if (!foe.alive() && !me.alive() && foe == f[1 - idx]) {
             winner = 2;
             lastLog += " Keduanya tumbang bersamaan, pertarungan seri!";
             return null;
         }
-        if (!foe.alive()) {
+        if (!foe.alive() && foe == f[1 - idx]) {
+            // Mode tim: pemain utama tumbang = timnya kalah, walau
+            // rekan masih berdiri. PvE tim: musuh tambahan bisa maju
+            // (promoteExtraFoe di UI) seperti sebelumnya.
             winner = idx;
             lastLog += " " + foe.name + " kalah!";
             return null;
         }
+        if (!foe.alive()) lastLog += " " + foe.name + " tumbang!";
         if (!me.alive()) {
             winner = 1 - idx;
             lastLog += " " + me.name + " kalah!";
@@ -836,26 +938,60 @@ public final class Battle {
         }
     }
 
+    /**
+     * Ganti Gear v2.9.0: memakai giliran, maks 1x per pertarungan.
+     * Statistik langsung berubah sebesar selisih item lama/baru;
+     * HP saat ini tidak bertambah (hanya maksimum), dipotong bila
+     * maksimum turun di bawah HP saat ini.
+     */
+    private String applyGearSwap(Fighter me, int itemId) {
+        GameData.Item it = GameData.item(itemId);
+        int oldId = it.slot == 6 ? me.backItem : me.gear[it.slot];
+        GameData.Item old = GameData.item(oldId);
+        int dAtk = it.atk - (old == null ? 0 : old.atk);
+        int dDef = it.def - (old == null ? 0 : old.def);
+        int dHp = it.hp - (old == null ? 0 : old.hp);
+        if (it.slot == 6) {
+            me.dodge += Saga.backDodgeBonus(itemId) - Saga.backDodgeBonus(oldId);
+            me.critChance += Saga.backCritBonus(itemId) - Saga.backCritBonus(oldId);
+            me.backItem = itemId;
+        } else {
+            me.gear[it.slot] = itemId;
+        }
+        me.atk += dAtk;
+        me.def += dDef;
+        me.maxHp = Math.max(1, me.maxHp + dHp);
+        if (me.hp > me.maxHp) me.hp = me.maxHp;
+        me.gearSwapUsed = true;
+        return me.name + " mengganti " + GameData.SLOTS[it.slot] + " menjadi "
+                + it.name + "! Serang " + me.atk + ", Tahan " + me.def
+                + ", HP maks " + me.maxHp + ".";
+    }
+
     /** Pengali penyembuhan: atribut Air + guci punggung + Hutan Hidup. */
     double healMul(Fighter me) {
         double m = 1.0 + Math.min(50, Math.max(0, me.elemPoints[1])) / 100.0;
         if (Saga.backPassiveKind(me.backItem) == 6) m += 0.25;
         if (me.secretPath == 3) m += me.secretLevels[0] * 0.04;
+        if (me.secret2Path == 3) m += me.secret2Levels[0] * 0.04;
         return m;
     }
 
-    /** Jurus aktif Talenta Utama (arg 0..5) / Rahasia (arg 10..12). */
+    /** Jurus aktif Talenta: utama 0..5, rahasia 10..12, rahasia kedua 20..22. */
     private String applyTalent(Fighter me, Fighter foe, int arg) {
-        boolean secret = arg >= 10;
-        int node = secret ? arg - 10 : arg;
-        Saga.Path path = secret ? Saga.SECRETS[me.secretPath]
+        int which = arg >= 20 ? 2 : arg >= 10 ? 1 : 0;
+        int node = arg - which * 10;
+        Saga.Path path = which == 2 ? Saga.SECRETS[me.secret2Path]
+                : which == 1 ? Saga.SECRETS[me.secretPath]
                 : Saga.TALENTS[me.talentPath];
         Saga.Node nd = path.nodes[node];
-        int lv = me.talentLevel(secret, node);
+        int lv = me.talentLevelKind(which, node);
         me.cp -= nd.cp;
         me.cooldowns.put(1000 + arg, nd.cd + 1);
         double scale = 1.0 + (lv - 1) * 0.22;
-        int key = (secret ? 100 : 0) + (secret ? me.secretPath : me.talentPath) * 10 + node;
+        int key = (which > 0 ? 100 : 0)
+                + (which == 2 ? me.secret2Path
+                        : which == 1 ? me.secretPath : me.talentPath) * 10 + node;
         int base;
         switch (key) {
             case 1: base = (int) ((120 + me.atk * 0.7) * scale); break;
@@ -1098,9 +1234,10 @@ public final class Battle {
         if (!f[0].alive()) {
             winner = 1;
             lastLog += " " + f[0].name + " kalah!";
-        } else if (allFoesDown()) {
+        } else if (teamMode ? !f[1].alive() : allFoesDown()) {
             winner = 0;
-            lastLog += " Semua musuh kalah!";
+            lastLog += teamMode ? " " + f[1].name + " kalah!"
+                    : " Semua musuh kalah!";
         }
     }
 
@@ -1275,6 +1412,7 @@ public final class Battle {
         f.defDownTurns = f.powerUpTurns = 0;
         f.nature = 20;
         f.sageTurns = 0; f.combustionTurns = 0; f.itemsUsed = 0;
+        f.gearSwapUsed = false;
         f.cooldowns.clear();
     }
 
@@ -1377,6 +1515,8 @@ public final class Battle {
             reflectPct = Math.max(reflectPct, Saga.backReflectPercent(foe.backItem));
             if (foe.secretPath == 0)
                 reflectPct = Math.max(reflectPct, foe.secretLevels[0] * 3);
+            if (foe.secret2Path == 0)
+                reflectPct = Math.max(reflectPct, foe.secret2Levels[0] * 3);
             if (foe.talentPath == 0 && foe.talentLevels[4] > 0
                     && rng.nextInt(100) < foe.talentLevels[4] * 4)
                 reflectPct = Math.max(reflectPct, 25);
@@ -1461,8 +1601,8 @@ public final class Battle {
             return new Action(ACT_SAGE, -1);
         // Talenta aktif terkuat yang sah.
         int bestTalent = -1;
-        for (int arg = 0; arg <= 12; arg++) {
-            if (arg > 5 && arg < 10) continue;
+        for (int arg = 0; arg <= 22; arg++) {
+            if ((arg > 5 && arg < 10) || (arg > 12 && arg < 20)) continue;
             if (validate(idx, new Action(ACT_TALENT, arg)) == null)
                 bestTalent = arg;
         }

@@ -39,6 +39,7 @@ public final class DevCheat {
     public static final int PREMIUM_GOLD = 21;
     public static final int TALENT_POINTS = 22, MATERIALS = 23;
     public static final int SCRATCH_CARDS = 24, DAILY_RESET = 25;
+    public static final int RECRUIT_RESET = 26, STYLES_ALL = 27;
 
     /** Format angka Indonesia: 100000 -> "100.000". */
     public static String fmt(long v) {
@@ -164,7 +165,7 @@ public final class DevCheat {
         if (p.petId < 0) p.petId = 0;
         p.petLevel = PET_LEVEL_MAX;
         p.petXp = 0;
-        for (int i = 0; i < 6; i++) { p.petLevels[i] = PET_LEVEL_MAX; p.petXps[i] = 0; }
+        for (int i = 0; i < GameData.PETS.length; i++) { p.petLevels[i] = PET_LEVEL_MAX; p.petXps[i] = 0; }
         p.clampVitals();
     }
 
@@ -355,7 +356,18 @@ public final class DevCheat {
                 p.huntBadgesUsed = 0; p.huntDoneMask = 0;
                 p.tpTrainingDone = 0; p.taskClaimed = false;
                 p.clanStamina = Saga.clanStaminaCap(p);
-                msg = "Batas harian direset: lencana berburu, latihan TP, tugas, stamina klan.";
+                p.recruitCountToday = 0; p.lastRecruitId = -1;
+                msg = "Batas harian direset: lencana berburu, latihan TP, tugas, "
+                        + "stamina klan, rekrut rekan.";
+                break;
+            case RECRUIT_RESET:
+                p.recruitCountToday = 0; p.lastRecruitId = -1;
+                msg = "Batas rekrut/ganti rekan harian direset. "
+                        + "Profil Perak bisa rekrut/ganti 1x lagi hari ini.";
+                break;
+            case STYLES_ALL:
+                p.styleOwnedMask = (1 << V29.STYLES.length) - 1;
+                msg = "Semua gaya Toko Gaya terbuka untuk tes.";
                 break;
             default:
                 return "Cheat tidak dikenal.";

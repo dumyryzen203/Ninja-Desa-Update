@@ -1,7 +1,25 @@
 # Ninja Desa: Jalan Elemen
 
 Game RPG ninja orisinal untuk Android: full offline (tanpa login, iklan,
-pembelian, server) + PvP 1 lawan 1 lewat WiFi/hotspot lokal yang sama.
+pembelian, server) + PvP 1v1/2v2/3v3 lewat WiFi/hotspot lokal yang sama
+atau Bluetooth RFCOMM berdekatan.
+Sejak 2.9.0 (versionCode 18) delapan fitur lanjutan berfungsi penuh:
+loadout 8 jurus (save lama 6 slot dipertahankan, slot 7–8 diisi otomatis
+jurus terkuat berikutnya yang belum terpasang), batas rekrut/ganti rekan
+Profil Perak 1 kali per hari (Profil Emas bebas), Talenta Rahasia kedua
+mulai Lv.70 dengan jalur berbeda, Ganti Gear 1 kali per pertarungan yang
+memakai giliran, Toko Gaya 24 pilihan rambut/pakaian/ikat kepala/aksesori
+per karakter (Profil Emas: 4 gratis, sisanya diskon 50%), evolusi hewan
+Lv.30/Lv.60 (statistik 160%/240% + kemampuan) dan fusi dua hewan cadangan
+di Villa menjadi Naga Kristal Desa dengan konfirmasi, PvP tim WiFi 2v2/3v3
+dengan rekan AI dari tim masing-masing dan target yang bisa dipilih, serta
+PvP Bluetooth memakai protokol host-otoritatif yang sama. Melawan versi
+lama, slot jurus 7–8, Talenta Rahasia kedua, Ganti Gear, dan mode tim
+terkunci hanya pada salinan duel dengan penjelasan; 1v1 tetap berjalan dan
+save/loadout tersimpan tidak diubah. Mode Low tetap 960×540, Info Performa
+diperahankan, dan komposit karakter tetap satu bitmap. Bluetooth dan PvP
+tim belum diuji dengan dua HP fisik; logika protokol/serialisasi/izinnya
+diuji di desktop.
 Sejak 2.8.0 mekanismenya diperdalam menyerupai genre RPG ninja
 klasik (semua nama/gambar/teks orisinal): Talenta Garis Keturunan
 (Lv.40+Jounin) dan Talenta Rahasia (Lv.50) dengan Poin Talenta,
@@ -271,7 +289,7 @@ baik-baik agar pembaruan berikutnya bisa dipasang menimpa tanpa menghapus save.
 ```sh
 javac -encoding UTF-8 -d /tmp/nd-test src/id/animasiid/ninjadesa/GameData.java src/id/animasiid/ninjadesa/Event.java src/id/animasiid/ninjadesa/Art.java src/id/animasiid/ninjadesa/CatalogArt.java \
   src/id/animasiid/ninjadesa/Profile.java src/id/animasiid/ninjadesa/Premium.java src/id/animasiid/ninjadesa/Exam.java src/id/animasiid/ninjadesa/Clan.java \
-  src/id/animasiid/ninjadesa/Battle.java src/id/animasiid/ninjadesa/Team.java src/id/animasiid/ninjadesa/Saga.java \
+  src/id/animasiid/ninjadesa/Battle.java src/id/animasiid/ninjadesa/Team.java src/id/animasiid/ninjadesa/Saga.java src/id/animasiid/ninjadesa/V29.java \
   src/id/animasiid/ninjadesa/SaveCodec.java src/id/animasiid/ninjadesa/DevCheat.java \
   src/id/animasiid/ninjadesa/Lan.java \
   src/id/animasiid/ninjadesa/DeltaPatch.java src/id/animasiid/ninjadesa/UpdateManifest.java \
@@ -289,10 +307,13 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 - `Premium.java` — Profil Perak (gratis) vs Profil Emas Desa (5.000 token sekali, permanen): 6 slot, ramuan 80, reset/ganti nama/gaya gratis, bonus harian + Misi Emas Harian, diskon 20%, 3 elemen jurus.
 - `Team.java` — 8 rekan desa, misi tingkat C/B/A/S, Misi Harian, Latihan Poin.
 - `Saga.java` — v2.8.0: Talenta Garis Keturunan/Rahasia + Poin Talenta, Rumah Berburu bos harian + material, enchant elemen, Kartu Gosok, Tugas Harian & Prestasi, musim/fasilitas klan, villa & cabang hewan, liga arena, waktu latihan jurus; murni Java, teruji desktop.
+- `V29.java` — v2.9.0: aturan murni batas rekrut harian, Talenta Rahasia kedua, katalog/harga Toko Gaya, evolusi/fusi hewan, validasi rekan PvP tim, dan izin Bluetooth per versi Android; teruji desktop.
+- `BtPvp.java` — transport Bluetooth RFCOMM/SPP Android (izin saat fitur dipakai, daftar berpasangan + pencarian, HP terlihat 120 detik) yang menyerahkan stream ke protokol `Lan.Session` yang sama dengan WiFi.
+- `tools/generate_pet_evolution.py` — generator deterministik gambar evolusi hewan dan Naga Kristal Desa dari aset hewan orisinal game sendiri (keluaran 512×512).
 - `Event.java` — Festival Segel Langit: jadwal 10 hari buka/4 hari tutup, harga & upgrade token, efek per level jurus event.
 - `Exam.java` — ujian pangkat berurutan tanpa syarat level, rekomendasi/boss berskala, mode Easy/Hard, hadiah eksklusif; murni Java, teruji desktop.
 - `Art.java` — palet & pemetaan aset orisinal v1.2.0 (warna elemen, ikon jurus, hewan, bangunan); murni Java, teruji di desktop.
-- `AssetCatalog.java` — katalog nama 375 aset raster v2.4.0 + hitung downsampling/cache; murni Java, teruji di desktop.
+- `AssetCatalog.java` — katalog nama 457 aset raster (termasuk evolusi hewan v2.9.0) + hitung downsampling/cache; murni Java, teruji di desktop.
 - `Assets.java` — pemuat bitmap dari `assets/art/`: decode seukuran tampil per tingkat grafik dengan batas per kelas aset (v2.5.1), cache LRU per tingkat, fallback prosedural bila aset gagal.
 - `Perf.java` — cache string HUD emas/token/HP/CP (v2.5.1), murni Java.
 - `tools/generate_assets.py` — generator semua aset raster orisinal (seed tetap, bisa dijalankan ulang; `--only bg,building,char,weapon,pet,enemy,icon,ui`).
@@ -303,8 +324,8 @@ java -cp /tmp/nd-test id.animasiid.ninjadesa.TestMain
 - `Battle.java` — mesin pertarungan bergiliran (PvE + PvP host otoritatif).
 - `SaveCodec.java` — save lokal + checksum + cadangan ekspor/impor.
 - `DevCheat.java` — logika menu developer/cheat tes v1.3.0 (cap aman, murni Java, teruji desktop).
-- `Lan.java` — discovery UDP, protokol TCP PvP, chat antar pemain, validasi pesan, reconnect.
-- `MainActivity.java` — UI Canvas (slot, buat karakter, desa isometrik, panel, battle radial, lobi PvP).
+- `Lan.java` — discovery UDP, protokol PvP host-otoritatif untuk WiFi/Bluetooth, chat, loadout 8, ekstensi V29, mode tim 2v2/3v3 + target, validasi pesan, reconnect WiFi.
+- `MainActivity.java` — UI Canvas (slot, buat karakter, desa isometrik, panel termasuk Toko Gaya/Hewan, pertarungan 8 jurus + Ganti Gear, lobi PvP WiFi/Bluetooth).
 - `Sound.java` — musik/SFX sintesis orisinal.
 - `DeltaPatch.java` — format patch delta COPY/INSERT (generator: `tools/make_patch.py`).
 - `UpdateManifest.java` / `UpdaterCore.java` — manifest update.json, Base64/gzip/hash.

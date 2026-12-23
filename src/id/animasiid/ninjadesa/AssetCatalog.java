@@ -29,6 +29,10 @@ public final class AssetCatalog {
     }
     public static String weapon(int variant) { return "weapon_" + variant + ".webp"; }
     public static String pet(int id) { return "pet_" + id + ".webp"; }
+    /** Gambar evolusi hewan v2.9.0: tahap 1 (Lv.30) / 2 (Lv.60). */
+    public static String petEvo(int id, int stage) {
+        return stage <= 0 ? pet(id) : "pet_" + id + "_e" + stage + ".webp";
+    }
     public static String enemy(int area, boolean boss) {
         return "enemy_" + area + "_" + (boss ? "boss" : "mob") + ".webp";
     }
@@ -57,7 +61,11 @@ public final class AssetCatalog {
             for (String layer : new String[]{"gloves", "shoes", "amulet"})
                 out.add(charLayer(layer, 0, pose, 4));
         for (int v = 0; v < 33; v++) out.add(weapon(v));
-        for (int i = 0; i < 6; i++) out.add(pet(i));
+        for (int i = 0; i < GameData.PETS.length; i++) {
+            out.add(pet(i));
+            out.add(petEvo(i, 1));
+            out.add(petEvo(i, 2));
+        }
         for (int a = 0; a < 8; a++) {
             out.add(enemy(a, false));
             out.add(enemy(a, true));

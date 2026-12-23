@@ -56,13 +56,13 @@ public final class Profile {
      */
     public int rankRuleVersion = 2;
     /**
-     * Atur Jurus Pertarungan (v2.3.0): 6 slot jurus yang dibawa bertarung,
-     * tersimpan per karakter. -1 = slot kosong. Serangan senjata dasar,
-     * hewan, dan ramuan adalah tombol tetap dan tidak memakan slot.
-     * Save lama tanpa kolom loadout diisi otomatis 6 jurus terkuat oleh
-     * SaveCodec; pilihan pengguna sesudah itu tidak ditimpa update.
+     * Atur Jurus Pertarungan (v2.3.0, diperluas v2.9.0 jadi 8 slot):
+     * jurus yang dibawa bertarung, tersimpan per karakter. -1 = kosong.
+     * Serangan senjata dasar, hewan, dan ramuan adalah tombol tetap dan
+     * tidak memakan slot. Save lama 6 slot: slot 7-8 diisi otomatis
+     * jurus terkuat berikutnya oleh SaveCodec (aman, bisa diganti).
      */
-    public static final int LOADOUT_SLOTS = 6;
+    public static final int LOADOUT_SLOTS = 8;
     public final int[] loadout = new int[LOADOUT_SLOTS];
     /**
      * Poin Elemen v2.6.0: dialokasikan ke Angin/Api/Petir/Air/Tanah
@@ -112,12 +112,21 @@ public final class Profile {
     public int clanReputation = 0, clanStamina = 100, clanStaminaDate = 0;
     public int clanSeasonStart = 0;
     public final int[] clanFacilities = new int[4];
-    public final int[] petLevels = {1, 1, 1, 1, 1, 1};
-    public final int[] petXps = new int[6];
-    public final int[] petBranches = {-1, -1, -1, -1, -1, -1};
+    public final int[] petLevels = {1, 1, 1, 1, 1, 1, 1};
+    public final int[] petXps = new int[7];
+    public final int[] petBranches = {-1, -1, -1, -1, -1, -1, -1};
     public int leagueWeek = 0, leaguePoints = 0, leagueClaimedWeek = -1;
     public int pendingSkill = -1;
     public long pendingUntil = 0;
+    // ---- v2.9.0 (semua opsional di save; save lama = nilai bawaan) ----
+    /** Talenta Rahasia kedua (Lv.70, jalur berbeda dari rahasia pertama). */
+    public int secret2Path = -1;
+    public final int[] secret2Levels = new int[3];
+    /** Batas rekrut/ganti rekan harian Profil Perak (tanggal perangkat). */
+    public int recruitDate = 0, recruitCountToday = 0, lastRecruitId = -1;
+    /** Toko Gaya: bitmask gaya dimiliki + gaya terpasang per jenis. */
+    public int styleOwnedMask = 0;
+    public final int[] styleEquipped = {-1, -1, -1, -1};
 
     public Profile() {
         for (int i = 0; i < 6; i++) equipped[i] = -1;
@@ -162,7 +171,8 @@ public final class Profile {
     }
 
     public int maxHp() {
-        int pet = petId >= 0 ? GameData.PETS[petId].hpBonus + petLevel * 2 : 0;
+        int pet = petId >= 0 ? (GameData.PETS[petId].hpBonus + petLevel * 2)
+                * V29.petStagePercent(V29.petStage(petLevel)) / 100 : 0;
         // Atribut Tanah v2.8.0: +6 HP per poin (maks +300).
         return 130 + level * 20 + gearSum(2) + pet
                 + Math.min(50, Math.max(0, elemPoints[3])) * 6;
@@ -173,7 +183,8 @@ public final class Profile {
         return 90 + level * 11 + Math.min(50, Math.max(0, elemPoints[1])) * 4 + talent;
     }
     public int attack() {
-        int pet = petId >= 0 ? GameData.PETS[petId].atkBonus : 0;
+        int pet = petId >= 0 ? GameData.PETS[petId].atkBonus
+                * V29.petStagePercent(V29.petStage(petLevel)) / 100 : 0;
         int talent = talentPath == 1 ? talentLevels[0] * 2 : 0;
         return 14 + level * 3 + gearSum(0) + pet + forgeWeapon * 2 + talent;
     }
@@ -186,7 +197,8 @@ public final class Profile {
         // Kelincahan nyata: tiap 25 poin kelincahan = +1% hindar (maks +8).
         // v2.8.0: atribut Angin, item punggung, dan talenta ikut.
         int talent = (talentPath == 0 ? talentLevels[2] : 0)
-                + (secretPath == 1 ? secretLevels[0] : 0);
+                + (secretPath == 1 ? secretLevels[0] : 0)
+                + (secret2Path == 1 ? secret2Levels[0] : 0);
         return 5 + (skills.containsKey(26) ? 4 + skills.get(26) * 2 : 0)
                 + Math.min(8, agility() / 25)
                 + Math.min(5, Math.max(0, elemPoints[4]) / 10)
@@ -201,7 +213,8 @@ public final class Profile {
     public int agility() {
         // Atribut Angin v2.8.0: +2 kelincahan per poin.
         int talent = (talentPath == 2 ? talentLevels[2] * 4 : 0)
-                + (secretPath == 2 ? secretLevels[0] * 3 : 0);
+                + (secretPath == 2 ? secretLevels[0] * 3 : 0)
+                + (secret2Path == 2 ? secret2Levels[0] * 3 : 0);
         return 20 + level * 2 + gearSum(0) + (equipped[4] >= 0 ? 6 : 0)
                 + (skills.containsKey(26) ? 10 : 0)
                 + Math.max(0, elemPoints[4]) * 2 + talent;
@@ -209,7 +222,8 @@ public final class Profile {
     public int critChance() {
         // Atribut Petir v2.8.0: +1% kritikal per 5 poin (maks +10).
         int talent = (talentPath == 0 ? talentLevels[0] : 0)
-                + (secretPath == 2 ? secretLevels[0] : 0);
+                + (secretPath == 2 ? secretLevels[0] : 0)
+                + (secret2Path == 2 ? secret2Levels[0] : 0);
         int c = 12 + gearSum(0) / 6 + (skills.containsKey(24) ? 3 : 0)
                 + Math.min(10, Math.max(0, elemPoints[2]) / 5)
                 + Saga.backCritBonus(backItem) + talent;
@@ -603,7 +617,7 @@ public final class Profile {
         return slot;
     }
 
-    /** Isi 6 slot dengan jurus dimiliki terkuat (event/eksklusif didahulukan skornya). */
+    /** Isi 8 slot dengan jurus dimiliki terkuat (event/eksklusif didahulukan skornya). */
     public void autoFillLoadout() {
         java.util.List<Integer> owned = ownedBattleSkills();
         owned.sort((a, b) -> {
@@ -624,7 +638,7 @@ public final class Profile {
     }
 
     /**
-     * Jurus yang dibawa bertarung: hanya isi 6 slot Atur Jurus, urut slot.
+     * Jurus yang dibawa bertarung: hanya isi 8 slot Atur Jurus, urut slot.
      * Jurus dimiliki lain tidak tampil di menu pertarungan.
      */
     public int[] battleSkills() {
@@ -694,18 +708,48 @@ public final class Profile {
         return id >= 0 && id < Team.COMPANIONS.length && (teamOwned & (1 << id)) != 0;
     }
     public boolean recruitCompanion(int id) {
+        return recruitCompanion(id, 0);
+    }
+    /**
+     * Rekrut rekan baru. todayKey>0 menegakkan batas harian Profil
+     * Perak v2.9.0 (maks 1x rekrut/ganti per hari; Emas bebas).
+     * todayKey=0 hanya untuk jalur lama/test internal.
+     */
+    public boolean recruitCompanion(int id, int todayKey) {
         if (id < 0 || id >= Team.COMPANIONS.length || companionOwned(id)) return false;
+        if (todayKey > 0 && !V29.teamChangeAllowed(this, todayKey)) return false;
         int price = Premium.companionPrice(this, id);
         if (gold < price) return false;
         gold -= price;
         teamOwned |= (1 << id);
+        if (todayKey > 0) {
+            V29.consumeTeamChange(this, todayKey);
+            lastRecruitId = id;
+        }
         return true;
     }
     /** Pasang rekan ke slot tim; rekan yang sama tidak dobel (pindah slot). */
     public boolean setTeamCompanion(int slot, int id) {
+        return setTeamCompanion(slot, id, 0);
+    }
+    /**
+     * Pasang/ganti rekan slot tim dengan batas harian Perak v2.9.0:
+     * mengganti isi slot dengan rekan berbeda dihitung 1x; memindah
+     * rekan yang sama antar slot, memasang rekan yang baru direkrut
+     * hari ini, dan melepas slot tidak dihitung.
+     */
+    public boolean setTeamCompanion(int slot, int id, int todayKey) {
         if (slot < 0 || slot > 1 || !companionOwned(id)) return false;
-        if (teamIds[1 - slot] == id) teamIds[1 - slot] = -1;
+        boolean moving = teamIds[1 - slot] == id;
+        boolean same = teamIds[slot] == id;
+        boolean justRecruited = todayKey > 0 && recruitDate == todayKey
+                && lastRecruitId == id;
+        if (todayKey > 0 && !moving && !same && !justRecruited
+                && !V29.teamChangeAllowed(this, todayKey)) return false;
+        if (moving) teamIds[1 - slot] = -1;
         teamIds[slot] = id;
+        if (todayKey > 0 && !moving && !same && !justRecruited)
+            V29.consumeTeamChange(this, todayKey);
         return true;
     }
     public boolean clearTeamSlot(int slot) {

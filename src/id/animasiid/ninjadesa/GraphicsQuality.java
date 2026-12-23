@@ -248,6 +248,15 @@ public final class GraphicsQuality {
         return h;
     }
 
+    /** Kunci komposit termasuk aksesori gaya v2.9.0. */
+    public static long charCacheKey(int q, int gender, int element, int pose,
+                                    int hair, int outfit, int headband,
+                                    int[] gear, int accessory) {
+        long h = charCacheKey(q, gender, element, pose, hair, outfit,
+                headband, gear);
+        return mix(h, accessory + 4096);
+    }
+
     private static long mix(long h, int v) {
         h ^= (v & 0xffffffffL);
         h *= 0x100000001b3L;

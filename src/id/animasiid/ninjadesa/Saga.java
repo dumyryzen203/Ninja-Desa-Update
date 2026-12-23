@@ -94,6 +94,8 @@ public final class Saga {
     public static final int[] TP_COST = {5, 10, 20, 35, 55, 80, 110, 150, 200, 260};
     public static final int TALENT_UNLOCK_LEVEL = 40, TALENT_UNLOCK_RANK = 2; // Jounin
     public static final int SECRET_UNLOCK_LEVEL = 50;
+    /** Talenta Rahasia kedua v2.9.0: Lv.70 + rahasia pertama dipilih. */
+    public static final int SECRET2_UNLOCK_LEVEL = 70;
     public static final int TP_TRAINING_PER_DAY = 3, TP_TRAINING_REWARD = 10;
 
     public static boolean talentUnlocked(Profile pr) {
@@ -111,6 +113,14 @@ public final class Saga {
         pr.secretPath = path;
         return true;
     }
+    /** Jalur rahasia kedua: Lv.70, rahasia pertama sudah dipilih, jalur beda. */
+    public static boolean chooseSecret2(Profile pr, int path) {
+        if (path < 0 || path >= SECRETS.length || pr.secret2Path >= 0
+                || pr.secretPath < 0 || path == pr.secretPath
+                || pr.level < SECRET2_UNLOCK_LEVEL) return false;
+        pr.secret2Path = path;
+        return true;
+    }
     /** Biaya TP menaikkan simpul dari tingkat cur ke cur+1; -1 bila maks. */
     public static int nodeCost(int cur) {
         return cur < 0 || cur >= 10 ? -1 : TP_COST[cur];
@@ -119,8 +129,15 @@ public final class Saga {
         return node <= 0 || levels[node - 1] >= 5;
     }
     public static boolean upgradeTalentNode(Profile pr, boolean secret, int node) {
-        int[] levels = secret ? pr.secretLevels : pr.talentLevels;
-        Path path = secret
+        return upgradeTalentNodeKind(pr, secret ? 1 : 0, node);
+    }
+    /** which: 0 utama, 1 rahasia pertama, 2 rahasia kedua (v2.9.0). */
+    public static boolean upgradeTalentNodeKind(Profile pr, int which, int node) {
+        int[] levels = which == 2 ? pr.secret2Levels
+                : which == 1 ? pr.secretLevels : pr.talentLevels;
+        Path path = which == 2
+                ? (pr.secret2Path >= 0 ? SECRETS[pr.secret2Path] : null)
+                : which == 1
                 ? (pr.secretPath >= 0 ? SECRETS[pr.secretPath] : null)
                 : (pr.talentPath >= 0 ? TALENTS[pr.talentPath] : null);
         if (path == null || node < 0 || node >= path.nodes.length) return false;
@@ -134,23 +151,27 @@ public final class Saga {
     /** Reset talenta: token, 70% TP kembali, jalur bisa dipilih ulang. */
     public static int talentResetCost(Profile pr) { return pr.premiumGold ? 100 : 200; }
     public static boolean resetTalent(Profile pr) {
-        if (pr.talentPath < 0 && pr.secretPath < 0) return false;
+        if (pr.talentPath < 0 && pr.secretPath < 0 && pr.secret2Path < 0)
+            return false;
         int cost = talentResetCost(pr);
         if (pr.token < cost) return false;
         pr.token -= cost;
         int refund = 0;
         for (int lv : pr.talentLevels) for (int i = 0; i < lv; i++) refund += TP_COST[i];
         for (int lv : pr.secretLevels) for (int i = 0; i < lv; i++) refund += TP_COST[i];
+        for (int lv : pr.secret2Levels) for (int i = 0; i < lv; i++) refund += TP_COST[i];
         pr.talentPoints += refund * 70 / 100;
-        pr.talentPath = -1; pr.secretPath = -1;
+        pr.talentPath = -1; pr.secretPath = -1; pr.secret2Path = -1;
         java.util.Arrays.fill(pr.talentLevels, 0);
         java.util.Arrays.fill(pr.secretLevels, 0);
+        java.util.Arrays.fill(pr.secret2Levels, 0);
         return true;
     }
     public static int talentLevelSum(Profile pr) {
         int n = 0;
         for (int v : pr.talentLevels) n += v;
         for (int v : pr.secretLevels) n += v;
+        for (int v : pr.secret2Levels) n += v;
         return n;
     }
 

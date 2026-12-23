@@ -66,10 +66,14 @@ public final class Team {
 
     /** Buat petarung rekan untuk misi (level mengikuti pemain). */
     public static Battle.Fighter fighterFor(Profile p, int companionId) {
+        return fighterForLevel(companionId, p.level);
+    }
+    /** Petarung rekan dari level pemilik (PvP tim: sama di kedua HP). */
+    public static Battle.Fighter fighterForLevel(int companionId, int playerLevel) {
         Companion c = companion(companionId);
         if (c == null) return null;
         Battle.Fighter f = new Battle.Fighter();
-        int lv = c.levelFor(p.level);
+        int lv = c.levelFor(playerLevel);
         f.name = c.name; f.level = lv; f.element = c.element; f.npc = true;
         f.gender = c.gender; f.hairColor = c.hairColor;
         f.outfitColor = c.outfitColor; f.headbandColor = c.headbandColor;
